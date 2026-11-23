@@ -1,0 +1,186 @@
+import { useState, useEffect, FormEvent } from 'react'
+import { supabase } from '@/lib/supabase'
+import { useAuth } from '@/hooks/useAuth'
+import type { Vehicle, Unit } from '@/types/database'
+import toast from 'react-hot-toast'
+import { Plus, Pencil, X } from 'lucide-react'
+
+export default function VehiclesPage() {
+  const { isAdmin, isChief, profile } = useAuth()
+  const [vehicles, setVehicles] = useState<Vehicle[]>([])
+  const [units, setUnits] = useState<Unit[]>([])
+  const [loading, setLoading] = useState(true)
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editing, setEditing] = useState<Vehicle | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const [unitId, setUnitId] = useState('')
+  const [brand, setBrand] = useState('')
+  const [vehicleType, setVehicleType] = useState('')
+  const [plate, setPlate] = useState('')
+  const [fuelType, setFuelType] = useState('ДТ')
+  const [tankCapacity, setTankCapacity] = useState('')
+  const [odometerStart, setOdometerStart] = useState('0')
+  const [initialFuel, setInitialFuel] = useState('0')
+  const [isActive, setIsActive] = useState(true)
+
+  const canEdit = isAdmin || isChief
+
+  const loadData = async () => {
+    setLoading(true)
+    let vQuery = supabase.from('vehicles').select('*, unit:units(*)').order('plate')
+    if (!isAdmin && profile?.unit_id) vQuery = vQuery.eq('unit_id', profile.unit_id)
+    const [vRes, uRes] = await Promise.all([
+      vQuery,
+      supabase.from('units').select('*').eq('is_active', true).order('name'),
+    ])
+    if (vRes.error) toast.error('Ошибка загрузки техники')
+    else setVehicles((vRes.data as Vehicle[]) || [])
+    if (uRes.data) setUnits(uRes.data as Unit[])
+    setLoading(false)
+  }
+
+  useEffect(() => { if (profile) loadData() }, [profile, isAdmin])
+
+  const openCreate = () => {
+    setEditing(null)
+    setUnitId(profile?.unit_id || units[0]?.id || '')
+    setBrand(''); setVehicleType(''); setPlate('')
+    setFuelType('ДТ'); setTankCapacity(''); setOdometerStart('0'); setInitialFuel('0'); setIsActive(true)
+    setModalOpen(true)
+  }
+
+  const openEdit = (v: Vehicle) => {
+    setEditing(v)
+    setUnitId(v.unit_id); setBrand(v.brand); setVehicleType(v.vehicle_type); setPlate(v.plate)
+    setFuelType(v.fuel_type); setTankCapacity(String(v.tank_capacity))
+    setOdometerStart(String(v.odometer_start)); setInitialFuel(String(v.initial_fuel)); setIsActive(v.is_active)
+    setModalOpen(true)
+  }
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!unitId || !brand.trim() || !vehicleType.trim() || !plate.trim() || !tankCapacity) {
+      toast.error('Заполните обязательные поля'); return
+    }
+    setSaving(true)
+    const payload = {
+      unit_id: unitId, brand: brand.trim(), vehicle_type: vehicleType.trim(),
+      plate: plate.trim().toUpperCase(), fuel_type: fuelType.trim(),
+      tank_capacity: parseFloat(tankCapacity),
+      odometer_start: parseFloat(odometerStart) || 0,
+      initial_fuel: parseFloat(initialFuel) || 0, is_active: isActive,
+    }
+    let error
+    if (editing) ({ error } = await supabase.from('vehicles').update(payload).eq('id', editing.id))
+    else ({ error } = await supabase.from('vehicles').insert(payload))
+    setSaving(false)
+    if (error) {
+      toast.error(error.message.includes('unique') ? 'Госномер уже существует' : error.message)
+      return
+    }
+    toast.success(editing ? 'Машина обновлена' : 'Машина добавлена')
+    setModalOpen(false); loadData()
+  }
+
+  if (loading) return (
+    <div className="flex justify-center py-12">
+      <div className="w-10 h-10 border-4 border-primary-200 border-t-primary-700 rounded-full animate-spin" />
+    </div>
+  )
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="page-title">Справочник техники</h2>
+        {canEdit && (
+          <button className="btn-primary" onClick={openCreate}><Plus size={20} /> Добавить</button>
+        )}
+      </div>
+      <div className="card p-0 overflow-hidden">
+        {vehicles.length === 0 ? (
+          <div className="text-center py-12 text-gray-500">Нет техники</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 border-b border-gray-200">
+                <tr>
+                  <th className="text-left px-4 py-3 font-medium text-gray-600">Госномер</th>
+                  <th className="text-left px-4 py-3 font-medium text-gray-600">Марка / тип</th>
+                  <th className="text-left px-4 py-3 font-medium text-gray-600">Подразделение</th>
+                  <th className="text-left px-4 py-3 font-medium text-gray-600">Топливо</th>
+                  <th className="text-right px-4 py-3 font-medium text-gray-600">Бак, л</th>
+                  <th className="text-center px-4 py-3 font-medium text-gray-600">Статус</th>
+                  {canEdit && <th className="px-4 py-3" />}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {vehicles.map((v) => (
+                  <tr key={v.id} className="hover:bg-gray-50">
+                    <td className="px-4 py-3 font-medium whitespace-nowrap">{v.plate}</td>
+                    <td className="px-4 py-3"><div>{v.brand}</div><div className="text-gray-500 text-xs">{v.vehicle_type}</div></td>
+                    <td className="px-4 py-3">{v.unit?.name || '—'}</td>
+                    <td className="px-4 py-3">{v.fuel_type}</td>
+                    <td className="px-4 py-3 text-right">{v.tank_capacity}</td>
+                    <td className="px-4 py-3 text-center">
+                      <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${
+                        v.is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>{v.is_active ? 'Активна' : 'Списана'}</span>
+                    </td>
+                    {canEdit && (
+                      <td className="px-4 py-3 text-right">
+                        <button className="p-2 rounded-lg hover:bg-gray-100 text-gray-600" onClick={() => openEdit(v)} title="Редактировать">
+                          <Pencil size={16} />
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4">
+          <div className="bg-white w-full sm:max-w-lg sm:rounded-xl rounded-t-xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between px-4 py-3 border-b sticky top-0 bg-white">
+              <h3 className="font-semibold text-lg">{editing ? 'Редактировать машину' : 'Новая машина'}</h3>
+              <button className="p-2 rounded-lg hover:bg-gray-100" onClick={() => setModalOpen(false)}><X size={20} /></button>
+            </div>
+            <form onSubmit={handleSubmit} className="p-4 space-y-4">
+              <div>
+                <label className="label">Подразделение *</label>
+                <select className="input" value={unitId} onChange={(e) => setUnitId(e.target.value)} required disabled={!isAdmin}>
+                  <option value="">— выберите —</option>
+                  {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div><label className="label">Марка *</label><input className="input" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="DONGFENG DFL 1140 B2" required /></div>
+                <div><label className="label">Тип *</label><input className="input" value={vehicleType} onChange={(e) => setVehicleType(e.target.value)} placeholder="АЦ-40-5.0(DF)" required /></div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div><label className="label">Госномер *</label><input className="input" value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="МВД 407" required /></div>
+                <div><label className="label">Вид топлива *</label><input className="input" value={fuelType} onChange={(e) => setFuelType(e.target.value)} placeholder="ДТ" required /></div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div><label className="label">Ёмкость бака, л *</label><input type="number" min="1" step="0.1" className="input" value={tankCapacity} onChange={(e) => setTankCapacity(e.target.value)} required /></div>
+                <div><label className="label">Спидометр (начало)</label><input type="number" min="0" step="0.1" className="input" value={odometerStart} onChange={(e) => setOdometerStart(e.target.value)} /></div>
+                <div><label className="label">Нач. остаток, л</label><input type="number" min="0" step="0.1" className="input" value={initialFuel} onChange={(e) => setInitialFuel(e.target.value)} /></div>
+              </div>
+              <label className="flex items-center gap-3 cursor-pointer">
+                <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} className="w-5 h-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
+                <span className="text-sm font-medium">Активна (не списана)</span>
+              </label>
+              <div className="flex gap-3 pt-2">
+                <button type="submit" className="btn-primary flex-1" disabled={saving}>{saving ? 'Сохранение...' : 'Сохранить'}</button>
+                <button type="button" className="btn-secondary" onClick={() => setModalOpen(false)}>Отмена</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
