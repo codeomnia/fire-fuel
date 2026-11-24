@@ -18,7 +18,7 @@ const navItems = [
 ]
 
 export default function Layout() {
-  const { profile, signOut, isAdmin, isChief } = useAuth()
+  const { profile, signOut } = useAuth()
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
 

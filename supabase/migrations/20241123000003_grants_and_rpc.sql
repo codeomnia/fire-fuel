@@ -3,7 +3,7 @@
 -- ============================================================
 
 -- Разрешаем authenticated вызывать расчётные функции
-GRANT EXECUTE ON FUNCTION calculate_fuel_used(UUID, DATE, NUMERIC, NUMERIC, NUMERIC, NUMERIC) TO authenticated;
+-- calculate_fuel_used: права выдаются в миграции 004 (там создаётся функция с параметром сезона)
 GRANT EXECUTE ON FUNCTION get_previous_fuel_left(UUID, DATE, UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION get_active_fuel_order(DATE, TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION get_season_for_date(DATE) TO authenticated;
