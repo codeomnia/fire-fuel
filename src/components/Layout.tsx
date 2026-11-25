@@ -1,18 +1,9 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
-import {
-  Truck,
-  ClipboardList,
-  BookOpen,
-  LogOut,
-  Menu,
-  X,
-  User,
-} from 'lucide-react'
-import { useState } from 'react'
+import { Truck, ClipboardList, BookOpen, LogOut, Flame } from 'lucide-react'
 
 const navItems = [
-  { to: '/', label: 'Ввод выезда', icon: ClipboardList, end: true },
+  { to: '/', label: 'Выезд', icon: ClipboardList, end: true },
   { to: '/trips', label: 'Журнал', icon: BookOpen },
   { to: '/vehicles', label: 'Техника', icon: Truck },
 ]
@@ -20,7 +11,6 @@ const navItems = [
 export default function Layout() {
   const { profile, signOut } = useAuth()
   const navigate = useNavigate()
-  const [menuOpen, setMenuOpen] = useState(false)
 
   const handleSignOut = async () => {
     await signOut()
@@ -28,117 +18,82 @@ export default function Layout() {
   }
 
   const roleLabel =
-    profile?.role === 'admin'
-      ? 'Администратор'
-      : profile?.role === 'chief'
-        ? 'Начальник'
-        : 'Водитель'
+    profile?.role === 'admin' ? 'Администратор' : profile?.role === 'chief' ? 'Начальник' : 'Водитель'
 
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50">
-      {/* Header */}
-      <header className="bg-primary-800 text-white sticky top-0 z-40 shadow-md no-print">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button
-              className="lg:hidden p-2 -ml-2 rounded-lg hover:bg-primary-700"
-              onClick={() => setMenuOpen(!menuOpen)}
-              aria-label="Меню"
-            >
-              {menuOpen ? <X size={24} /> : <Menu size={24} />}
-            </button>
-            <div>
-              <h1 className="font-bold text-lg leading-tight">Пожарная техника</h1>
-              <p className="text-primary-200 text-xs hidden sm:block">
-                Учёт выездов и топлива
-              </p>
+    <div className="min-h-screen flex flex-col">
+      <header
+        className="sticky top-0 z-40 bg-[#14171c]/95 backdrop-blur text-white no-print"
+        style={{ paddingTop: 'env(safe-area-inset-top)' }}
+      >
+        <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 shrink-0 rounded-xl bg-primary-600 grid place-items-center shadow-soft">
+              <Flame size={22} />
             </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:flex items-center gap-2 text-sm">
-              <User size={18} className="text-primary-200" />
-              <div className="text-right">
-                <div className="font-medium leading-tight">
-                  {profile?.full_name || 'Пользователь'}
-                </div>
-                <div className="text-primary-200 text-xs">
-                  {roleLabel}
-                  {profile?.unit?.name ? ` · ${profile.unit.name}` : ''}
-                </div>
+            <div className="min-w-0">
+              <div className="font-extrabold leading-tight truncate">Пожарная техника</div>
+              <div className="text-xs text-white/60 truncate">
+                {profile?.full_name || 'Пользователь'} · {roleLabel}
+                {profile?.unit?.name ? ` · ${profile.unit.name}` : ''}
               </div>
             </div>
-            <button
-              onClick={handleSignOut}
-              className="p-2 rounded-lg hover:bg-primary-700 transition-colors"
-              title="Выйти"
-            >
-              <LogOut size={20} />
-            </button>
           </div>
-        </div>
 
-        {/* Mobile menu */}
-        {menuOpen && (
-          <nav className="lg:hidden border-t border-primary-700 bg-primary-900">
-            <div className="px-2 py-2 space-y-1">
-              {navItems.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  onClick={() => setMenuOpen(false)}
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 px-4 py-3 rounded-lg text-base font-medium transition-colors ${
-                      isActive
-                        ? 'bg-primary-700 text-white'
-                        : 'text-primary-100 hover:bg-primary-800'
-                    }`
-                  }
-                >
-                  <item.icon size={20} />
-                  {item.label}
-                </NavLink>
-              ))}
-            </div>
-          </nav>
-        )}
-      </header>
-
-      {/* Desktop nav */}
-      <nav className="hidden lg:block bg-white border-b border-gray-200 no-print">
-        <div className="max-w-6xl mx-auto px-4">
-          <div className="flex gap-1">
+          <nav className="hidden lg:flex items-center gap-1 bg-white/10 rounded-xl p-1">
             {navItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.end}
                 className={({ isActive }) =>
-                  `flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-                    isActive
-                      ? 'border-primary-600 text-primary-700'
-                      : 'border-transparent text-gray-600 hover:text-gray-900 hover:border-gray-300'
+                  `flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition ${
+                    isActive ? 'bg-white text-[#14171c]' : 'text-white/70 hover:text-white'
                   }`
                 }
               >
-                <item.icon size={18} />
+                <item.icon size={17} />
                 {item.label}
               </NavLink>
             ))}
-          </div>
-        </div>
-      </nav>
+          </nav>
 
-      {/* Content */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-4 sm:py-6">
+          <button
+            onClick={handleSignOut}
+            className="w-11 h-11 shrink-0 grid place-items-center rounded-xl bg-white/10 hover:bg-white/20 transition"
+            aria-label="Выйти"
+          >
+            <LogOut size={20} />
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 pt-5 pb-28 lg:pb-8">
         <Outlet />
       </main>
 
-      {/* Footer */}
-      <footer className="bg-white border-t border-gray-200 py-3 text-center text-xs text-gray-500 no-print">
-        Учёт работы пожарных автомобилей · {new Date().getFullYear()}
-      </footer>
+      <nav
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-gray-200 no-print"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      >
+        <div className="grid grid-cols-3 max-w-md mx-auto">
+          {navItems.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-1 pt-2.5 pb-2 text-[11px] font-bold transition ${
+                  isActive ? 'text-primary-600' : 'text-gray-400'
+                }`
+              }
+            >
+              <item.icon size={23} />
+              {item.label}
+            </NavLink>
+          ))}
+        </div>
+      </nav>
     </div>
   )
 }

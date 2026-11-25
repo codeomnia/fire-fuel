@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import type { Vehicle, Unit } from '@/types/database'
 import toast from 'react-hot-toast'
-import { Plus, Pencil, X } from 'lucide-react'
+import { Plus, Pencil, X, Search } from 'lucide-react'
 
 export default function VehiclesPage() {
   const { isAdmin, isChief, profile } = useAuth()
@@ -58,6 +58,11 @@ export default function VehiclesPage() {
     setModalOpen(true)
   }
 
+  const [q, setQ] = useState('')
+  const shown = vehicles.filter((v) =>
+    `${v.plate} ${v.brand} ${v.vehicle_type} ${v.unit?.name ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())
+  )
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!unitId || !brand.trim() || !vehicleType.trim() || !plate.trim() || !tankCapacity) {
@@ -97,11 +102,43 @@ export default function VehiclesPage() {
           <button className="btn-primary" onClick={openCreate}><Plus size={20} /> Добавить</button>
         )}
       </div>
+      <div className="relative">
+        <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
+        <input className="input pl-12" type="search" placeholder="Поиск: номер, марка, подразделение" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      <div className="text-sm font-semibold text-gray-500 px-1">Найдено: {shown.length} из {vehicles.length}</div>
       <div className="card p-0 overflow-hidden">
         {vehicles.length === 0 ? (
           <div className="text-center py-12 text-gray-500">Нет техники</div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <div className="md:hidden divide-y divide-gray-100">
+            {shown.map((v) => (
+              <div key={v.id} className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="font-extrabold text-xl leading-tight">{v.plate}</div>
+                    <div className="text-sm text-gray-600">{v.brand}</div>
+                    <div className="text-xs text-gray-400">{v.vehicle_type}</div>
+                  </div>
+                  <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${v.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>
+                    {v.is_active ? 'Активна' : 'Списана'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2 text-sm font-semibold">
+                  <span className={`rounded-lg px-3 py-1 ${/ДТ/i.test(v.fuel_type) ? 'bg-amber-50 text-amber-700' : 'bg-sky-50 text-sky-700'}`}>{v.fuel_type}</span>
+                  <span className="rounded-lg px-3 py-1 bg-gray-100 text-gray-700">Бак {v.tank_capacity} л</span>
+                  <span className="rounded-lg px-3 py-1 bg-gray-100 text-gray-500 truncate max-w-full">{v.unit?.name || '—'}</span>
+                </div>
+                {canEdit && (
+                  <button className="btn-secondary w-full min-h-[44px] py-2" onClick={() => openEdit(v)}>
+                    <Pencil size={16} /> Редактировать
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
@@ -115,7 +152,7 @@ export default function VehiclesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {vehicles.map((v) => (
+                {shown.map((v) => (
                   <tr key={v.id} className="hover:bg-gray-50">
                     <td className="px-4 py-3 font-medium whitespace-nowrap">{v.plate}</td>
                     <td className="px-4 py-3"><div>{v.brand}</div><div className="text-gray-500 text-xs">{v.vehicle_type}</div></td>
@@ -138,6 +175,7 @@ export default function VehiclesPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 

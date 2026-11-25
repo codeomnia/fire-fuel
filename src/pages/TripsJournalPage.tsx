@@ -162,7 +162,29 @@ export default function TripsJournalPage() {
             Нет записей по выбранным фильтрам
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <div className="md:hidden divide-y divide-gray-100">
+            {trips.map((t) => (
+              <div key={t.id} className="p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-extrabold text-lg">{t.plate}</span>
+                  <span className="text-sm font-semibold text-gray-500">{format(parseISO(t.trip_date), 'dd.MM.yyyy')}</span>
+                </div>
+                <p className="text-[15px] text-gray-700 leading-snug">{t.work_description}</p>
+                <div className="grid grid-cols-3 gap-2">
+                  <Stat label="Пройдено, км" value={String(t.distance)} />
+                  <Stat label="Расход, л" value={t.fuel_used != null ? Number(t.fuel_used).toFixed(1) : '—'} tone="red" />
+                  <Stat label="Остаток, л" value={t.fuel_left != null ? Number(t.fuel_left).toFixed(1) : '—'} tone="dark" />
+                </div>
+                {t.fuel_filled > 0 && (
+                  <div className="inline-flex rounded-full bg-emerald-50 text-emerald-700 text-sm font-bold px-3 py-1">
+                    Заправлено +{Number(t.fuel_filled).toFixed(1)} л
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
@@ -202,6 +224,7 @@ export default function TripsJournalPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
 
         {totalPages > 1 && (
@@ -228,6 +251,16 @@ export default function TripsJournalPage() {
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+function Stat({ label, value, tone }: { label: string; value: string; tone?: 'red' | 'dark' }) {
+  const c = tone === 'red' ? 'bg-primary-50 text-primary-700' : tone === 'dark' ? 'bg-[#14171c] text-white' : 'bg-gray-100 text-gray-800'
+  return (
+    <div className={`rounded-xl px-2 py-2.5 text-center ${c}`}>
+      <div className="text-xl font-extrabold leading-none">{value}</div>
+      <div className="text-[10px] font-semibold uppercase tracking-wide opacity-70 mt-1.5">{label}</div>
     </div>
   )
 }
