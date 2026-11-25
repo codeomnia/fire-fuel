@@ -4,6 +4,9 @@
 
 [build.environment]
   NODE_VERSION = "20"
+  # Ключ anon и URL Supabase публичны по замыслу (Vite вшивает VITE_* в сайт), защита данных - через RLS.
+  # Без этой строки сканер секретов Netlify считает их утечкой и останавливает сборку.
+  SECRETS_SCAN_OMIT_KEYS = "VITE_SUPABASE_URL,VITE_SUPABASE_ANON_KEY"
 
 # Приложение использует BrowserRouter: любой путь (/trips, /vehicles) должен отдавать index.html
 [[redirects]]
