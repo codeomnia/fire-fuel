@@ -19,6 +19,7 @@ interface AuthContextType {
   isAdmin: boolean
   isChief: boolean
   isDriver: boolean
+  profileError: string | null
   refreshProfile: () => Promise<void>
 }
 
@@ -29,6 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [loading, setLoading] = useState(true)
+  const [profileError, setProfileError] = useState<string | null>(null)
 
   const fetchProfile = async (userId: string) => {
     const { data, error } = await supabase
@@ -39,9 +41,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (error) {
       console.error('Ошибка загрузки профиля:', error)
+      setProfileError(error.message)
       setProfile(null)
       return
     }
+    setProfileError(null)
     setProfile(data as UserProfile)
   }
 
@@ -66,7 +70,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(session)
       setUser(session?.user ?? null)
       if (session?.user) {
-        fetchProfile(session.user.id)
+        // не вызываем запросы внутри колбэка напрямую (возможная взаимоблокировка в supabase-js)
+        setTimeout(() => fetchProfile(session.user.id), 0)
       } else {
         setProfile(null)
       }
@@ -95,6 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAdmin: profile?.role === 'admin',
     isChief: profile?.role === 'chief',
     isDriver: profile?.role === 'driver',
+    profileError,
     refreshProfile,
   }
 

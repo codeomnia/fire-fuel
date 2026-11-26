@@ -9,7 +9,7 @@ const navItems = [
 ]
 
 export default function Layout() {
-  const { profile, signOut } = useAuth()
+  const { profile, profileError, signOut } = useAuth()
   const navigate = useNavigate()
 
   const handleSignOut = async () => {
@@ -69,6 +69,12 @@ export default function Layout() {
       </header>
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 pt-5 pb-28 lg:pb-8">
+        {!profile && (
+          <div className="card mb-4 border-primary-200 bg-primary-50 text-primary-800">
+            <b>Профиль пользователя не загружен.</b> Выйдите и войдите снова.
+            {profileError && <div className="text-xs mt-2 break-words">Причина: {profileError}</div>}
+          </div>
+        )}
         <Outlet />
       </main>
 
