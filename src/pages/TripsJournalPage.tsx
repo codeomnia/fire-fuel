@@ -190,6 +190,11 @@ export default function TripsJournalPage() {
                   <Stat label="Расход, л" value={t.fuel_used != null ? Number(t.fuel_used).toFixed(1) : '—'} tone="red" />
                   <Stat label="Остаток, л" value={t.fuel_left != null ? Number(t.fuel_left).toFixed(1) : '—'} tone="dark" />
                 </div>
+                {t.fuel_left_manual && (
+                  <div className="inline-flex ml-2 rounded-full bg-amber-50 text-amber-700 text-sm font-bold px-3 py-1">
+                    Остаток введён вручную{t.fuel_left_calculated != null ? ` (по расчёту ${Number(t.fuel_left_calculated).toFixed(1)} л)` : ''}
+                  </div>
+                )}
                 {t.fuel_filled > 0 && (
                   <div className="inline-flex rounded-full bg-emerald-50 text-emerald-700 text-sm font-bold px-3 py-1">
                     Заправлено +{Number(t.fuel_filled).toFixed(1)} л
@@ -230,7 +235,7 @@ export default function TripsJournalPage() {
                     </td>
                     <td className="px-4 py-3 text-right font-medium">
                       {t.fuel_left != null ? Number(t.fuel_left).toFixed(1) : '—'}
-                    </td>
+                    {t.fuel_left_manual && <span title="Остаток введён вручную" className="ml-1 text-amber-600">✎</span>}</td>
                     <td className="px-4 py-3 text-right">
                       {t.fuel_filled > 0 ? Number(t.fuel_filled).toFixed(1) : '—'}
                     </td>

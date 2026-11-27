@@ -81,6 +81,8 @@ export interface Trip {
   fuel_used_manual: boolean
   fuel_used_reason: string | null
   fuel_left: number | null
+  fuel_left_manual?: boolean
+  fuel_left_calculated?: number | null
   applied_order_id: string | null
   applied_season: Season | null
   /** Ручной выбор сезона; null = авто по дате */

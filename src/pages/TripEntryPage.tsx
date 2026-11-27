@@ -28,6 +28,8 @@ export default function TripEntryPage() {
   const [shiftDutyMin, setShiftDutyMin] = useState('')
   const [odometer, setOdometer] = useState('')
   const [fuelFilled, setFuelFilled] = useState('')
+  const [manualLeftOn, setManualLeftOn] = useState(false)
+  const [manualLeft, setManualLeft] = useState('')
   const [seasonOverride, setSeasonOverride] = useState<Season | null>(null)
 
   useEffect(() => {
@@ -115,6 +117,12 @@ export default function TripEntryPage() {
     if (!workDescription.trim()) { toast.error('Укажите характер выезда'); return }
     if (!odometer || parseFloat(odometer) < 0) { toast.error('Укажите показания спидометра'); return }
 
+    if (manualLeftOn) {
+      const ml = parseFloat(manualLeft)
+      if (isNaN(ml) || ml < 0) { toast.error('Укажите остаток в баке (0 или больше)'); return }
+      if (selectedVehicle && ml > Number(selectedVehicle.tank_capacity)) { toast.error(`Остаток больше ёмкости бака (${selectedVehicle.tank_capacity} л)`); return }
+    }
+
     setSaving(true)
     const payload = {
       vehicle_id: vehicleId, trip_date: tripDate, work_description: workDescription.trim(),
@@ -122,6 +130,7 @@ export default function TripEntryPage() {
       no_pump_min: parseFloat(noPumpMin) || 0, shift_duty_min: parseFloat(shiftDutyMin) || 0,
       odometer: parseFloat(odometer), fuel_filled: parseFloat(fuelFilled) || 0,
       season_override: seasonOverride, created_by: user?.id,
+      ...(manualLeftOn ? { fuel_left_manual: true, fuel_left: parseFloat(manualLeft) } : {}),
     }
     const { data, error } = await supabase.from('trips').insert(payload).select().single()
     setSaving(false)
@@ -245,6 +254,24 @@ export default function TripEntryPage() {
             <div><label className="label">Заправлено, л</label>
               <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={fuelFilled} onChange={(e) => setFuelFilled(e.target.value)} placeholder="0" /></div>
           </div>
+          <label className="flex items-center gap-3 rounded-xl bg-stone-100 px-4 py-3 cursor-pointer select-none">
+            <input type="checkbox" className="w-5 h-5 accent-primary-600" checked={manualLeftOn}
+              onChange={(e) => { setManualLeftOn(e.target.checked); if (!e.target.checked) setManualLeft('') }} />
+            <span className="font-semibold text-sm">Ввести остаток в баке вручную (по замеру)</span>
+          </label>
+          {manualLeftOn && (
+            <div>
+              <label className="label">Фактический остаток в баке, л *</label>
+              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={manualLeft}
+                onChange={(e) => setManualLeft(e.target.value)} placeholder={preview ? preview.fuel_left.toFixed(1) : '0'} required />
+              {preview && manualLeft !== '' && (
+                <p className="text-sm text-gray-500 mt-1.5">
+                  По расчёту: {preview.fuel_left.toFixed(1)} л, разница: {(parseFloat(manualLeft) - preview.fuel_left > 0 ? '+' : '') + (parseFloat(manualLeft) - preview.fuel_left).toFixed(1)} л.
+                  Следующие выезды будут считаться от введённого остатка.
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         {vehicleId && (
@@ -282,9 +309,9 @@ export default function TripEntryPage() {
                   </div>
                   <div className={`rounded-lg p-3 border ${
                     preview.fuel_left < 0 ? 'bg-red-50 border-red-200' : 'bg-white border-primary-100'}`}>
-                    <div className="text-xs text-gray-500">Новый остаток</div>
+                    <div className="text-xs text-gray-500">{manualLeftOn ? 'Остаток (вручную)' : 'Новый остаток'}</div>
                     <div className={`text-lg font-bold ${preview.fuel_left < 0 ? 'text-red-700' : 'text-green-700'}`}>
-                      {preview.fuel_left.toFixed(1)} л
+                      {(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : preview.fuel_left).toFixed(1)} л
                     </div>
                   </div>
                 </div>
