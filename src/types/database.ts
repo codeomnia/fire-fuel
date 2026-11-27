@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'chief' | 'driver'
+export type UserRole = 'admin' | 'upo_chief' | 'chief' | 'deputy' | 'driver'
 export type WorkType = 'shift' | 'pump' | 'no_pump' | 'mileage'
 export type Season = 'summer' | 'winter'
 export type FuelUnit = 'л/смена' | 'л/мин' | 'л/100км'

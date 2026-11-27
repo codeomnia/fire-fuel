@@ -66,18 +66,20 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#14171c] px-4 py-8">
-      <div className="w-full max-w-md">
+    <div className="relative overflow-hidden min-h-screen flex items-center justify-center bg-gradient-to-br from-[#1e5a8a] via-[#2f86b5] to-[#6cc0d9] px-4 py-8">
+      <div className="pointer-events-none absolute -top-24 -right-20 w-80 h-80 rounded-full bg-orange-300/40 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-28 -left-24 w-96 h-96 rounded-full bg-white/25 blur-3xl" />
+      <div className="relative w-full max-w-md">
         <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary-600 mb-4 shadow-soft">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-primary-500 to-orange-400 mb-4 shadow-soft ring-4 ring-white/30">
             <Flame className="w-9 h-9 text-white" />
           </div>
           <h1 className="text-2xl font-extrabold text-white">Учёт пожарной техники</h1>
-          <p className="text-white/60 mt-1">Эксплуатационные карточки и топливо</p>
+          <p className="text-white/85 mt-1">Эксплуатационные карточки и топливо</p>
         </div>
 
-        <div className="card space-y-5">
-          <div className="grid grid-cols-2 gap-1 bg-gray-100 rounded-xl p-1">
+        <div className="card space-y-5 shadow-2xl">
+          <div className="grid grid-cols-2 gap-1 bg-slate-100 rounded-xl p-1">
             {(['login', 'register'] as Mode[]).map((m) => (
               <button
                 key={m}
@@ -147,7 +149,7 @@ export default function LoginPage() {
             </form>
           )}
         </div>
-        <p className="text-center text-white/40 text-sm mt-6">Доступ только для сотрудников части</p>
+        <p className="text-center text-white/80 text-sm mt-6">Доступ только для сотрудников части</p>
       </div>
     </div>
   )

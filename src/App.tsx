@@ -5,7 +5,14 @@ import LoginPage from './pages/LoginPage'
 import TripEntryPage from './pages/TripEntryPage'
 import TripsJournalPage from './pages/TripsJournalPage'
 import VehiclesPage from './pages/VehiclesPage'
+import StatsPage from './pages/StatsPage'
 import LoadingScreen from './components/LoadingScreen'
+
+function HomeRedirect() {
+  const { canViewStats, profile } = useAuth()
+  if (!profile) return <LoadingScreen />
+  return <Navigate to={canViewStats ? '/stats' : '/trip'} replace />
+}
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
@@ -34,7 +41,9 @@ export default function App() {
           </ProtectedRoute>
         }
       >
-        <Route index element={<TripEntryPage />} />
+        <Route index element={<HomeRedirect />} />
+        <Route path="stats" element={<StatsPage />} />
+        <Route path="trip" element={<TripEntryPage />} />
         <Route path="trips" element={<TripsJournalPage />} />
         <Route path="vehicles" element={<VehiclesPage />} />
       </Route>

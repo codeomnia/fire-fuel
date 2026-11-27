@@ -1,15 +1,23 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
-import { Truck, ClipboardList, BookOpen, LogOut, Flame } from 'lucide-react'
+import { Truck, ClipboardList, BookOpen, LogOut, Flame, BarChart3 } from 'lucide-react'
 
 const navItems = [
-  { to: '/', label: 'Выезд', icon: ClipboardList, end: true },
+  { to: '/trip', label: 'Выезд', icon: ClipboardList },
   { to: '/trips', label: 'Журнал', icon: BookOpen },
   { to: '/vehicles', label: 'Техника', icon: Truck },
 ]
 
+const ROLE_LABELS: Record<string, string> = {
+  admin: 'Администратор',
+  upo_chief: 'Начальник УПО',
+  chief: 'Начальник части',
+  deputy: 'Зам. начальника части',
+  driver: 'Водитель',
+}
+
 export default function Layout() {
-  const { profile, profileError, signOut } = useAuth()
+  const { profile, profileError, signOut, canViewStats } = useAuth()
   const navigate = useNavigate()
 
   const handleSignOut = async () => {
@@ -17,13 +25,13 @@ export default function Layout() {
     navigate('/login')
   }
 
-  const roleLabel =
-    profile?.role === 'admin' ? 'Администратор' : profile?.role === 'chief' ? 'Начальник' : 'Водитель'
+  const roleLabel = ROLE_LABELS[profile?.role ?? ''] ?? 'Водитель'
+  const items = canViewStats ? [{ to: '/stats', label: 'Сводка', icon: BarChart3 }, ...navItems] : navItems
 
   return (
     <div className="min-h-screen flex flex-col">
       <header
-        className="sticky top-0 z-40 bg-[#14171c]/95 backdrop-blur text-white no-print"
+        className="sticky top-0 z-40 bg-gradient-to-r from-[#1e5a8a] to-[#2f86b5] text-white shadow-soft no-print"
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
       >
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
@@ -40,15 +48,14 @@ export default function Layout() {
             </div>
           </div>
 
-          <nav className="hidden lg:flex items-center gap-1 bg-white/10 rounded-xl p-1">
-            {navItems.map((item) => (
+          <nav className="hidden lg:flex items-center gap-1 bg-white/15 rounded-xl p-1">
+            {items.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
+                                className={({ isActive }) =>
                   `flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition ${
-                    isActive ? 'bg-white text-[#14171c]' : 'text-white/70 hover:text-white'
+                    isActive ? 'bg-white text-[#1e5a8a]' : 'text-white/80 hover:text-white'
                   }`
                 }
               >
@@ -60,7 +67,7 @@ export default function Layout() {
 
           <button
             onClick={handleSignOut}
-            className="w-11 h-11 shrink-0 grid place-items-center rounded-xl bg-white/10 hover:bg-white/20 transition"
+            className="w-11 h-11 shrink-0 grid place-items-center rounded-xl bg-white/15 hover:bg-white/25 transition"
             aria-label="Выйти"
           >
             <LogOut size={20} />
@@ -82,13 +89,12 @@ export default function Layout() {
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-gray-200 no-print"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
-        <div className="grid grid-cols-3 max-w-md mx-auto">
-          {navItems.map((item) => (
+        <div className="grid max-w-md mx-auto" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+          {items.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
+                            className={({ isActive }) =>
                 `flex flex-col items-center gap-1 pt-2.5 pb-2 text-[11px] font-bold transition ${
                   isActive ? 'text-primary-600' : 'text-gray-400'
                 }`

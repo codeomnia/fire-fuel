@@ -19,6 +19,7 @@ interface AuthContextType {
   isAdmin: boolean
   isChief: boolean
   isDriver: boolean
+  canViewStats: boolean
   profileError: string | null
   refreshProfile: () => Promise<void>
 }
@@ -100,6 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAdmin: profile?.role === 'admin',
     isChief: profile?.role === 'chief',
     isDriver: profile?.role === 'driver',
+    canViewStats: ['admin', 'upo_chief', 'chief', 'deputy'].includes(profile?.role ?? ''),
     profileError,
     refreshProfile,
   }
