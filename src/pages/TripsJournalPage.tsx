@@ -4,7 +4,7 @@ import { useAuth } from '@/hooks/useAuth'
 import type { Trip, Vehicle } from '@/types/database'
 import toast from 'react-hot-toast'
 import { format, parseISO } from 'date-fns'
-import { Search, ChevronLeft, ChevronRight, Filter } from 'lucide-react'
+import { Search, ChevronLeft, ChevronRight, Filter, Trash2 } from 'lucide-react'
 
 const PAGE_SIZE = 20
 
@@ -71,6 +71,15 @@ export default function TripsJournalPage() {
     }
     setLoading(false)
   }, [page, vehicleId, dateFrom, dateTo, search, profile, isAdmin])
+
+  const deleteTrip = async (t: { id: string; plate?: string; trip_date: string }) => {
+    if (!window.confirm(`Удалить выезд ${t.plate ?? ''} от ${format(parseISO(t.trip_date), 'dd.MM.yyyy')}? Остатки следующих выездов будут пересчитаны.`)) return
+    const { data, error } = await supabase.from('trips').delete().eq('id', t.id).select('id')
+    if (error) { toast.error(error.message); return }
+    if (!data?.length) { toast.error('Нет прав на удаление'); return }
+    toast.success('Выезд удалён')
+    loadTrips()
+  }
 
   useEffect(() => {
     if (profile) loadTrips()
@@ -169,6 +178,11 @@ export default function TripsJournalPage() {
                 <div className="flex items-center justify-between gap-3">
                   <span className="font-extrabold text-lg">{t.plate}</span>
                   <span className="text-sm font-semibold text-gray-500">{format(parseISO(t.trip_date), 'dd.MM.yyyy')}</span>
+                  {isAdmin && (
+                    <button onClick={() => deleteTrip(t)} aria-label="Удалить выезд" className="w-10 h-10 grid place-items-center rounded-xl bg-primary-50 text-primary-600">
+                      <Trash2 size={18} />
+                    </button>
+                  )}
                 </div>
                 <p className="text-[15px] text-gray-700 leading-snug">{t.work_description}</p>
                 <div className="grid grid-cols-3 gap-2">
@@ -195,6 +209,7 @@ export default function TripsJournalPage() {
                   <th className="text-right px-4 py-3 font-medium text-gray-600">Расход</th>
                   <th className="text-right px-4 py-3 font-medium text-gray-600">Остаток</th>
                   <th className="text-right px-4 py-3 font-medium text-gray-600">Заправлено</th>
+                  {isAdmin && <th className="px-4 py-3" />}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -219,6 +234,13 @@ export default function TripsJournalPage() {
                     <td className="px-4 py-3 text-right">
                       {t.fuel_filled > 0 ? Number(t.fuel_filled).toFixed(1) : '—'}
                     </td>
+                  {isAdmin && (
+                      <td className="px-4 py-3 text-right">
+                        <button className="p-2 rounded-lg hover:bg-primary-50 text-primary-600" onClick={() => deleteTrip(t)} title="Удалить выезд">
+                          <Trash2 size={16} />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

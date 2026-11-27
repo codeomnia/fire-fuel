@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import type { Vehicle, Unit } from '@/types/database'
 import toast from 'react-hot-toast'
-import { Plus, Pencil, X, Search } from 'lucide-react'
+import { Plus, Pencil, X, Search, Trash2 } from 'lucide-react'
 
 export default function VehiclesPage() {
   const { isAdmin, isChief, profile } = useAuth()
@@ -62,6 +62,18 @@ export default function VehiclesPage() {
   const shown = vehicles.filter((v) =>
     `${v.plate} ${v.brand} ${v.vehicle_type} ${v.unit?.name ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())
   )
+
+  const deleteVehicle = async (v: Vehicle) => {
+    if (!window.confirm(`Удалить технику ${v.plate}? Действие необратимо.`)) return
+    const { data, error } = await supabase.from('vehicles').delete().eq('id', v.id).select('id')
+    if (error) {
+      toast.error(error.code === '23503' ? 'У машины есть выезды, удалить нельзя. Переведите её в статус «Списана».' : error.message)
+      return
+    }
+    if (!data?.length) { toast.error('Нет прав на удаление'); return }
+    toast.success('Техника удалена')
+    loadData()
+  }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -131,9 +143,16 @@ export default function VehiclesPage() {
                   <span className="rounded-lg px-3 py-1 bg-gray-100 text-gray-500 truncate max-w-full">{v.unit?.name || '—'}</span>
                 </div>
                 {canEdit && (
-                  <button className="btn-secondary w-full min-h-[44px] py-2" onClick={() => openEdit(v)}>
-                    <Pencil size={16} /> Редактировать
-                  </button>
+                  <div className="flex gap-2">
+                    <button className="btn-secondary flex-1 min-h-[44px] py-2" onClick={() => openEdit(v)}>
+                      <Pencil size={16} /> Редактировать
+                    </button>
+                    {isAdmin && (
+                      <button className="btn-secondary min-h-[44px] py-2 px-4 text-primary-600" onClick={() => deleteVehicle(v)} aria-label="Удалить">
+                        <Trash2 size={18} />
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             ))}
@@ -168,6 +187,11 @@ export default function VehiclesPage() {
                         <button className="p-2 rounded-lg hover:bg-gray-100 text-gray-600" onClick={() => openEdit(v)} title="Редактировать">
                           <Pencil size={16} />
                         </button>
+                        {isAdmin && (
+                          <button className="p-2 rounded-lg hover:bg-primary-50 text-primary-600" onClick={() => deleteVehicle(v)} title="Удалить">
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                       </td>
                     )}
                   </tr>
