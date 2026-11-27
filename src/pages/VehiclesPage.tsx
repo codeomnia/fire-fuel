@@ -19,9 +19,6 @@ export default function VehiclesPage() {
   const [vehicleType, setVehicleType] = useState('')
   const [plate, setPlate] = useState('')
   const [fuelType, setFuelType] = useState('ДТ')
-  const [tankCapacity, setTankCapacity] = useState('')
-  const [odometerStart, setOdometerStart] = useState('0')
-  const [initialFuel, setInitialFuel] = useState('0')
   const [isActive, setIsActive] = useState(true)
 
   const canEdit = isAdmin || isChief
@@ -46,15 +43,14 @@ export default function VehiclesPage() {
     setEditing(null)
     setUnitId(profile?.unit_id || units[0]?.id || '')
     setBrand(''); setVehicleType(''); setPlate('')
-    setFuelType('ДТ'); setTankCapacity(''); setOdometerStart('0'); setInitialFuel('0'); setIsActive(true)
+    setFuelType('ДТ'); setIsActive(true)
     setModalOpen(true)
   }
 
   const openEdit = (v: Vehicle) => {
     setEditing(v)
     setUnitId(v.unit_id); setBrand(v.brand); setVehicleType(v.vehicle_type); setPlate(v.plate)
-    setFuelType(v.fuel_type); setTankCapacity(String(v.tank_capacity))
-    setOdometerStart(String(v.odometer_start)); setInitialFuel(String(v.initial_fuel)); setIsActive(v.is_active)
+    setFuelType(v.fuel_type); setIsActive(v.is_active)
     setModalOpen(true)
   }
 
@@ -77,16 +73,14 @@ export default function VehiclesPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!unitId || !brand.trim() || !vehicleType.trim() || !plate.trim() || !tankCapacity) {
+    if (!unitId || !brand.trim() || !plate.trim()) {
       toast.error('Заполните обязательные поля'); return
     }
     setSaving(true)
     const payload = {
       unit_id: unitId, brand: brand.trim(), vehicle_type: vehicleType.trim(),
       plate: plate.trim().toUpperCase(), fuel_type: fuelType.trim(),
-      tank_capacity: parseFloat(tankCapacity),
-      odometer_start: parseFloat(odometerStart) || 0,
-      initial_fuel: parseFloat(initialFuel) || 0, is_active: isActive,
+      is_active: isActive,
     }
     let error
     if (editing) ({ error } = await supabase.from('vehicles').update(payload).eq('id', editing.id))
@@ -131,7 +125,7 @@ export default function VehiclesPage() {
                   <div>
                     <div className="font-extrabold text-xl leading-tight">{v.plate}</div>
                     <div className="text-sm text-gray-600">{v.brand}</div>
-                    <div className="text-xs text-gray-400">{v.vehicle_type}</div>
+                    {v.vehicle_type && <div className="text-xs text-gray-400">{v.vehicle_type}</div>}
                   </div>
                   <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${v.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>
                     {v.is_active ? 'Активна' : 'Списана'}
@@ -139,7 +133,6 @@ export default function VehiclesPage() {
                 </div>
                 <div className="flex flex-wrap gap-2 text-sm font-semibold">
                   <span className={`rounded-lg px-3 py-1 ${/ДТ/i.test(v.fuel_type) ? 'bg-amber-50 text-amber-700' : 'bg-sky-50 text-sky-700'}`}>{v.fuel_type}</span>
-                  <span className="rounded-lg px-3 py-1 bg-gray-100 text-gray-700">Бак {v.tank_capacity} л</span>
                   <span className="rounded-lg px-3 py-1 bg-gray-100 text-gray-500 truncate max-w-full">{v.unit?.name || '—'}</span>
                 </div>
                 {canEdit && (
@@ -165,7 +158,6 @@ export default function VehiclesPage() {
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Марка / тип</th>
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Подразделение</th>
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Топливо</th>
-                  <th className="text-right px-4 py-3 font-medium text-gray-600">Бак, л</th>
                   <th className="text-center px-4 py-3 font-medium text-gray-600">Статус</th>
                   {canEdit && <th className="px-4 py-3" />}
                 </tr>
@@ -174,10 +166,9 @@ export default function VehiclesPage() {
                 {shown.map((v) => (
                   <tr key={v.id} className="hover:bg-gray-50">
                     <td className="px-4 py-3 font-medium whitespace-nowrap">{v.plate}</td>
-                    <td className="px-4 py-3"><div>{v.brand}</div><div className="text-gray-500 text-xs">{v.vehicle_type}</div></td>
+                    <td className="px-4 py-3"><div>{v.brand}</div>{v.vehicle_type && <div className="text-gray-500 text-xs">{v.vehicle_type}</div>}</td>
                     <td className="px-4 py-3">{v.unit?.name || '—'}</td>
                     <td className="px-4 py-3">{v.fuel_type}</td>
-                    <td className="px-4 py-3 text-right">{v.tank_capacity}</td>
                     <td className="px-4 py-3 text-center">
                       <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${
                         v.is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>{v.is_active ? 'Активна' : 'Списана'}</span>
@@ -220,16 +211,13 @@ export default function VehiclesPage() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div><label className="label">Марка *</label><input className="input" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="DONGFENG DFL 1140 B2" required /></div>
-                <div><label className="label">Тип *</label><input className="input" value={vehicleType} onChange={(e) => setVehicleType(e.target.value)} placeholder="АЦ-40-5.0(DF)" required /></div>
+                <div><label className="label">Тип</label><input className="input" value={vehicleType} onChange={(e) => setVehicleType(e.target.value)} placeholder="АЦ-40-5.0(DF)" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div><label className="label">Госномер *</label><input className="input" value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="МВД 407" required /></div>
                 <div><label className="label">Вид топлива *</label><input className="input" value={fuelType} onChange={(e) => setFuelType(e.target.value)} placeholder="ДТ" required /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div><label className="label">Ёмкость бака, л *</label><input type="number" min="1" step="0.1" className="input" value={tankCapacity} onChange={(e) => setTankCapacity(e.target.value)} required /></div>
-                <div><label className="label">Спидометр (начало)</label><input type="number" min="0" step="0.1" className="input" value={odometerStart} onChange={(e) => setOdometerStart(e.target.value)} /></div>
-                <div><label className="label">Нач. остаток, л</label><input type="number" min="0" step="0.1" className="input" value={initialFuel} onChange={(e) => setInitialFuel(e.target.value)} /></div>
               </div>
               <label className="flex items-center gap-3 cursor-pointer">
                 <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} className="w-5 h-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500" />

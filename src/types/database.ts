@@ -19,7 +19,7 @@ export interface Vehicle {
   vehicle_type: string
   plate: string
   fuel_type: string
-  tank_capacity: number
+  tank_capacity: number | null
   odometer_start: number
   initial_fuel: number
   is_active: boolean

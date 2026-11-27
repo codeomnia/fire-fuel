@@ -30,6 +30,10 @@ export default function TripEntryPage() {
   const [fuelFilled, setFuelFilled] = useState('')
   const [manualLeftOn, setManualLeftOn] = useState(false)
   const [manualLeft, setManualLeft] = useState('')
+  const [odoStart, setOdoStart] = useState('')
+  const [startFuel, setStartFuel] = useState('')
+  const [startFuelEdited, setStartFuelEdited] = useState(false)
+  const [hasTrips, setHasTrips] = useState<boolean | null>(null)
   const [seasonOverride, setSeasonOverride] = useState<Season | null>(null)
 
   useEffect(() => {
@@ -99,14 +103,33 @@ export default function TripEntryPage() {
 
   useEffect(() => {
     if (!vehicleId) return
-    async function loadLastOdometer() {
+    async function loadStart() {
       const { data } = await supabase.from('trips').select('odometer').eq('vehicle_id', vehicleId)
         .order('trip_date', { ascending: false }).order('created_at', { ascending: false }).limit(1).maybeSingle()
-      if (data?.odometer) setOdometer(String(data.odometer))
-      else if (selectedVehicle?.odometer_start) setOdometer(String(selectedVehicle.odometer_start))
+      const start = String(data?.odometer ?? selectedVehicle?.odometer_start ?? 0)
+      setHasTrips(!!data)
+      setOdoStart(start)
+      setOdometer(start)
+      setStartFuelEdited(false)
     }
-    loadLastOdometer()
+    loadStart()
   }, [vehicleId, selectedVehicle])
+
+  // Остаток на начало подставляется автоматически, пока водитель его не изменил
+  useEffect(() => {
+    if (preview && !startFuelEdited) setStartFuel(String(preview.prev_fuel_left))
+  }, [preview, startFuelEdited])
+
+  // Пройденное расстояние считается по спидометру
+  useEffect(() => {
+    const a = parseFloat(odoStart), b = parseFloat(odometer)
+    if (!isNaN(a) && !isNaN(b) && b >= a) setDistance(String(Math.round((b - a) * 10) / 10))
+  }, [odoStart, odometer])
+
+  const startVal = parseFloat(startFuel) || 0
+  const usedVal = preview?.fuel_used ?? 0
+  const calcLeft = Math.round((startVal + (parseFloat(fuelFilled) || 0) - usedVal) * 100) / 100
+  const odoError = !isNaN(parseFloat(odoStart)) && !isNaN(parseFloat(odometer)) && parseFloat(odometer) < parseFloat(odoStart)
 
   const workDescription = workPlace ? `${workPreset}: ${workPlace}` : workPreset
 
@@ -115,12 +138,14 @@ export default function TripEntryPage() {
     if (!vehicleId) { toast.error('Выберите машину'); return }
     if (!tripDate) { toast.error('Укажите дату'); return }
     if (!workDescription.trim()) { toast.error('Укажите характер выезда'); return }
-    if (!odometer || parseFloat(odometer) < 0) { toast.error('Укажите показания спидометра'); return }
+    if (odoStart === '' || odometer === '' || parseFloat(odoStart) < 0) { toast.error('Укажите показания спидометра на начало и на конец'); return }
+    if (odoError) { toast.error('Спидометр на конец не может быть меньше, чем на начало'); return }
+    if (startFuel === '' || parseFloat(startFuel) < 0) { toast.error('Укажите остаток топлива на начало'); return }
 
     if (manualLeftOn) {
       const ml = parseFloat(manualLeft)
       if (isNaN(ml) || ml < 0) { toast.error('Укажите остаток в баке (0 или больше)'); return }
-      if (selectedVehicle && ml > Number(selectedVehicle.tank_capacity)) { toast.error(`Остаток больше ёмкости бака (${selectedVehicle.tank_capacity} л)`); return }
+      if (selectedVehicle?.tank_capacity && ml > Number(selectedVehicle.tank_capacity)) { toast.error(`Остаток больше ёмкости бака (${selectedVehicle.tank_capacity} л)`); return }
     }
 
     setSaving(true)
@@ -128,7 +153,9 @@ export default function TripEntryPage() {
       vehicle_id: vehicleId, trip_date: tripDate, work_description: workDescription.trim(),
       distance: parseFloat(distance) || 0, pump_min: parseFloat(pumpMin) || 0,
       no_pump_min: parseFloat(noPumpMin) || 0, shift_duty_min: parseFloat(shiftDutyMin) || 0,
-      odometer: parseFloat(odometer), fuel_filled: parseFloat(fuelFilled) || 0,
+      odometer: parseFloat(odometer), odometer_start: parseFloat(odoStart),
+      fuel_start: parseFloat(startFuel), fuel_start_manual: startFuelEdited || hasTrips === false,
+      fuel_filled: parseFloat(fuelFilled) || 0,
       season_override: seasonOverride, created_by: user?.id,
       ...(manualLeftOn ? { fuel_left_manual: true, fuel_left: parseFloat(manualLeft) } : {}),
     }
@@ -171,7 +198,7 @@ export default function TripEntryPage() {
                 <option value="">— выберите —</option>
                 {vehicles.map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.plate} · {v.brand} ({v.vehicle_type}){v.unit ? ` · ${v.unit.name}` : ''}
+                    {v.plate} · {v.brand}{v.vehicle_type ? ` (${v.vehicle_type})` : ''}{v.unit ? ` · ${v.unit.name}` : ''}
                   </option>
                 ))}
               </select>
@@ -242,18 +269,32 @@ export default function TripEntryPage() {
             <div><label className="label">Смена караула, мин</label>
               <input type="number" inputMode="decimal" min="0" step="0.5" className="input" value={shiftDutyMin} onChange={(e) => setShiftDutyMin(e.target.value)} placeholder="0" /></div>
             <div><label className="label">Пройдено, км</label>
-              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={distance} onChange={(e) => setDistance(e.target.value)} placeholder="0" /></div>
+              <input type="number" readOnly tabIndex={-1} className="input bg-stone-100 font-bold" value={distance} placeholder="0" /></div>
           </div>
         </div>
 
         <div className="card space-y-4">
           <h3 className="font-semibold text-gray-800 flex items-center gap-2"><Fuel size={18} /> Спидометр и топливо</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div><label className="label">Показания спидометра *</label>
-              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={odometer} onChange={(e) => setOdometer(e.target.value)} required /></div>
+          {hasTrips === false && (
+            <p className="rounded-xl bg-amber-50 text-amber-800 text-sm font-semibold px-4 py-3">
+              Это первый выезд машины в приложении. Введите спидометр и остаток топлива на начало.
+            </p>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className="label">Спидометр, начало, км</label>
+              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={odoStart} onChange={(e) => setOdoStart(e.target.value)} /></div>
+            <div><label className="label">Спидометр, конец, км *</label>
+              <input type="number" inputMode="decimal" min="0" step="0.1" className={`input ${odoError ? 'border-primary-500' : ''}`} value={odometer} onChange={(e) => setOdometer(e.target.value)} required /></div>
+          </div>
+          {odoError && <p className="text-primary-700 text-sm font-semibold">Конец не может быть меньше начала.</p>}
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className="label">Остаток на начало, л</label>
+              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={startFuel}
+                onChange={(e) => { setStartFuel(e.target.value); setStartFuelEdited(true) }} /></div>
             <div><label className="label">Заправлено, л</label>
               <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={fuelFilled} onChange={(e) => setFuelFilled(e.target.value)} placeholder="0" /></div>
           </div>
+          <p className="text-xs text-gray-500">Значения «на начало» подставлены из прошлого выезда. Меняйте их, только если они неверные.</p>
           <label className="flex items-center gap-3 rounded-xl bg-stone-100 px-4 py-3 cursor-pointer select-none">
             <input type="checkbox" className="w-5 h-5 accent-primary-600" checked={manualLeftOn}
               onChange={(e) => { setManualLeftOn(e.target.checked); if (!e.target.checked) setManualLeft('') }} />
@@ -263,10 +304,10 @@ export default function TripEntryPage() {
             <div>
               <label className="label">Фактический остаток в баке, л *</label>
               <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={manualLeft}
-                onChange={(e) => setManualLeft(e.target.value)} placeholder={preview ? preview.fuel_left.toFixed(1) : '0'} required />
+                onChange={(e) => setManualLeft(e.target.value)} placeholder={preview ? calcLeft.toFixed(1) : '0'} required />
               {preview && manualLeft !== '' && (
                 <p className="text-sm text-gray-500 mt-1.5">
-                  По расчёту: {preview.fuel_left.toFixed(1)} л, разница: {(parseFloat(manualLeft) - preview.fuel_left > 0 ? '+' : '') + (parseFloat(manualLeft) - preview.fuel_left).toFixed(1)} л.
+                  По расчёту: {calcLeft.toFixed(1)} л, разница: {(parseFloat(manualLeft) - calcLeft > 0 ? '+' : '') + (parseFloat(manualLeft) - calcLeft).toFixed(1)} л.
                   Следующие выезды будут считаться от введённого остатка.
                 </p>
               )}
@@ -297,7 +338,7 @@ export default function TripEntryPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
                   <div className="bg-white rounded-lg p-3 border border-primary-100">
                     <div className="text-xs text-gray-500">Пред. остаток</div>
-                    <div className="text-lg font-bold text-gray-800">{preview.prev_fuel_left.toFixed(1)} л</div>
+                    <div className="text-lg font-bold text-gray-800">{startVal.toFixed(1)} л</div>
                   </div>
                   <div className="bg-white rounded-lg p-3 border border-primary-100">
                     <div className="text-xs text-gray-500">Начисленный расход</div>
@@ -308,14 +349,14 @@ export default function TripEntryPage() {
                     <div className="text-lg font-bold text-gray-800">{(parseFloat(fuelFilled) || 0).toFixed(1)} л</div>
                   </div>
                   <div className={`rounded-lg p-3 border ${
-                    preview.fuel_left < 0 ? 'bg-red-50 border-red-200' : 'bg-white border-primary-100'}`}>
+                    calcLeft < 0 ? 'bg-red-50 border-red-200' : 'bg-white border-primary-100'}`}>
                     <div className="text-xs text-gray-500">{manualLeftOn ? 'Остаток (вручную)' : 'Новый остаток'}</div>
-                    <div className={`text-lg font-bold ${preview.fuel_left < 0 ? 'text-red-700' : 'text-green-700'}`}>
-                      {(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : preview.fuel_left).toFixed(1)} л
+                    <div className={`text-lg font-bold ${calcLeft < 0 ? 'text-red-700' : 'text-green-700'}`}>
+                      {(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft).toFixed(1)} л
                     </div>
                   </div>
                 </div>
-                {preview.fuel_left < 0 && (
+                {calcLeft < 0 && (
                   <p className="text-red-600 text-sm mt-2 flex items-center gap-1">
                     <AlertCircle size={16} /> Остаток отрицательный — проверьте данные или заправку
                   </p>
