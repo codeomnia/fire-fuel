@@ -278,7 +278,7 @@ export default function TripsJournalPage() {
 }
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: 'red' | 'dark' }) {
-  const c = tone === 'red' ? 'bg-primary-50 text-primary-700' : tone === 'dark' ? 'bg-[#1e5a8a] text-white' : 'bg-gray-100 text-gray-800'
+  const c = tone === 'red' ? 'bg-primary-50 text-primary-700' : tone === 'dark' ? 'bg-[#8a1c2b] text-white' : 'bg-gray-100 text-gray-800'
   return (
     <div className={`rounded-xl px-2 py-2.5 text-center ${c}`}>
       <div className="text-xl font-extrabold leading-none">{value}</div>

@@ -31,12 +31,12 @@ export default function Layout() {
   return (
     <div className="min-h-screen flex flex-col">
       <header
-        className="sticky top-0 z-40 bg-gradient-to-r from-[#1e5a8a] to-[#2f86b5] text-white shadow-soft no-print"
+        className="sticky top-0 z-40 bg-gradient-to-r from-[#7a1524] to-[#b8272f] text-white shadow-soft no-print"
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
       >
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 shrink-0 rounded-xl bg-primary-600 grid place-items-center shadow-soft">
+            <div className="w-10 h-10 shrink-0 rounded-xl bg-white text-primary-600 grid place-items-center shadow-soft">
               <Flame size={22} />
             </div>
             <div className="min-w-0">
@@ -55,7 +55,7 @@ export default function Layout() {
                 to={item.to}
                                 className={({ isActive }) =>
                   `flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition ${
-                    isActive ? 'bg-white text-[#1e5a8a]' : 'text-white/80 hover:text-white'
+                    isActive ? 'bg-white text-[#8a1c2b]' : 'text-white/80 hover:text-white'
                   }`
                 }
               >

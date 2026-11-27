@@ -122,10 +122,10 @@ export default function StatsPage() {
 
       <div className="card">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div className="grid grid-cols-4 gap-1 bg-slate-100 rounded-xl p-1 w-full sm:w-auto">
+          <div className="grid grid-cols-4 gap-1 bg-stone-100 rounded-xl p-1 w-full sm:w-auto">
             {TABS.map((t) => (
               <button key={t.id} onClick={() => setGran(t.id)}
-                className={`px-3 py-2 rounded-lg text-sm font-bold transition ${gran === t.id ? 'bg-white shadow-soft text-[#1e5a8a]' : 'text-gray-500'}`}>
+                className={`px-3 py-2 rounded-lg text-sm font-bold transition ${gran === t.id ? 'bg-white shadow-soft text-[#8a1c2b]' : 'text-gray-500'}`}>
                 {t.label}
               </button>
             ))}
@@ -184,8 +184,8 @@ export default function StatsPage() {
                 </div>
               </div>
               <div className="mt-1.5 space-y-1">
-                <div className="h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full" style={{ width: `${(p.used / maxPart) * 100}%`, background: USED }} /></div>
-                <div className="h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full" style={{ width: `${(p.filled / maxPart) * 100}%`, background: FILLED }} /></div>
+                <div className="h-2 rounded-full bg-stone-100"><div className="h-2 rounded-full" style={{ width: `${(p.used / maxPart) * 100}%`, background: USED }} /></div>
+                <div className="h-2 rounded-full bg-stone-100"><div className="h-2 rounded-full" style={{ width: `${(p.filled / maxPart) * 100}%`, background: FILLED }} /></div>
               </div>
             </div>
           ))}
