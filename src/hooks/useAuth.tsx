@@ -71,7 +71,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(session)
       setUser(session?.user ?? null)
       if (session?.user) {
-        // не вызываем запросы внутри колбэка напрямую (возможная взаимоблокировка в supabase-js)
         setTimeout(() => fetchProfile(session.user.id), 0)
       } else {
         setProfile(null)
@@ -101,7 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAdmin: profile?.role === 'admin',
     isChief: profile?.role === 'chief',
     isDriver: profile?.role === 'driver',
-    canViewStats: ['admin', 'upo_chief', 'chief', 'deputy'].includes(profile?.role ?? ''),
+    canViewStats: ['admin', 'upo_chief', 'chief', 'deputy', 'driver'].includes(profile?.role ?? ''),
     profileError,
     refreshProfile,
   }
