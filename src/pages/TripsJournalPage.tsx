@@ -1,15 +1,19 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, FormEvent } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import type { Trip, Vehicle } from '@/types/database'
 import toast from 'react-hot-toast'
 import { format, parseISO } from 'date-fns'
-import { Search, ChevronLeft, ChevronRight, Filter, Trash2 } from 'lucide-react'
+import { Search, ChevronLeft, ChevronRight, Filter, Trash2, Pencil, X, Save } from 'lucide-react'
 
 const PAGE_SIZE = 20
 
+const WORK_PRESETS = [
+  'Смена караула', 'Пожар', 'Учения', 'Профилактика', 'Техническое обслуживание', 'Прочее',
+]
+
 export default function TripsJournalPage() {
-  const { profile, isAdmin } = useAuth()
+  const { profile, isAdmin, isChief, user } = useAuth()
   const [trips, setTrips] = useState<Trip[]>([])
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [loading, setLoading] = useState(true)
@@ -20,6 +24,22 @@ export default function TripsJournalPage() {
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [search, setSearch] = useState('')
+
+  const [editTrip, setEditTrip] = useState<Trip | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [eDate, setEDate] = useState('')
+  const [eWork, setEWork] = useState('')
+  const [eDistance, setEDistance] = useState('')
+  const [ePump, setEPump] = useState('')
+  const [eNoPump, setENoPump] = useState('')
+  const [eShift, setEShift] = useState('')
+  const [eOdometer, setEOdometer] = useState('')
+  const [eFilled, setEFilled] = useState('')
+
+  const canEditTrip = (t: Trip) => {
+    if (isAdmin || isChief) return true
+    return Boolean(user?.id && t.created_by === user.id)
+  }
 
   useEffect(() => {
     async function loadVehicles() {
@@ -72,11 +92,93 @@ export default function TripsJournalPage() {
     setLoading(false)
   }, [page, vehicleId, dateFrom, dateTo, search, profile, isAdmin])
 
+  const openEdit = (t: Trip) => {
+    setEditTrip(t)
+    setEDate(t.trip_date)
+    setEWork(t.work_description || '')
+    setEDistance(String(t.distance ?? 0))
+    setEPump(String(t.pump_min ?? 0))
+    setENoPump(String(t.no_pump_min ?? 0))
+    setEShift(String(t.shift_duty_min ?? 0))
+    setEOdometer(String(t.odometer ?? 0))
+    setEFilled(String(t.fuel_filled ?? 0))
+  }
+
+  const closeEdit = () => setEditTrip(null)
+
+  const saveEdit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!editTrip) return
+    if (!eWork.trim()) {
+      toast.error('Укажите характер выезда')
+      return
+    }
+    if (!eOdometer || parseFloat(eOdometer) < 0) {
+      toast.error('Укажите показания спидометра')
+      return
+    }
+
+    setSaving(true)
+    const payload = {
+      trip_date: eDate,
+      work_description: eWork.trim(),
+      distance: parseFloat(eDistance) || 0,
+      pump_min: parseFloat(ePump) || 0,
+      no_pump_min: parseFloat(eNoPump) || 0,
+      shift_duty_min: parseFloat(eShift) || 0,
+      odometer: parseFloat(eOdometer),
+      fuel_filled: parseFloat(eFilled) || 0,
+      updated_by: user?.id ?? null,
+      fuel_used_manual: false,
+      fuel_used_reason: null,
+    }
+
+    const { data, error } = await supabase
+      .from('trips')
+      .update(payload)
+      .eq('id', editTrip.id)
+      .select('id, fuel_used, fuel_left')
+      .maybeSingle()
+
+    setSaving(false)
+
+    if (error) {
+      toast.error(
+        error.message.includes('закрыт')
+          ? 'Период закрыт — редактирование недоступно'
+          : error.message
+      )
+      console.error(error)
+      return
+    }
+    if (!data) {
+      toast.error('Нет прав на редактирование этой записи')
+      return
+    }
+
+    toast.success(
+      `Сохранено. Расход: ${data.fuel_used ?? '—'} л, остаток: ${data.fuel_left ?? '—'} л`
+    )
+    closeEdit()
+    loadTrips()
+  }
+
   const deleteTrip = async (t: { id: string; plate?: string; trip_date: string }) => {
-    if (!window.confirm(`Удалить выезд ${t.plate ?? ''} от ${format(parseISO(t.trip_date), 'dd.MM.yyyy')}? Остатки следующих выездов будут пересчитаны.`)) return
+    if (
+      !window.confirm(
+        `Удалить выезд ${t.plate ?? ''} от ${format(parseISO(t.trip_date), 'dd.MM.yyyy')}? Остатки следующих выездов будут пересчитаны.`
+      )
+    )
+      return
     const { data, error } = await supabase.from('trips').delete().eq('id', t.id).select('id')
-    if (error) { toast.error(error.message); return }
-    if (!data?.length) { toast.error('Нет прав на удаление'); return }
+    if (error) {
+      toast.error(error.message)
+      return
+    }
+    if (!data?.length) {
+      toast.error('Нет прав на удаление')
+      return
+    }
     toast.success('Выезд удалён')
     loadTrips()
   }
@@ -142,10 +244,7 @@ export default function TripsJournalPage() {
           <div>
             <label className="label">Поиск</label>
             <div className="relative">
-              <Search
-                size={18}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-              />
+              <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
                 type="text"
                 className="input pl-10"
@@ -167,90 +266,119 @@ export default function TripsJournalPage() {
             <div className="w-10 h-10 border-4 border-primary-200 border-t-primary-700 rounded-full animate-spin" />
           </div>
         ) : trips.length === 0 ? (
-          <div className="text-center py-12 text-gray-500">
-            Нет записей по выбранным фильтрам
-          </div>
+          <div className="text-center py-12 text-gray-500">Нет записей по выбранным фильтрам</div>
         ) : (
           <>
-          <div className="md:hidden divide-y divide-gray-100">
-            {trips.map((t) => (
-              <div key={t.id} className="p-4 space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="font-extrabold text-lg">{t.plate}</span>
-                  <span className="text-sm font-semibold text-gray-500">{format(parseISO(t.trip_date), 'dd.MM.yyyy')}</span>
-                  {isAdmin && (
-                    <button onClick={() => deleteTrip(t)} aria-label="Удалить выезд" className="w-10 h-10 grid place-items-center rounded-xl bg-primary-50 text-primary-600">
-                      <Trash2 size={18} />
-                    </button>
+            <div className="md:hidden divide-y divide-gray-100">
+              {trips.map((t) => (
+                <div key={t.id} className="p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-extrabold text-lg">{t.plate}</span>
+                    <span className="text-sm font-semibold text-gray-500">
+                      {format(parseISO(t.trip_date), 'dd.MM.yyyy')}
+                    </span>
+                    <div className="flex gap-1">
+                      {canEditTrip(t) && (
+                        <button
+                          onClick={() => openEdit(t)}
+                          aria-label="Редактировать"
+                          className="w-10 h-10 grid place-items-center rounded-xl bg-gray-100 text-gray-700"
+                        >
+                          <Pencil size={18} />
+                        </button>
+                      )}
+                      {isAdmin && (
+                        <button
+                          onClick={() => deleteTrip(t)}
+                          aria-label="Удалить выезд"
+                          className="w-10 h-10 grid place-items-center rounded-xl bg-primary-50 text-primary-600"
+                        >
+                          <Trash2 size={18} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <p className="text-[15px] text-gray-700 leading-snug">{t.work_description}</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    <Stat label="Пройдено, км" value={String(t.distance)} />
+                    <Stat
+                      label="Расход, л"
+                      value={t.fuel_used != null ? Number(t.fuel_used).toFixed(1) : '—'}
+                      tone="red"
+                    />
+                    <Stat
+                      label="Остаток, л"
+                      value={t.fuel_left != null ? Number(t.fuel_left).toFixed(1) : '—'}
+                      tone="dark"
+                    />
+                  </div>
+                  {t.fuel_filled > 0 && (
+                    <div className="inline-flex rounded-full bg-emerald-50 text-emerald-700 text-sm font-bold px-3 py-1">
+                      Заправлено +{Number(t.fuel_filled).toFixed(1)} л
+                    </div>
                   )}
                 </div>
-                <p className="text-[15px] text-gray-700 leading-snug">{t.work_description}</p>
-                <div className="grid grid-cols-3 gap-2">
-                  <Stat label="Пройдено, км" value={String(t.distance)} />
-                  <Stat label="Расход, л" value={t.fuel_used != null ? Number(t.fuel_used).toFixed(1) : '—'} tone="red" />
-                  <Stat label="Остаток, л" value={t.fuel_left != null ? Number(t.fuel_left).toFixed(1) : '—'} tone="dark" />
-                </div>
-                {t.fuel_left_manual && (
-                  <div className="inline-flex ml-2 rounded-full bg-amber-50 text-amber-700 text-sm font-bold px-3 py-1">
-                    Остаток введён вручную{t.fuel_left_calculated != null ? ` (по расчёту ${Number(t.fuel_left_calculated).toFixed(1)} л)` : ''}
-                  </div>
-                )}
-                {t.fuel_filled > 0 && (
-                  <div className="inline-flex rounded-full bg-emerald-50 text-emerald-700 text-sm font-bold px-3 py-1">
-                    Заправлено +{Number(t.fuel_filled).toFixed(1)} л
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50 border-b border-gray-200">
-                <tr>
-                  <th className="text-left px-4 py-3 font-medium text-gray-600">Дата</th>
-                  <th className="text-left px-4 py-3 font-medium text-gray-600">Машина</th>
-                  <th className="text-left px-4 py-3 font-medium text-gray-600">Характер</th>
-                  <th className="text-right px-4 py-3 font-medium text-gray-600">Км</th>
-                  <th className="text-right px-4 py-3 font-medium text-gray-600">Расход</th>
-                  <th className="text-right px-4 py-3 font-medium text-gray-600">Остаток</th>
-                  <th className="text-right px-4 py-3 font-medium text-gray-600">Заправлено</th>
-                  {isAdmin && <th className="px-4 py-3" />}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {trips.map((t) => (
-                  <tr key={t.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      {format(parseISO(t.trip_date), 'dd.MM.yyyy')}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap font-medium">
-                      {t.plate}
-                    </td>
-                    <td className="px-4 py-3 max-w-[200px] truncate" title={t.work_description}>
-                      {t.work_description}
-                    </td>
-                    <td className="px-4 py-3 text-right">{t.distance}</td>
-                    <td className="px-4 py-3 text-right">
-                      {t.fuel_used != null ? Number(t.fuel_used).toFixed(1) : '—'}
-                    </td>
-                    <td className="px-4 py-3 text-right font-medium">
-                      {t.fuel_left != null ? Number(t.fuel_left).toFixed(1) : '—'}
-                    {t.fuel_left_manual && <span title="Остаток введён вручную" className="ml-1 text-amber-600">✎</span>}</td>
-                    <td className="px-4 py-3 text-right">
-                      {t.fuel_filled > 0 ? Number(t.fuel_filled).toFixed(1) : '—'}
-                    </td>
-                  {isAdmin && (
-                      <td className="px-4 py-3 text-right">
-                        <button className="p-2 rounded-lg hover:bg-primary-50 text-primary-600" onClick={() => deleteTrip(t)} title="Удалить выезд">
-                          <Trash2 size={16} />
-                        </button>
-                      </td>
-                    )}
+              ))}
+            </div>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 border-b border-gray-200">
+                  <tr>
+                    <th className="text-left px-4 py-3 font-medium text-gray-600">Дата</th>
+                    <th className="text-left px-4 py-3 font-medium text-gray-600">Машина</th>
+                    <th className="text-left px-4 py-3 font-medium text-gray-600">Характер</th>
+                    <th className="text-right px-4 py-3 font-medium text-gray-600">Км</th>
+                    <th className="text-right px-4 py-3 font-medium text-gray-600">Расход</th>
+                    <th className="text-right px-4 py-3 font-medium text-gray-600">Остаток</th>
+                    <th className="text-right px-4 py-3 font-medium text-gray-600">Заправлено</th>
+                    <th className="px-4 py-3" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {trips.map((t) => (
+                    <tr key={t.id} className="hover:bg-gray-50">
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {format(parseISO(t.trip_date), 'dd.MM.yyyy')}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap font-medium">{t.plate}</td>
+                      <td className="px-4 py-3 max-w-[200px] truncate" title={t.work_description}>
+                        {t.work_description}
+                      </td>
+                      <td className="px-4 py-3 text-right">{t.distance}</td>
+                      <td className="px-4 py-3 text-right">
+                        {t.fuel_used != null ? Number(t.fuel_used).toFixed(1) : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-right font-medium">
+                        {t.fuel_left != null ? Number(t.fuel_left).toFixed(1) : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {t.fuel_filled > 0 ? Number(t.fuel_filled).toFixed(1) : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {canEditTrip(t) && (
+                          <button
+                            className="p-2 rounded-lg hover:bg-gray-100 text-gray-600"
+                            onClick={() => openEdit(t)}
+                            title="Редактировать"
+                          >
+                            <Pencil size={16} />
+                          </button>
+                        )}
+                        {isAdmin && (
+                          <button
+                            className="p-2 rounded-lg hover:bg-primary-50 text-primary-600"
+                            onClick={() => deleteTrip(t)}
+                            title="Удалить выезд"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </>
         )}
 
@@ -278,12 +406,105 @@ export default function TripsJournalPage() {
           </div>
         )}
       </div>
+
+      {editTrip && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4">
+          <div className="bg-white w-full sm:max-w-lg sm:rounded-xl rounded-t-xl max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between px-4 py-3 border-b sticky top-0 bg-white z-10">
+              <div>
+                <h3 className="font-semibold text-lg">Редактирование выезда</h3>
+                <p className="text-sm text-gray-500">
+                  {editTrip.plate} · {format(parseISO(editTrip.trip_date), 'dd.MM.yyyy')}
+                </p>
+              </div>
+              <button className="p-2 rounded-lg hover:bg-gray-100" onClick={closeEdit} aria-label="Закрыть">
+                <X size={20} />
+              </button>
+            </div>
+            <form onSubmit={saveEdit} className="p-4 space-y-4">
+              <div>
+                <label className="label">Дата *</label>
+                <input type="date" className="input" value={eDate} onChange={(e) => setEDate(e.target.value)} required />
+              </div>
+              <div>
+                <label className="label">Характер выезда *</label>
+                <div className="flex flex-wrap gap-2 mb-2">
+                  {WORK_PRESETS.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setEWork(p)}
+                      className={`px-3 py-1.5 rounded-lg text-sm font-medium ${
+                        eWork === p || eWork.startsWith(p + ':')
+                          ? 'bg-primary-700 text-white'
+                          : 'bg-gray-100 text-gray-700'
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  className="input"
+                  value={eWork}
+                  onChange={(e) => setEWork(e.target.value)}
+                  placeholder="Смена караула / пожар / …"
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="label">С насосом, мин</label>
+                  <input type="number" min="0" step="0.5" className="input" value={ePump} onChange={(e) => setEPump(e.target.value)} />
+                </div>
+                <div>
+                  <label className="label">Без насоса, мин</label>
+                  <input type="number" min="0" step="0.5" className="input" value={eNoPump} onChange={(e) => setENoPump(e.target.value)} />
+                </div>
+                <div>
+                  <label className="label">Смена караула, мин</label>
+                  <input type="number" min="0" step="0.5" className="input" value={eShift} onChange={(e) => setEShift(e.target.value)} />
+                </div>
+                <div>
+                  <label className="label">Пройдено, км</label>
+                  <input type="number" min="0" step="0.1" className="input" value={eDistance} onChange={(e) => setEDistance(e.target.value)} />
+                </div>
+                <div>
+                  <label className="label">Спидометр *</label>
+                  <input type="number" min="0" step="0.1" className="input" value={eOdometer} onChange={(e) => setEOdometer(e.target.value)} required />
+                </div>
+                <div>
+                  <label className="label">Заправлено, л</label>
+                  <input type="number" min="0" step="0.1" className="input" value={eFilled} onChange={(e) => setEFilled(e.target.value)} />
+                </div>
+              </div>
+              <p className="text-xs text-gray-500">
+                Расход и остаток пересчитаются автоматически по нормам после сохранения.
+              </p>
+              <div className="flex gap-3 pt-1">
+                <button type="submit" className="btn-primary flex-1" disabled={saving}>
+                  <Save size={18} />
+                  {saving ? 'Сохранение...' : 'Сохранить'}
+                </button>
+                <button type="button" className="btn-secondary" onClick={closeEdit}>
+                  Отмена
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: 'red' | 'dark' }) {
-  const c = tone === 'red' ? 'bg-primary-50 text-primary-700' : tone === 'dark' ? 'bg-[#8a1c2b] text-white' : 'bg-gray-100 text-gray-800'
+  const c =
+    tone === 'red'
+      ? 'bg-primary-50 text-primary-700'
+      : tone === 'dark'
+        ? 'bg-[#8a1c2b] text-white'
+        : 'bg-gray-100 text-gray-800'
   return (
     <div className={`rounded-xl px-2 py-2.5 text-center ${c}`}>
       <div className="text-xl font-extrabold leading-none">{value}</div>
