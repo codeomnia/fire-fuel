@@ -1,5 +1,5 @@
 export type UserRole = 'admin' | 'upo_chief' | 'chief' | 'deputy' | 'driver'
-export type WorkType = 'shift' | 'pump' | 'no_pump' | 'mileage'
+export type WorkType = 'city' | 'highway' | 'pump' | 'no_pump'
 export type Season = 'summer' | 'winter'
 export type FuelUnit = 'л/смена' | 'л/мин' | 'л/100км'
 
@@ -22,6 +22,7 @@ export interface Vehicle {
   tank_capacity: number | null
   odometer_start: number
   initial_fuel: number
+  shift_minutes: number | null
   is_active: boolean
   notes: string | null
   created_at: string
@@ -71,7 +72,9 @@ export interface Trip {
   vehicle_id: string
   trip_date: string
   work_description: string
-  distance: number
+  city_km: number
+  highway_km: number
+  distance: number // GENERATED ALWAYS AS (city_km + highway_km) — только чтение
   pump_min: number
   no_pump_min: number
   shift_duty_min: number
@@ -104,6 +107,21 @@ export interface Trip {
   created_by_name?: string
 }
 
+export type TripInsert = Omit<
+  Trip,
+  | 'id'
+  | 'distance'
+  | 'fuel_used'
+  | 'fuel_left'
+  | 'fuel_left_calculated'
+  | 'applied_order_id'
+  | 'applied_season'
+  | 'created_at'
+  | 'updated_at'
+  | 'created_by'
+  | 'updated_by'
+>
+
 export interface ClosedPeriod {
   id: string
   unit_id: string
@@ -130,7 +148,8 @@ export interface TripFormData {
   vehicle_id: string
   trip_date: string
   work_description: string
-  distance: number
+  city_km: number
+  highway_km: number
   pump_min: number
   no_pump_min: number
   shift_duty_min: number

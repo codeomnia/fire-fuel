@@ -4,7 +4,7 @@ import { useAuth } from '@/hooks/useAuth'
 import type { Vehicle, FuelCalcPreview, Season } from '@/types/database'
 import toast from 'react-hot-toast'
 import { format } from 'date-fns'
-import { Calculator, Fuel, Gauge, Save, AlertCircle } from 'lucide-react'
+import { Calculator, Fuel, Gauge, Save, AlertCircle, Clock } from 'lucide-react'
 
 const WORK_PRESETS = [
   'Смена караула', 'Пожар', 'Учения', 'Профилактика', 'Техническое обслуживание', 'Прочее',
@@ -22,7 +22,8 @@ export default function TripEntryPage() {
   const [tripDate, setTripDate] = useState(format(new Date(), 'yyyy-MM-dd'))
   const [workPreset, setWorkPreset] = useState('Смена караула')
   const [workPlace, setWorkPlace] = useState('')
-  const [distance, setDistance] = useState('')
+  const [cityKm, setCityKm] = useState('')
+  const [highwayKm, setHighwayKm] = useState('')
   const [pumpMin, setPumpMin] = useState('')
   const [noPumpMin, setNoPumpMin] = useState('')
   const [shiftDutyMin, setShiftDutyMin] = useState('')
@@ -59,15 +60,22 @@ export default function TripEntryPage() {
     const timer = setTimeout(async () => {
       setPreviewLoading(true)
       try {
-        const dist = parseFloat(distance) || 0
+        const city = parseFloat(cityKm) || 0
+        const highway = parseFloat(highwayKm) || 0
         const pump = parseFloat(pumpMin) || 0
         const noPump = parseFloat(noPumpMin) || 0
         const shift = parseFloat(shiftDutyMin) || 0
         const filled = parseFloat(fuelFilled) || 0
 
         const { data: calcData, error: calcError } = await supabase.rpc('calculate_fuel_used', {
-          p_vehicle_id: vehicleId, p_trip_date: tripDate, p_distance: dist,
-          p_pump_min: pump, p_no_pump_min: noPump, p_shift_duty_min: shift, p_season: seasonOverride,
+          p_vehicle_id: vehicleId,
+          p_trip_date: tripDate,
+          p_city_km: city,
+          p_highway_km: highway,
+          p_pump_min: pump,
+          p_no_pump_min: noPump,
+          p_shift_min: shift,
+          p_season: seasonOverride,
         })
 
         if (calcError) {
@@ -86,7 +94,7 @@ export default function TripEntryPage() {
           p_vehicle_id: vehicleId, p_trip_date: tripDate,
         })
         const prevLeft = Number(prevData ?? selectedVehicle?.initial_fuel ?? 0)
-        const fuelLeft = Math.round((prevLeft + filled - fuelUsed) * 100) / 100
+        const fuelLeft = Math.round((prevLeft + filled - fuelUsed) * 1000) / 1000
 
         let orderNumber: string | undefined
         if (orderId) {
@@ -99,7 +107,7 @@ export default function TripEntryPage() {
       finally { setPreviewLoading(false) }
     }, 400)
     return () => clearTimeout(timer)
-  }, [vehicleId, tripDate, distance, pumpMin, noPumpMin, shiftDutyMin, fuelFilled, seasonOverride, selectedVehicle])
+  }, [vehicleId, tripDate, cityKm, highwayKm, pumpMin, noPumpMin, shiftDutyMin, fuelFilled, seasonOverride, selectedVehicle])
 
   useEffect(() => {
     if (!vehicleId) return
@@ -120,18 +128,19 @@ export default function TripEntryPage() {
     if (preview && !startFuelEdited) setStartFuel(String(preview.prev_fuel_left))
   }, [preview, startFuelEdited])
 
-  // Пройденное расстояние считается по спидометру
-  useEffect(() => {
-    const a = parseFloat(odoStart), b = parseFloat(odometer)
-    if (!isNaN(a) && !isNaN(b) && b >= a) setDistance(String(Math.round((b - a) * 10) / 10))
-  }, [odoStart, odometer])
-
   const startVal = parseFloat(startFuel) || 0
   const usedVal = preview?.fuel_used ?? 0
-  const calcLeft = Math.round((startVal + (parseFloat(fuelFilled) || 0) - usedVal) * 100) / 100
+  const calcLeft = Math.round((startVal + (parseFloat(fuelFilled) || 0) - usedVal) * 1000) / 1000
   const odoError = !isNaN(parseFloat(odoStart)) && !isNaN(parseFloat(odometer)) && parseFloat(odometer) < parseFloat(odoStart)
+  const totalKm = (parseFloat(cityKm) || 0) + (parseFloat(highwayKm) || 0)
 
   const workDescription = workPlace ? `${workPreset}: ${workPlace}` : workPreset
+
+  const addShiftDuty = () => {
+    const add = selectedVehicle?.shift_minutes ?? 0
+    if (add <= 0) return
+    setShiftDutyMin(String((parseFloat(shiftDutyMin) || 0) + add))
+  }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -150,13 +159,21 @@ export default function TripEntryPage() {
 
     setSaving(true)
     const payload = {
-      vehicle_id: vehicleId, trip_date: tripDate, work_description: workDescription.trim(),
-      distance: parseFloat(distance) || 0, pump_min: parseFloat(pumpMin) || 0,
-      no_pump_min: parseFloat(noPumpMin) || 0, shift_duty_min: parseFloat(shiftDutyMin) || 0,
-      odometer: parseFloat(odometer), odometer_start: parseFloat(odoStart),
-      fuel_start: parseFloat(startFuel), fuel_start_manual: startFuelEdited || hasTrips === false,
+      vehicle_id: vehicleId,
+      trip_date: tripDate,
+      work_description: workDescription.trim(),
+      city_km: parseFloat(cityKm) || 0,
+      highway_km: parseFloat(highwayKm) || 0,
+      pump_min: parseFloat(pumpMin) || 0,
+      no_pump_min: parseFloat(noPumpMin) || 0,
+      shift_duty_min: parseFloat(shiftDutyMin) || 0,
+      odometer: parseFloat(odometer),
+      odometer_start: parseFloat(odoStart),
+      fuel_start: parseFloat(startFuel),
+      fuel_start_manual: startFuelEdited || hasTrips === false,
       fuel_filled: parseFloat(fuelFilled) || 0,
-      season_override: seasonOverride, created_by: user?.id,
+      season_override: seasonOverride,
+      created_by: user?.id,
       ...(manualLeftOn ? { fuel_left_manual: true, fuel_left: parseFloat(manualLeft) } : {}),
     }
     const { data, error } = await supabase.from('trips').insert(payload).select().single()
@@ -168,7 +185,8 @@ export default function TripEntryPage() {
       toast.error(msg); console.error(error); return
     }
     toast.success(`Выезд сохранён. Расход: ${data.fuel_used ?? '—'} л, остаток: ${data.fuel_left ?? '—'} л`)
-    setWorkPlace(''); setDistance(''); setPumpMin(''); setNoPumpMin(''); setShiftDutyMin(''); setFuelFilled('')
+    setWorkPlace(''); setCityKm(''); setHighwayKm('')
+    setPumpMin(''); setNoPumpMin(''); setShiftDutyMin(''); setFuelFilled('')
     if (data.odometer) setOdometer(String(data.odometer))
   }
 
@@ -261,16 +279,26 @@ export default function TripEntryPage() {
 
         <div className="card space-y-4">
           <h3 className="font-semibold text-gray-800 flex items-center gap-2"><Gauge size={18} /> Работа и пробег</h3>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div><label className="label">С насосом, мин</label>
               <input type="number" inputMode="decimal" min="0" step="0.5" className="input" value={pumpMin} onChange={(e) => setPumpMin(e.target.value)} placeholder="0" /></div>
             <div><label className="label">Без насоса, мин</label>
               <input type="number" inputMode="decimal" min="0" step="0.5" className="input" value={noPumpMin} onChange={(e) => setNoPumpMin(e.target.value)} placeholder="0" /></div>
             <div><label className="label">Смена караула, мин</label>
               <input type="number" inputMode="decimal" min="0" step="0.5" className="input" value={shiftDutyMin} onChange={(e) => setShiftDutyMin(e.target.value)} placeholder="0" /></div>
-            <div><label className="label">Пройдено, км</label>
-              <input type="number" readOnly tabIndex={-1} className="input bg-stone-100 font-bold" value={distance} placeholder="0" /></div>
+            <div><label className="label">Пробег город, км</label>
+              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={cityKm} onChange={(e) => setCityKm(e.target.value)} placeholder="0" /></div>
+            <div><label className="label">Пробег загород, км</label>
+              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={highwayKm} onChange={(e) => setHighwayKm(e.target.value)} placeholder="0" /></div>
+            <div><label className="label">Всего, км</label>
+              <input type="number" readOnly tabIndex={-1} className="input bg-stone-100 font-bold" value={totalKm || ''} placeholder="0" /></div>
           </div>
+          {selectedVehicle?.shift_minutes != null && selectedVehicle.shift_minutes > 0 && (
+            <button type="button" onClick={addShiftDuty}
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold bg-primary-700 text-white hover:bg-primary-800">
+              <Clock size={16} /> + Смена караула ({selectedVehicle.shift_minutes} мин)
+            </button>
+          )}
         </div>
 
         <div className="card space-y-4">

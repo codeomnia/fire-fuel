@@ -29,7 +29,8 @@ export default function TripsJournalPage() {
   const [saving, setSaving] = useState(false)
   const [eDate, setEDate] = useState('')
   const [eWork, setEWork] = useState('')
-  const [eDistance, setEDistance] = useState('')
+  const [eCityKm, setECityKm] = useState('')
+  const [eHighwayKm, setEHighwayKm] = useState('')
   const [ePump, setEPump] = useState('')
   const [eNoPump, setENoPump] = useState('')
   const [eShift, setEShift] = useState('')
@@ -96,7 +97,8 @@ export default function TripsJournalPage() {
     setEditTrip(t)
     setEDate(t.trip_date)
     setEWork(t.work_description || '')
-    setEDistance(String(t.distance ?? 0))
+    setECityKm(String(t.city_km ?? 0))
+    setEHighwayKm(String(t.highway_km ?? 0))
     setEPump(String(t.pump_min ?? 0))
     setENoPump(String(t.no_pump_min ?? 0))
     setEShift(String(t.shift_duty_min ?? 0))
@@ -122,7 +124,8 @@ export default function TripsJournalPage() {
     const payload = {
       trip_date: eDate,
       work_description: eWork.trim(),
-      distance: parseFloat(eDistance) || 0,
+      city_km: parseFloat(eCityKm) || 0,
+      highway_km: parseFloat(eHighwayKm) || 0,
       pump_min: parseFloat(ePump) || 0,
       no_pump_min: parseFloat(eNoPump) || 0,
       shift_duty_min: parseFloat(eShift) || 0,
@@ -466,8 +469,12 @@ export default function TripsJournalPage() {
                   <input type="number" min="0" step="0.5" className="input" value={eShift} onChange={(e) => setEShift(e.target.value)} />
                 </div>
                 <div>
-                  <label className="label">Пройдено, км</label>
-                  <input type="number" min="0" step="0.1" className="input" value={eDistance} onChange={(e) => setEDistance(e.target.value)} />
+                  <label className="label">Город, км</label>
+                  <input type="number" min="0" step="0.1" className="input" value={eCityKm} onChange={(e) => setECityKm(e.target.value)} />
+                </div>
+                <div>
+                  <label className="label">Загород, км</label>
+                  <input type="number" min="0" step="0.1" className="input" value={eHighwayKm} onChange={(e) => setEHighwayKm(e.target.value)} />
                 </div>
                 <div>
                   <label className="label">Спидометр *</label>

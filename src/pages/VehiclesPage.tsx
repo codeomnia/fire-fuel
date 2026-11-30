@@ -19,6 +19,7 @@ export default function VehiclesPage() {
   const [vehicleType, setVehicleType] = useState('')
   const [plate, setPlate] = useState('')
   const [fuelType, setFuelType] = useState('ДТ')
+  const [shiftMinutes, setShiftMinutes] = useState('')
   const [isActive, setIsActive] = useState(true)
 
   const canEdit = isAdmin || isChief
@@ -43,14 +44,16 @@ export default function VehiclesPage() {
     setEditing(null)
     setUnitId(profile?.unit_id || units[0]?.id || '')
     setBrand(''); setVehicleType(''); setPlate('')
-    setFuelType('ДТ'); setIsActive(true)
+    setFuelType('ДТ'); setShiftMinutes(''); setIsActive(true)
     setModalOpen(true)
   }
 
   const openEdit = (v: Vehicle) => {
     setEditing(v)
     setUnitId(v.unit_id); setBrand(v.brand); setVehicleType(v.vehicle_type); setPlate(v.plate)
-    setFuelType(v.fuel_type); setIsActive(v.is_active)
+    setFuelType(v.fuel_type)
+    setShiftMinutes(v.shift_minutes != null ? String(v.shift_minutes) : '')
+    setIsActive(v.is_active)
     setModalOpen(true)
   }
 
@@ -80,6 +83,7 @@ export default function VehiclesPage() {
     const payload = {
       unit_id: unitId, brand: brand.trim(), vehicle_type: vehicleType.trim(),
       plate: plate.trim().toUpperCase(), fuel_type: fuelType.trim(),
+      shift_minutes: shiftMinutes ? parseInt(shiftMinutes, 10) : null,
       is_active: isActive,
     }
     let error
@@ -134,6 +138,9 @@ export default function VehiclesPage() {
                 <div className="flex flex-wrap gap-2 text-sm font-semibold">
                   <span className={`rounded-lg px-3 py-1 ${/ДТ/i.test(v.fuel_type) ? 'bg-amber-50 text-amber-700' : 'bg-sky-50 text-sky-700'}`}>{v.fuel_type}</span>
                   <span className="rounded-lg px-3 py-1 bg-gray-100 text-gray-500 truncate max-w-full">{v.unit?.name || '—'}</span>
+                  {v.shift_minutes != null && (
+                    <span className="rounded-lg px-3 py-1 bg-violet-50 text-violet-700">смена {v.shift_minutes} мин</span>
+                  )}
                 </div>
                 {canEdit && (
                   <div className="flex gap-2">
@@ -158,6 +165,7 @@ export default function VehiclesPage() {
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Марка / тип</th>
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Подразделение</th>
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Топливо</th>
+                  <th className="text-center px-4 py-3 font-medium text-gray-600">Смена, мин</th>
                   <th className="text-center px-4 py-3 font-medium text-gray-600">Статус</th>
                   {canEdit && <th className="px-4 py-3" />}
                 </tr>
@@ -169,6 +177,7 @@ export default function VehiclesPage() {
                     <td className="px-4 py-3"><div>{v.brand}</div>{v.vehicle_type && <div className="text-gray-500 text-xs">{v.vehicle_type}</div>}</td>
                     <td className="px-4 py-3">{v.unit?.name || '—'}</td>
                     <td className="px-4 py-3">{v.fuel_type}</td>
+                    <td className="px-4 py-3 text-center">{v.shift_minutes ?? '—'}</td>
                     <td className="px-4 py-3 text-center">
                       <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${
                         v.is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>{v.is_active ? 'Активна' : 'Списана'}</span>
@@ -218,6 +227,12 @@ export default function VehiclesPage() {
                 <div><label className="label">Вид топлива *</label><input className="input" value={fuelType} onChange={(e) => setFuelType(e.target.value)} placeholder="ДТ" required /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="label">Смена караула, мин</label>
+                  <input type="number" min="0" step="1" className="input"
+                    value={shiftMinutes} onChange={(e) => setShiftMinutes(e.target.value)}
+                    placeholder="3 / 5 / 7" />
+                </div>
               </div>
               <label className="flex items-center gap-3 cursor-pointer">
                 <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} className="w-5 h-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
