@@ -91,6 +91,11 @@ export default function StatsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="page-title">Расход и заправка топлива</h1>
+		  {!global && (
+  <p className="text-xs text-gray-500 mt-1">
+    Показаны данные вашего подразделения: {profile?.unit?.name ?? '—'}
+  </p>
+)}
           <p className="text-gray-500 mt-1 flex items-center gap-1.5"><Building2 size={16} />{scopeName}</p>
         </div>
         {global && (
@@ -99,6 +104,7 @@ export default function StatsPage() {
             {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
         )}
+	
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

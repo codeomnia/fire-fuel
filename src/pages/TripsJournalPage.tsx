@@ -37,6 +37,8 @@ export default function TripsJournalPage() {
   const [eOdometer, setEOdometer] = useState('')
   const [eFilled, setEFilled] = useState('')
 
+  // Водитель может редактировать/удалять только свои выезды.
+  // Админ/начальник — любые в своём подразделении (RLS всё равно ограничит по unit).
   const canEditTrip = (t: Trip) => {
     if (isAdmin || isChief) return true
     return Boolean(user?.id && t.created_by === user.id)
@@ -290,7 +292,7 @@ export default function TripsJournalPage() {
                           <Pencil size={18} />
                         </button>
                       )}
-                      {isAdmin && (
+                      {canEditTrip(t) && (
                         <button
                           onClick={() => deleteTrip(t)}
                           aria-label="Удалить выезд"
@@ -367,7 +369,7 @@ export default function TripsJournalPage() {
                             <Pencil size={16} />
                           </button>
                         )}
-                        {isAdmin && (
+                        {canEditTrip(t) && (
                           <button
                             className="p-2 rounded-lg hover:bg-primary-50 text-primary-600"
                             onClick={() => deleteTrip(t)}
