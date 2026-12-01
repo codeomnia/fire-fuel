@@ -5,8 +5,6 @@ import { supabase } from '../lib/supabase'
 import { useProfile } from '../hooks/useProfile'
 import { money, km, toNum } from '../lib/format'
 
-// ─────────────────────────── Типы ───────────────────────────
-
 type Vehicle = {
   id: string
   plate: string
@@ -45,8 +43,6 @@ type Draft = {
   openingOdometerManual: boolean
 }
 
-// ─────────────────────── Вспомогательные ───────────────────────
-
 const EMPTY_DRAFT: Draft = {
   openingFuel: '',
   openingOdometer: '',
@@ -57,7 +53,7 @@ const EMPTY_DRAFT: Draft = {
 
 const currentMonthValue = () => {
   const now = new Date()
-  return `now.getFullYear()−{now.getFullYear()}-now.getFullYear()−{String(now.getMonth() + 1).padStart(2, '0')}`
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
 const monthStart = (month: string) => `${month}-01`
@@ -65,17 +61,15 @@ const monthStart = (month: string) => `${month}-01`
 const monthShift = (month: string, delta: number) => {
   const [y, m] = month.split('-').map(Number)
   const date = new Date(Date.UTC(y, m - 1 + delta, 1))
-  return `date.getUTCFullYear()−{date.getUTCFullYear()}-date.getUTCFullYear()−{String(date.getUTCMonth() + 1).padStart(2, '0')}`
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
 }
 
 const MONTH_NAMES = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь']
 
 const monthLabel = (month: string) => {
   const [y, m] = month.split('-').map(Number)
-  return m >= 1 && m <= 12 ? `MONTHNAMES[m−1]{MONTH_NAMES[m - 1]}MONTHN​AMES[m−1]{y}` : month
+  return m >= 1 && m <= 12 ? `${MONTH_NAMES[m - 1]} ${y}` : month
 }
-
-// ─────────────────────────── Компонент ───────────────────────────
 
 export default function MonthlyBalance() {
   const { profile, isAdmin } = useProfile()
@@ -154,7 +148,6 @@ export default function MonthlyBalance() {
             openingOdometerManual: saved?.opening_odometer_manual ?? false,
           }
           const existing = current[vehicle.id]
-          // При тихом обновлении не затираем несохранённые правки черновика
           if (existing && !saved) {
             nextDrafts[vehicle.id] = {
               ...fresh,
@@ -215,7 +208,6 @@ export default function MonthlyBalance() {
       const { error } = await supabase.from('vehicle_monthly_balances')
         .upsert(payload as any, { onConflict: 'vehicle_id,month_start' })
       if (error) { toast.error(`Не удалось сохранить: ${error.message}`); return }
-      // TODO: await supabase.rpc('recalc_month', { p_vehicle_id: vehicle.id, p_month_start: monthStart(month) })
       toast.success(`${vehicle.plate}: начальные показатели сохранены. Выезды пересчитаны.`)
       await load(true)
     } catch (error: any) {
@@ -235,7 +227,7 @@ export default function MonthlyBalance() {
 
   if (loading) return <div className="flex justify-center py-12"><div className="w-10 h-10 border-4 border-primary-200 border-t-primary-700 rounded-full animate-spin" /></div>
 
-    return <div className="space-y-4">
+  return <div className="space-y-4">
     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
       <div>
         <h2 className="page-title mb-1">Месячный учёт</h2>
