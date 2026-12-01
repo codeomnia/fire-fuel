@@ -97,7 +97,7 @@ export default function MonthlyBalance() {
       if (!isAdmin && profile.unit_id) listQuery = listQuery.eq('unit_id', profile.unit_id)
       const vehiclesResult = await listQuery
       if (vehiclesResult.error) throw vehiclesResult.error
-      const list = (vehiclesResult.data ?? []) as Vehicle[]
+      const list = (vehiclesResult.data as unknown as Vehicle[]) ?? []
       setVehicles(list)
       const ids = list.map(v => v.id)
       if (ids.length === 0) {
