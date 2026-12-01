@@ -7,11 +7,13 @@ import { format } from 'date-fns'
 import { Calculator, Save, AlertCircle, Clock, Gauge, Fuel } from 'lucide-react'
 
 const WORK_PRESETS = [
-  'Смена караула', 'Пожар', 'ПТУ', 'Занятия', 'ПТЗ', 'Техническое обслуживание', 'Прогон авто', 'Прочее',
+  'Смена караула', 'Пожар', 'ПТУ', 'Занятия', 'ПТЗ', 'Техническое обслуживание', 'Прочее',
 ]
 
 export default function TripEntryPage() {
   const { profile, isAdmin, user } = useAuth()
+  
+  // Данные для загрузки
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [loadingVehicles, setLoadingVehicles] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -21,6 +23,8 @@ export default function TripEntryPage() {
   // Данные выезда
   const [vehicleId, setVehicleId] = useState('')
   const [tripDate, setTripDate] = useState(format(new Date(), 'yyyy-MM-dd'))
+  
+  // Характер выезда
   const [workPreset, setWorkPreset] = useState('Смена караула')
   const [workPlace, setWorkPlace] = useState('')
   
@@ -29,19 +33,21 @@ export default function TripEntryPage() {
   const [odometer, setOdometer] = useState('')
   const [cityKm, setCityKm] = useState('')
   const [highwayKm, setHighwayKm] = useState('')
-
-  // Работа ПА
+  
+  // Работа автомобиля
   const [pumpMin, setPumpMin] = useState('')
   const [noPumpMin, setNoPumpMin] = useState('')
   const [shiftDutyMin, setShiftDutyMin] = useState('')
-
+  
   // Топливо
   const [startFuel, setStartFuel] = useState('')
-  const [startFuelEdited, setStartFuelEdited] = useState(false)
   const [fuelFilled, setFuelFilled] = useState('')
-  const [hasTrips, setHasTrips] = useState<boolean | null>(null)
   const [manualLeftOn, setManualLeftOn] = useState(false)
   const [manualLeft, setManualLeft] = useState('')
+  
+  // Служебные состояния
+  const [startFuelEdited, setStartFuelEdited] = useState(false)
+  const [hasTrips, setHasTrips] = useState<boolean | null>(null)
   const [seasonOverride, setSeasonOverride] = useState<Season | null>(null)
 
   useEffect(() => {
@@ -50,8 +56,10 @@ export default function TripEntryPage() {
       let query = supabase.from('vehicles').select('*, unit:units(*)').eq('is_active', true).order('plate')
       if (!isAdmin && profile?.unit_id) query = query.eq('unit_id', profile.unit_id)
       const { data, error } = await query
-      if (error) { toast.error('Не удалось загрузить технику'); console.error(error) }
-      else {
+      if (error) { 
+        toast.error('Не удалось загрузить технику'); 
+        console.error(error) 
+      } else {
         setVehicles((data as Vehicle[]) || [])
         if (data && data.length === 1) setVehicleId(data[0].id)
       }
@@ -139,8 +147,11 @@ export default function TripEntryPage() {
         }
 
         setPreview({ fuel_used: fuelUsed, order_id: orderId, order_number: orderNumber, season, fuel_left: fuelLeft, prev_fuel_left: currentStartFuel })
-      } catch (err) { console.error(err) }
-      finally { setPreviewLoading(false) }
+      } catch (err) { 
+        console.error(err) 
+      } finally { 
+        setPreviewLoading(false) 
+      }
     }, 400)
     return () => clearTimeout(timer)
   }, [vehicleId, tripDate, cityKm, highwayKm, pumpMin, noPumpMin, shiftDutyMin, fuelFilled, startFuel, seasonOverride])
@@ -149,6 +160,7 @@ export default function TripEntryPage() {
   const usedVal = preview?.fuel_used ?? 0
   const calcLeft = Math.round((startVal + (parseFloat(fuelFilled) || 0) - usedVal) * 1000) / 1000
   const odoError = !isNaN(parseFloat(odoStart)) && !isNaN(parseFloat(odometer)) && parseFloat(odometer) < parseFloat(odoStart)
+  const totalKm = (parseFloat(cityKm) || 0) + (parseFloat(highwayKm) || 0)
 
   const workDescription = workPlace ? `${workPreset}: ${workPlace}` : workPreset
 
@@ -161,9 +173,11 @@ export default function TripEntryPage() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!vehicleId) { toast.error('Выберите машину'); return }
+    if (!tripDate) { toast.error('Укажите дату'); return }
+    if (!workDescription.trim()) { toast.error('Укажите характер выезда'); return }
     if (!odometer) { toast.error('Введите показания спидометра на конец'); return }
     if (odoError) { toast.error('Спидометр на конец не может быть меньше, чем на начало'); return }
-    if (startFuel === '') { toast.error('Укажите остаток топлива на начало'); return }
+    if (startFuel === '') { toast.error('Укажите остаток топлива на 1 число'); return }
 
     if (manualLeftOn) {
       const ml = parseFloat(manualLeft)
@@ -199,6 +213,7 @@ export default function TripEntryPage() {
         ? error.message : error.message.includes('закрыт') ? 'Период закрыт для редактирования' : `Ошибка: ${error.message}`
       toast.error(msg); console.error(error); return
     }
+    
     toast.success(`Выезд сохранён. Расход: ${data.fuel_used ?? '—'} л, остаток: ${data.fuel_left ?? '—'} л`)
     
     // Сброс полей для следующей записи
@@ -216,11 +231,18 @@ export default function TripEntryPage() {
     </div>
   )
 
+  if (vehicles.length === 0) return (
+    <div className="card text-center py-12">
+      <AlertCircle className="w-12 h-12 text-gray-400 mx-auto mb-3" />
+      <p className="text-gray-600 text-lg">Нет доступной техники</p>
+    </div>
+  )
+
   return (
     <div className="space-y-4">
       <h2 className="page-title">Эксплуатационная карточка (Ввод выезда)</h2>
       <form onSubmit={handleSubmit} className="space-y-4">
-        
+
         {/* Блок 1: Шапка */}
         <div className="card space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -240,6 +262,13 @@ export default function TripEntryPage() {
               <input type="date" className="input" value={tripDate} onChange={(e) => setTripDate(e.target.value)} required />
             </div>
           </div>
+          {selectedVehicle && (
+            <div className="flex flex-wrap gap-3 text-sm text-gray-600 bg-gray-50 rounded-lg px-3 py-2">
+              <span>Тип: <strong>{selectedVehicle.vehicle_type || selectedVehicle.brand}</strong></span>
+              <span>Бак: <strong>{selectedVehicle.tank_capacity} л</strong></span>
+              <span>Топливо: <strong>{selectedVehicle.fuel_type}</strong></span>
+            </div>
+          )}
           <div>
             <label className="label">Характер выезда и место работы *</label>
             <div className="flex flex-wrap gap-2 mb-2">
