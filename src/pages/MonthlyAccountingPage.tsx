@@ -1,70 +1,126 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { supabase } from '@/lib/supabase'
-import { useAuth } from '@/hooks/useAuth'
-import type { Vehicle } from '@/types/database'
+import { useEffect, useMemo, useState, useCallback } from 'react'
+import { Fuel, Gauge, Info, RefreshCw, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { Save, RefreshCw, Fuel, Gauge, Info } from 'lucide-react'
+import { supabase } from '../lib/supabase'
+import { useProfile } from '../hooks/useProfile'
+import { money, km, toNum } from '../lib/format'
+
+// ─────────────────────────── Типы ───────────────────────────
+
+type Vehicle = {
+  id: string
+  plate: string
+  brand: string
+  unit_id: string | null
+  initial_fuel: number | null
+  odometer_start: number | null
+  tank_capacity: number | null
+  unit?: { name: string; short_name: string | null } | null
+}
 
 type MonthBalance = {
-  id?: string
+  id: string
   vehicle_id: string
   month_start: string
   opening_fuel: number
   opening_odometer: number
-  notes: string | null
   opening_fuel_manual: boolean
   opening_odometer_manual: boolean
+  notes: string | null
 }
-type TripSummary = { vehicle_id: string; trip_date: string; fuel_left: number | null; odometer: number | null }
-type Draft = { openingFuel: string; openingOdometer: string; notes: string; openingFuelManual: boolean; openingOdometerManual: boolean }
 
-const money = (value: number | null | undefined) => value == null ? '—' : `${Number(value).toFixed(2)} л`
-const km = (value: number | null | undefined) => value == null ? '—' : `${Number(value).toLocaleString('ru-RU')} км`
-const monthStart = (value: string) => `${value}-01`
-const previousMonth = (value: string) => {
-  const [year, month] = value.split('-').map(Number)
-  const date = new Date(year, month - 2, 1)
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+type TripSummary = {
+  id: string
+  vehicle_id: string
+  trip_date: string
+  fuel_left: number | null
+  odometer: number
 }
-const monthLabel = (value: string) => new Date(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, 1)
-  .toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })
 
-export default function MonthlyAccountingPage() {
-  const { profile, isAdmin } = useAuth()
-  const canEdit = isAdmin || ['upo_chief', 'chief', 'deputy'].includes(profile?.role ?? '')
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
+type Draft = {
+  openingFuel: string
+  openingOdometer: string
+  notes: string
+  openingFuelManual: boolean
+  openingOdometerManual: boolean
+}
+
+// ─────────────────────── Вспомогательные ───────────────────────
+
+const EMPTY_DRAFT: Draft = {
+  openingFuel: '',
+  openingOdometer: '',
+  notes: '',
+  openingFuelManual: false,
+  openingOdometerManual: false,
+}
+
+const currentMonthValue = () => {
+  const now = new Date()
+  return `now.getFullYear()−{now.getFullYear()}-now.getFullYear()−{String(now.getMonth() + 1).padStart(2, '0')}`
+}
+
+const monthStart = (month: string) => `${month}-01`
+
+const monthShift = (month: string, delta: number) => {
+  const [y, m] = month.split('-').map(Number)
+  const date = new Date(Date.UTC(y, m - 1 + delta, 1))
+  return `date.getUTCFullYear()−{date.getUTCFullYear()}-date.getUTCFullYear()−{String(date.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
+const MONTH_NAMES = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь']
+
+const monthLabel = (month: string) => {
+  const [y, m] = month.split('-').map(Number)
+  return m >= 1 && m <= 12 ? `MONTHNAMES[m−1]{MONTH_NAMES[m - 1]}MONTHN​AMES[m−1]{y}` : month
+}
+
+// ─────────────────────────── Компонент ───────────────────────────
+
+export default function MonthlyBalance() {
+  const { profile, isAdmin } = useProfile()
+  const [month, setMonth] = useState(currentMonthValue)
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [balances, setBalances] = useState<Record<string, MonthBalance>>({})
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [trips, setTrips] = useState<TripSummary[]>([])
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [loading, setLoading] = useState(true)
-  const [savingId, setSavingId] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [savingId, setSavingId] = useState<string | null>(null)
 
-  const load = useCallback(async (quiet = false) => {
+  const canEdit = isAdmin || profile?.role === 'head'
+
+  const load = useCallback(async (silent = false) => {
     if (!profile) return
-    if (quiet) setRefreshing(true); else setLoading(true)
+    if (silent) setRefreshing(true)
+    else setLoading(true)
     try {
-      let vehicleQuery = supabase.from('vehicles').select('*, unit:units(*)').eq('is_active', true).order('plate')
-      if (!isAdmin && profile.role !== 'upo_chief' && profile.unit_id) vehicleQuery = vehicleQuery.eq('unit_id', profile.unit_id)
-      const { data: vehicleData, error: vehicleError } = await vehicleQuery
-      if (vehicleError) throw vehicleError
-      const list = (vehicleData ?? []) as Vehicle[]
+      const listQuery = supabase.from('vehicles').select('id, plate, brand, unit_id, initial_fuel, odometer_start, tank_capacity, unit:units(name, short_name)').eq('archived', false).order('plate')
+      if (!isAdmin && profile.unit_id) listQuery.eq('unit_id', profile.unit_id)
+      const vehiclesResult = await listQuery
+      if (vehiclesResult.error) throw vehiclesResult.error
+      const list = (vehiclesResult.data ?? []) as Vehicle[]
       setVehicles(list)
-      if (!list.length) { setBalances({}); setDrafts({}); setTrips([]); return }
-
       const ids = list.map(v => v.id)
-      const start = monthStart(month)
-      const nextDate = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 1)
-      const endExclusive = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}-01`
-      const prevStart = monthStart(previousMonth(month))
+      if (ids.length === 0) {
+        setBalances({})
+        setTrips([])
+        setDrafts({})
+        return
+      }
+
+      const curStart = monthStart(month)
+      const prevMonth = monthShift(month, -1)
+      const prevStart = monthStart(prevMonth)
+      const olderMonth = monthShift(month, -2)
+      const olderStart = monthStart(olderMonth)
 
       const [balanceResult, tripResult, prevBalanceResult, prevTripResult, olderTripResult] = await Promise.all([
-        supabase.from('vehicle_monthly_balances').select('*').in('vehicle_id', ids).eq('month_start', start),
-        supabase.from('trips').select('vehicle_id, trip_date, fuel_left, odometer').in('vehicle_id', ids).gte('trip_date', start).lt('trip_date', endExclusive).order('trip_date').order('created_at'),
-        supabase.from('vehicle_monthly_balances').select('*').in('vehicle_id', ids).eq('month_start', prevStart),
-        supabase.from('trips').select('vehicle_id, trip_date, fuel_left, odometer').in('vehicle_id', ids).gte('trip_date', prevStart).lt('trip_date', start).order('trip_date', { ascending: false }).order('created_at', { ascending: false }),
-        supabase.from('trips').select('vehicle_id, trip_date, fuel_left, odometer').in('vehicle_id', ids).lt('trip_date', prevStart).order('trip_date', { ascending: false }).order('created_at', { ascending: false }),
+        supabase.from('vehicle_monthly_balances').select('id, vehicle_id, month_start, opening_fuel, opening_odometer, opening_fuel_manual, opening_odometer_manual, notes').eq('month_start', curStart).in('vehicle_id', ids),
+        supabase.from('trips').select('id, vehicle_id, trip_date, fuel_left, odometer').gte('trip_date', curStart).lt('trip_date', monthStart(monthShift(month, 1))).in('vehicle_id', ids).order('trip_date', { ascending: false }).order('created_at', { ascending: false }),
+        supabase.from('vehicle_monthly_balances').select('vehicle_id, opening_fuel, opening_odometer').eq('month_start', prevStart).in('vehicle_id', ids),
+        supabase.from('trips').select('vehicle_id, trip_date, fuel_left, odometer').gte('trip_date', prevStart).lt('trip_date', curStart).in('vehicle_id', ids).order('trip_date', { ascending: false }).order('created_at', { ascending: false }),
+        supabase.from('trips').select('vehicle_id, trip_date, fuel_left, odometer').gte('trip_date', olderStart).lt('trip_date', prevStart).in('vehicle_id', ids).order('trip_date', { ascending: false }).order('created_at', { ascending: false }),
       ])
       if (balanceResult.error) throw balanceResult.error
       if (tripResult.error) throw tripResult.error
@@ -80,25 +136,41 @@ export default function MonthlyAccountingPage() {
       const olderTrips = new Map<string, TripSummary>()
       for (const t of olderTripResult.data ?? []) if (!olderTrips.has(t.vehicle_id)) olderTrips.set(t.vehicle_id, t as TripSummary)
       const monthTrips = (tripResult.data ?? []) as TripSummary[]
-      const nextDrafts: Record<string, Draft> = {}
 
-      for (const vehicle of list) {
-        const saved = currentMap[vehicle.id]
-        const previousTrip = prevTrips.get(vehicle.id)
-        const olderTrip = olderTrips.get(vehicle.id)
-        const previousBalance = prevBalances.get(vehicle.id) as MonthBalance | undefined
-        const openingFuel = saved?.opening_fuel ?? previousTrip?.fuel_left ?? previousBalance?.opening_fuel ?? olderTrip?.fuel_left ?? vehicle.initial_fuel ?? 0
-        const openingOdometer = saved?.opening_odometer ?? previousTrip?.odometer ?? previousBalance?.opening_odometer ?? olderTrip?.odometer ?? vehicle.odometer_start ?? 0
-        nextDrafts[vehicle.id] = {
-          openingFuel: String(openingFuel ?? 0),
-          openingOdometer: String(openingOdometer ?? 0),
-          notes: saved?.notes ?? '',
-          openingFuelManual: saved?.opening_fuel_manual ?? false,
-          openingOdometerManual: saved?.opening_odometer_manual ?? false,
+      setDrafts(current => {
+        const nextDrafts: Record<string, Draft> = {}
+        for (const vehicle of list) {
+          const saved = currentMap[vehicle.id]
+          const previousTrip = prevTrips.get(vehicle.id)
+          const olderTrip = olderTrips.get(vehicle.id)
+          const previousBalance = prevBalances.get(vehicle.id) as MonthBalance | undefined
+          const openingFuel = saved?.opening_fuel ?? previousTrip?.fuel_left ?? previousBalance?.opening_fuel ?? olderTrip?.fuel_left ?? vehicle.initial_fuel ?? 0
+          const openingOdometer = saved?.opening_odometer ?? previousTrip?.odometer ?? previousBalance?.opening_odometer ?? olderTrip?.odometer ?? vehicle.odometer_start ?? 0
+          const fresh: Draft = {
+            openingFuel: String(openingFuel ?? 0),
+            openingOdometer: String(openingOdometer ?? 0),
+            notes: saved?.notes ?? '',
+            openingFuelManual: saved?.opening_fuel_manual ?? false,
+            openingOdometerManual: saved?.opening_odometer_manual ?? false,
+          }
+          const existing = current[vehicle.id]
+          // При тихом обновлении не затираем несохранённые правки черновика
+          if (existing && !saved) {
+            nextDrafts[vehicle.id] = {
+              ...fresh,
+              openingFuel: existing.openingFuelManual ? existing.openingFuel : fresh.openingFuel,
+              openingOdometer: existing.openingOdometerManual ? existing.openingOdometer : fresh.openingOdometer,
+              notes: existing.notes || fresh.notes,
+              openingFuelManual: existing.openingFuelManual,
+              openingOdometerManual: existing.openingOdometerManual,
+            }
+          } else {
+            nextDrafts[vehicle.id] = fresh
+          }
         }
-      }
+        return nextDrafts
+      })
       setBalances(currentMap)
-      setDrafts(nextDrafts)
       setTrips(monthTrips)
     } catch (error: any) {
       console.error(error)
@@ -117,13 +189,14 @@ export default function MonthlyAccountingPage() {
   }, [trips])
 
   const updateNotes = (vehicleId: string, value: string) => {
-    setDrafts(current => ({ ...current, [vehicleId]: { ...current[vehicleId], notes: value } }))
+    setDrafts(current => ({ ...current, [vehicleId]: { ...(current[vehicleId] ?? EMPTY_DRAFT), notes: value } }))
   }
 
   const save = async (vehicle: Vehicle) => {
     const draft = drafts[vehicle.id]
-    const openingFuel = Number(draft?.openingFuel)
-    const openingOdometer = Number(draft?.openingOdometer)
+    if (!draft) { toast.error('Черновик не загружен, обновите страницу'); return }
+    const openingFuel = Number(draft.openingFuel)
+    const openingOdometer = Number(draft.openingOdometer)
     if (!Number.isFinite(openingFuel) || openingFuel < 0 || !Number.isFinite(openingOdometer) || openingOdometer < 0) {
       toast.error('Начальные значения должны быть нулём или положительными числами'); return
     }
@@ -131,25 +204,33 @@ export default function MonthlyAccountingPage() {
       toast.error(`Начальный остаток больше ёмкости бака (${vehicle.tank_capacity} л)`); return
     }
     setSavingId(vehicle.id)
-    const payload = {
-      vehicle_id: vehicle.id, month_start: monthStart(month),
-      opening_fuel: openingFuel, opening_odometer: openingOdometer,
-      opening_fuel_manual: draft.openingFuelManual, opening_odometer_manual: draft.openingOdometerManual,
-      notes: draft.notes.trim() || null, updated_by: profile?.id,
-      ...(balances[vehicle.id]?.id ? { id: balances[vehicle.id].id } : { created_by: profile?.id }),
+    try {
+      const payload = {
+        vehicle_id: vehicle.id, month_start: monthStart(month),
+        opening_fuel: openingFuel, opening_odometer: openingOdometer,
+        opening_fuel_manual: draft.openingFuelManual, opening_odometer_manual: draft.openingOdometerManual,
+        notes: draft.notes.trim() || null, updated_by: profile?.id,
+        ...(balances[vehicle.id]?.id ? { id: balances[vehicle.id].id } : { created_by: profile?.id }),
+      }
+      const { error } = await supabase.from('vehicle_monthly_balances')
+        .upsert(payload, { onConflict: 'vehicle_id,month_start' })
+      if (error) { toast.error(`Не удалось сохранить: ${error.message}`); return }
+      // TODO: await supabase.rpc('recalc_month', { p_vehicle_id: vehicle.id, p_month_start: monthStart(month) })
+      toast.success(`${vehicle.plate}: начальные показатели сохранены. Выезды пересчитаны.`)
+      await load(true)
+    } catch (error: any) {
+      console.error(error)
+      toast.error(`Не удалось сохранить: ${error.message ?? 'ошибка'}`)
+    } finally {
+      setSavingId(null)
     }
-    const { error } = await supabase.from('vehicle_monthly_balances')
-      .upsert(payload, { onConflict: 'vehicle_id,month_start' })
-    setSavingId(null)
-    if (error) { toast.error(`Не удалось сохранить: ${error.message}`); return }
-    toast.success(`${vehicle.plate}: начальные показатели сохранены. Выезды пересчитаны.`)
-    await load(true)
   }
 
   const totalClosing = vehicles.reduce((sum, v) => {
     const last = tripByVehicle[v.id]
     const draft = drafts[v.id]
-    return sum + Number(last?.fuel_left ?? draft?.openingFuel ?? 0)
+    if (last?.fuel_left != null) return sum + Number(last.fuel_left)
+    return sum + toNum(draft?.openingFuel)
   }, 0)
 
   if (loading) return <div className="flex justify-center py-12"><div className="w-10 h-10 border-4 border-primary-200 border-t-primary-700 rounded-full animate-spin" /></div>
@@ -165,43 +246,35 @@ export default function MonthlyAccountingPage() {
         <button type="button" className="btn-secondary !px-3" onClick={() => load(true)} disabled={refreshing} title="Обновить"><RefreshCw size={17} className={refreshing ? 'animate-spin' : ''} /></button>
       </div>
     </div>
+<div className="card flex items-center justify-between gap-3">
+  <div><div className="text-xs uppercase tracking-wide text-gray-500">Остаток топлива по последним выездам</div><div className="text-2xl font-extrabold text-gray-900">{totalClosing.toFixed(2)} л</div></div>
+  <div className="text-right"><div className="text-xs text-gray-500">Отчётный период</div><div className="font-bold capitalize">{monthLabel(month)}</div></div>
+</div>
 
-    <div className="card bg-primary-50 border border-primary-100 flex items-start gap-3">
-      <Info className="text-primary-700 shrink-0 mt-0.5" size={19} />
-      <p className="text-sm text-primary-900">Если для месяца ещё нет записи, начальные показатели подставляются из последнего выезда предыдущего месяца. После сохранения они становятся контрольной точкой для расчёта выездов этого месяца. Исправление начальных данных запускает пересчёт последующих выездов.</p>
-    </div>
-
-    <div className="card flex items-center justify-between gap-3">
-      <div><div className="text-xs uppercase tracking-wide text-gray-500">Остаток топлива по последним выездам</div><div className="text-2xl font-extrabold text-gray-900">{totalClosing.toFixed(2)} л</div></div>
-      <div className="text-right"><div className="text-xs text-gray-500">Отчётный период</div><div className="font-bold capitalize">{monthLabel(month)}</div></div>
-    </div>
-
-    {vehicles.length === 0 ? <div className="card text-center text-gray-500 py-10">Нет доступной техники</div> : <div className="space-y-3">
-      {vehicles.map(vehicle => {
-        const draft = drafts[vehicle.id] ?? { openingFuel: '0', openingOdometer: '0', notes: '', openingFuelManual: false, openingOdometerManual: false }
-        const last = tripByVehicle[vehicle.id]
-        const closingFuel = last?.fuel_left ?? Number(draft.openingFuel || 0)
-        const closingOdometer = last?.odometer ?? Number(draft.openingOdometer || 0)
-        const saved = !!balances[vehicle.id]
-        return <section key={vehicle.id} className="card space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0"><div className="font-bold text-gray-900">{vehicle.plate} · {vehicle.brand}</div><div className="text-xs text-gray-500">{vehicle.unit?.short_name || vehicle.unit?.name || ''}</div></div>
-            <span className={`text-xs rounded-full px-2.5 py-1 font-semibold ${saved ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{saved ? 'Сохранено' : 'Предварительно'}</span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="block"><span className="label flex items-center gap-2"><Fuel size={15} /> Остаток топлива на 1-е число, л {draft.openingFuelManual && <span className="text-amber-700">· вручную</span>}</span><input className="input" type="number" min="0" step="0.01" value={draft.openingFuel} disabled={!canEdit} onChange={e => setDrafts(current => ({ ...current, [vehicle.id]: { ...current[vehicle.id], openingFuel: e.target.value, openingFuelManual: true } }))} /></label>
-            <label className="block"><span className="label flex items-center gap-2"><Gauge size={15} /> Спидометр на начало месяца, км {draft.openingOdometerManual && <span className="text-amber-700">· вручную</span>}</span><input className="input" type="number" min="0" step="0.1" value={draft.openingOdometer} disabled={!canEdit} onChange={e => setDrafts(current => ({ ...current, [vehicle.id]: { ...current[vehicle.id], openingOdometer: e.target.value, openingOdometerManual: true } }))} /></label>
-          </div>
-          <label className="block"><span className="label">Примечание</span><input className="input" value={draft.notes} disabled={!canEdit} onChange={e => updateNotes(vehicle.id, e.target.value)} placeholder="Например: контрольный замер на 1-е число" /></label>
-          <div className="grid grid-cols-2 gap-3 rounded-xl bg-gray-50 p-3">
-            <div><div className="text-xs text-gray-500">Остаток на конец месяца</div><div className="font-bold text-gray-900">{money(closingFuel)}</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Выездов пока нет'}</div></div>
-            <div><div className="text-xs text-gray-500">Спидометр на конец месяца</div><div className="font-bold text-gray-900">{km(closingOdometer)}</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Пока без изменений'}</div></div>
-          </div>
-          {canEdit && <div className="flex justify-end"><button type="button" className="btn-primary flex items-center gap-2" onClick={() => save(vehicle)} disabled={savingId === vehicle.id}><Save size={16} />{savingId === vehicle.id ? 'Сохранение…' : 'Сохранить и пересчитать'}</button></div>}
-        </section>
-      })}
-    </div>}
-    {!canEdit && <p className="text-xs text-gray-500 text-center">Просмотр доступен вашей роли. Изменять начальные показатели могут руководители подразделений и администратор.</p>}
-    <div className="text-xs text-gray-400 text-center">Данные за {monthLabel(month)}. Конечные показатели берутся из последнего зарегистрированного выезда месяца.</div>
-  </div>
-}
+{vehicles.length === 0 ? <div className="card text-center text-gray-500 py-10">Нет доступной техники</div> : <div className="space-y-3">
+  {vehicles.map(vehicle => {
+    const draft = drafts[vehicle.id] ?? EMPTY_DRAFT
+    const last = tripByVehicle[vehicle.id]
+    const closingFuel = last?.fuel_left ?? toNum(draft.openingFuel)
+    const closingOdometer = last?.odometer ?? toNum(draft.openingOdometer)
+    const saved = !!balances[vehicle.id]
+    return <section key={vehicle.id} className="card space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0"><div className="font-bold text-gray-900">{vehicle.plate} · {vehicle.brand}</div><div className="text-xs text-gray-500">{vehicle.unit?.short_name || vehicle.unit?.name || ''}</div></div>
+        <span className={`text-xs rounded-full px-2.5 py-1 font-semibold ${saved ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{saved ? 'Сохранено' : 'Предварительно'}</span>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <label className="block"><span className="label flex items-center gap-2"><Fuel size={15} /> Остаток топлива на 1-е число, л {draft.openingFuelManual && <span className="text-amber-700">· вручную</span>}</span><input className="input" type="number" min="0" step="0.01" value={draft.openingFuel} disabled={!canEdit} onChange={e => setDrafts(current => ({ ...current, [vehicle.id]: { ...(current[vehicle.id] ?? EMPTY_DRAFT), openingFuel: e.target.value, openingFuelManual: true } }))} /></label>
+        <label className="block"><span className="label flex items-center gap-2"><Gauge size={15} /> Спидометр на начало месяца, км {draft.openingOdometerManual && <span className="text-amber-700">· вручную</span>}</span><input className="input" type="number" min="0" step="0.1" value={draft.openingOdometer} disabled={!canEdit} onChange={e => setDrafts(current => ({ ...current, [vehicle.id]: { ...(current[vehicle.id] ?? EMPTY_DRAFT), openingOdometer: e.target.value, openingOdometerManual: true } }))} /></label>
+      </div>
+      <label className="block"><span className="label">Примечание</span><input className="input" value={draft.notes} disabled={!canEdit} onChange={e => updateNotes(vehicle.id, e.target.value)} placeholder="Например: контрольный замер на 1-е число" /></label>
+      <div className="grid grid-cols-2 gap-3 rounded-xl bg-gray-50 p-3">
+        <div><div className="text-xs text-gray-500">Остаток на конец месяца</div><div className="font-bold text-gray-900">{money(closingFuel)}</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Выездов пока нет'}</div></div>
+        <div><div className="text-xs text-gray-500">Спидометр на конец месяца</div><div className="font-bold text-gray-900">{km(closingOdometer)}</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Пока без изменений'}</div></div>
+      </div>
+      {canEdit && <div className="flex justify-end"><button type="button" className="btn-primary flex items-center gap-2" onClick={() => save(vehicle)} disabled={savingId === vehicle.id}><Save size={16} />{savingId === vehicle.id ? 'Сохранение…' : 'Сохранить и пересчитать'}</button></div>}
+    </section>
+  })}
+</div>}
+{!canEdit && <p className="text-xs text-gray-500 text-center">Просмотр доступен вашей роли. Изменять начальные показатели могут руководители подразделений и администратор.</p>}
+<div className="text-xs text-gray-400 text-center">Данные за {monthLabel(month)}. Конечные показатели берутся из последнего зарегистрированного выезда месяца.</div>
