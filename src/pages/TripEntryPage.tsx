@@ -7,7 +7,7 @@ import { format } from 'date-fns'
 import { Calculator, Fuel, Gauge, Save, AlertCircle, Clock } from 'lucide-react'
 
 const WORK_PRESETS = [
-  'Смена караула', 'Пожар', 'Учения', 'Профилактика', 'Техническое обслуживание', 'Прочее',
+  'Смена караула', 'Пожар', 'ПТУ', 'Занятия', 'ПТЗ', 'Техническое обслуживание', 'Прочее',
 ]
 
 export default function TripEntryPage() {
@@ -332,10 +332,10 @@ export default function TripEntryPage() {
             <div>
               <label className="label">Фактический остаток в баке, л *</label>
               <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={manualLeft}
-                onChange={(e) => setManualLeft(e.target.value)} placeholder={preview ? calcLeft.toFixed(1) : '0'} required />
+                onChange={(e) => setManualLeft(e.target.value)} placeholder={preview ? calcLeft.toFixed(2) : '0'} required />
               {preview && manualLeft !== '' && (
                 <p className="text-sm text-gray-500 mt-1.5">
-                  По расчёту: {calcLeft.toFixed(1)} л, разница: {(parseFloat(manualLeft) - calcLeft > 0 ? '+' : '') + (parseFloat(manualLeft) - calcLeft).toFixed(1)} л.
+                  По расчёту: {calcLeft.toFixed(2)} л, разница: {(parseFloat(manualLeft) - calcLeft > 0 ? '+' : '') + (parseFloat(manualLeft) - calcLeft).toFixed(2)} л.
                   Следующие выезды будут считаться от введённого остатка.
                 </p>
               )}
@@ -366,7 +366,7 @@ export default function TripEntryPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
                   <div className="bg-white rounded-lg p-3 border border-primary-100">
                     <div className="text-xs text-gray-500">Пред. остаток</div>
-                    <div className="text-lg font-bold text-gray-800">{startVal.toFixed(1)} л</div>
+                    <div className="text-lg font-bold text-gray-800">{startVal.toFixed(2)} л</div>
                   </div>
                   <div className="bg-white rounded-lg p-3 border border-primary-100">
                     <div className="text-xs text-gray-500">Начисленный расход</div>
@@ -374,13 +374,13 @@ export default function TripEntryPage() {
                   </div>
                   <div className="bg-white rounded-lg p-3 border border-primary-100">
                     <div className="text-xs text-gray-500">Заправлено</div>
-                    <div className="text-lg font-bold text-gray-800">{(parseFloat(fuelFilled) || 0).toFixed(1)} л</div>
+                    <div className="text-lg font-bold text-gray-800">{(parseFloat(fuelFilled) || 0).toFixed(2)} л</div>
                   </div>
                   <div className={`rounded-lg p-3 border ${
                     calcLeft < 0 ? 'bg-red-50 border-red-200' : 'bg-white border-primary-100'}`}>
                     <div className="text-xs text-gray-500">{manualLeftOn ? 'Остаток (вручную)' : 'Новый остаток'}</div>
                     <div className={`text-lg font-bold ${calcLeft < 0 ? 'text-red-700' : 'text-green-700'}`}>
-                      {(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft).toFixed(1)} л
+                      {(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft).toFixed(2)} л
                     </div>
                   </div>
                 </div>

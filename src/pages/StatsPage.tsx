@@ -13,14 +13,14 @@ type Part = { id: string; label: string; sublabel: string | null; filled: number
 
 const USED = '#e5484d'
 const FILLED = '#1fa38a'
-const num = (v: number) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 1 })
+const num = (v: number) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 2 })
 const iso = (d: Date) => format(d, 'yyyy-MM-dd')
 
 const TABS: { id: Gran; label: string }[] = [
   { id: 'day', label: 'Сутки' },
-  { id: 'week', label: 'Недели' },
-  { id: 'month', label: 'Месяцы' },
-  { id: 'year', label: 'Годы' },
+  { id: 'week', label: 'Неделя' },
+  { id: 'month', label: 'Месяц' },
+  { id: 'year', label: 'Год' },
 ]
 
 function range(g: Gran): [Date, Date] {
@@ -51,6 +51,9 @@ export default function StatsPage() {
   const [loading, setLoading] = useState(true)
   const [from, to] = useMemo(() => range(gran), [gran])
 
+  // Водитель (и любой не-global) видит только своё подразделение.
+  const scopeUnitId = global ? (unit || null) : (profile?.unit_id ?? null)
+
   useEffect(() => {
     if (global) supabase.from('units').select('id, name').eq('is_active', true).order('name').then(({ data }) => setUnits(data ?? []))
   }, [global])
@@ -58,11 +61,10 @@ export default function StatsPage() {
   useEffect(() => {
     let alive = true
     setLoading(true)
-    const u = unit || null
     Promise.all([
-      supabase.rpc('fuel_stats_summary', { p_unit: u }),
-      supabase.rpc('fuel_stats_series', { p_gran: gran, p_from: iso(from), p_to: iso(to), p_unit: u }),
-      supabase.rpc('fuel_stats_breakdown', { p_from: iso(from), p_to: iso(to), p_unit: u }),
+      supabase.rpc('fuel_stats_summary', { p_unit: scopeUnitId }),
+      supabase.rpc('fuel_stats_series', { p_gran: gran, p_from: iso(from), p_to: iso(to), p_unit: scopeUnitId }),
+      supabase.rpc('fuel_stats_breakdown', { p_from: iso(from), p_to: iso(to), p_unit: scopeUnitId }),
     ]).then(([a, b, c]) => {
       if (!alive) return
       const err = a.error || b.error || c.error
@@ -73,7 +75,7 @@ export default function StatsPage() {
       setLoading(false)
     })
     return () => { alive = false }
-  }, [gran, unit, from, to])
+  }, [gran, scopeUnitId, from, to])
 
   const by = (p: string) => summary.find((s) => s.period === p)
   const cards = [
@@ -84,19 +86,21 @@ export default function StatsPage() {
   const totalUsed = series.reduce((s, r) => s + Number(r.used), 0)
   const totalFilled = series.reduce((s, r) => s + Number(r.filled), 0)
   const maxPart = Math.max(1, ...parts.map((r) => Math.max(r.used, r.filled)))
-  const scopeName = global ? (units.find((x) => x.id === unit)?.name ?? 'Все подразделения') : profile?.unit?.name ?? 'Моё подразделение'
+  const scopeName = global
+    ? (units.find((x) => x.id === unit)?.name ?? 'Все подразделения')
+    : (profile?.unit?.name ?? 'Моё подразделение')
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="page-title">Расход и заправка топлива</h1>
-		  {!global && (
-  <p className="text-xs text-gray-500 mt-1">
-    Показаны данные вашего подразделения: {profile?.unit?.name ?? '—'}
-  </p>
-)}
           <p className="text-gray-500 mt-1 flex items-center gap-1.5"><Building2 size={16} />{scopeName}</p>
+          {!global && (
+            <p className="text-xs text-gray-400 mt-1">
+              Показаны данные вашего подразделения.
+            </p>
+          )}
         </div>
         {global && (
           <select className="input sm:max-w-xs" value={unit} onChange={(e) => setUnit(e.target.value)} aria-label="Подразделение">
@@ -104,7 +108,6 @@ export default function StatsPage() {
             {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
         )}
-	
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

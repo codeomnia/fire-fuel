@@ -9,7 +9,7 @@ import { Search, ChevronLeft, ChevronRight, Filter, Trash2, Pencil, X, Save } fr
 const PAGE_SIZE = 20
 
 const WORK_PRESETS = [
-  'Смена караула', 'Пожар', 'Учения', 'Профилактика', 'Техническое обслуживание', 'Прочее',
+  'Смена караула', 'Пожар', 'ПТУ', 'Занятия', 'ПТЗ', 'Техническое обслуживание', 'Прочее',
 ]
 
 export default function TripsJournalPage() {
@@ -37,8 +37,6 @@ export default function TripsJournalPage() {
   const [eOdometer, setEOdometer] = useState('')
   const [eFilled, setEFilled] = useState('')
 
-  // Водитель может редактировать/удалять только свои выезды.
-  // Админ/начальник — любые в своём подразделении (RLS всё равно ограничит по unit).
   const canEditTrip = (t: Trip) => {
     if (isAdmin || isChief) return true
     return Boolean(user?.id && t.created_by === user.id)
@@ -308,18 +306,18 @@ export default function TripsJournalPage() {
                     <Stat label="Пройдено, км" value={String(t.distance)} />
                     <Stat
                       label="Расход, л"
-                      value={t.fuel_used != null ? Number(t.fuel_used).toFixed(1) : '—'}
+                      value={t.fuel_used != null ? Number(t.fuel_used).toFixed(2) : '—'}
                       tone="red"
                     />
                     <Stat
                       label="Остаток, л"
-                      value={t.fuel_left != null ? Number(t.fuel_left).toFixed(1) : '—'}
+                      value={t.fuel_left != null ? Number(t.fuel_left).toFixed(2) : '—'}
                       tone="dark"
                     />
                   </div>
                   {t.fuel_filled > 0 && (
                     <div className="inline-flex rounded-full bg-emerald-50 text-emerald-700 text-sm font-bold px-3 py-1">
-                      Заправлено +{Number(t.fuel_filled).toFixed(1)} л
+                      Заправлено +{Number(t.fuel_filled).toFixed(2)} л
                     </div>
                   )}
                 </div>
@@ -351,13 +349,13 @@ export default function TripsJournalPage() {
                       </td>
                       <td className="px-4 py-3 text-right">{t.distance}</td>
                       <td className="px-4 py-3 text-right">
-                        {t.fuel_used != null ? Number(t.fuel_used).toFixed(1) : '—'}
+                        {t.fuel_used != null ? Number(t.fuel_used).toFixed(2) : '—'}
                       </td>
                       <td className="px-4 py-3 text-right font-medium">
-                        {t.fuel_left != null ? Number(t.fuel_left).toFixed(1) : '—'}
+                        {t.fuel_left != null ? Number(t.fuel_left).toFixed(2) : '—'}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        {t.fuel_filled > 0 ? Number(t.fuel_filled).toFixed(1) : '—'}
+                        {t.fuel_filled > 0 ? Number(t.fuel_filled).toFixed(2) : '—'}
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         {canEditTrip(t) && (
