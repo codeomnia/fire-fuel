@@ -235,7 +235,7 @@ export default function MonthlyBalance() {
 
   if (loading) return <div className="flex justify-center py-12"><div className="w-10 h-10 border-4 border-primary-200 border-t-primary-700 rounded-full animate-spin" /></div>
 
-  return <div className="space-y-4">
+    return <div className="space-y-4">
     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
       <div>
         <h2 className="page-title mb-1">Месячный учёт</h2>
@@ -246,35 +246,43 @@ export default function MonthlyBalance() {
         <button type="button" className="btn-secondary !px-3" onClick={() => load(true)} disabled={refreshing} title="Обновить"><RefreshCw size={17} className={refreshing ? 'animate-spin' : ''} /></button>
       </div>
     </div>
-<div className="card flex items-center justify-between gap-3">
-  <div><div className="text-xs uppercase tracking-wide text-gray-500">Остаток топлива по последним выездам</div><div className="text-2xl font-extrabold text-gray-900">{totalClosing.toFixed(2)} л</div></div>
-  <div className="text-right"><div className="text-xs text-gray-500">Отчётный период</div><div className="font-bold capitalize">{monthLabel(month)}</div></div>
-</div>
 
-{vehicles.length === 0 ? <div className="card text-center text-gray-500 py-10">Нет доступной техники</div> : <div className="space-y-3">
-  {vehicles.map(vehicle => {
-    const draft = drafts[vehicle.id] ?? EMPTY_DRAFT
-    const last = tripByVehicle[vehicle.id]
-    const closingFuel = last?.fuel_left ?? toNum(draft.openingFuel)
-    const closingOdometer = last?.odometer ?? toNum(draft.openingOdometer)
-    const saved = !!balances[vehicle.id]
-    return <section key={vehicle.id} className="card space-y-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0"><div className="font-bold text-gray-900">{vehicle.plate} · {vehicle.brand}</div><div className="text-xs text-gray-500">{vehicle.unit?.short_name || vehicle.unit?.name || ''}</div></div>
-        <span className={`text-xs rounded-full px-2.5 py-1 font-semibold ${saved ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{saved ? 'Сохранено' : 'Предварительно'}</span>
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <label className="block"><span className="label flex items-center gap-2"><Fuel size={15} /> Остаток топлива на 1-е число, л {draft.openingFuelManual && <span className="text-amber-700">· вручную</span>}</span><input className="input" type="number" min="0" step="0.01" value={draft.openingFuel} disabled={!canEdit} onChange={e => setDrafts(current => ({ ...current, [vehicle.id]: { ...(current[vehicle.id] ?? EMPTY_DRAFT), openingFuel: e.target.value, openingFuelManual: true } }))} /></label>
-        <label className="block"><span className="label flex items-center gap-2"><Gauge size={15} /> Спидометр на начало месяца, км {draft.openingOdometerManual && <span className="text-amber-700">· вручную</span>}</span><input className="input" type="number" min="0" step="0.1" value={draft.openingOdometer} disabled={!canEdit} onChange={e => setDrafts(current => ({ ...current, [vehicle.id]: { ...(current[vehicle.id] ?? EMPTY_DRAFT), openingOdometer: e.target.value, openingOdometerManual: true } }))} /></label>
-      </div>
-      <label className="block"><span className="label">Примечание</span><input className="input" value={draft.notes} disabled={!canEdit} onChange={e => updateNotes(vehicle.id, e.target.value)} placeholder="Например: контрольный замер на 1-е число" /></label>
-      <div className="grid grid-cols-2 gap-3 rounded-xl bg-gray-50 p-3">
-        <div><div className="text-xs text-gray-500">Остаток на конец месяца</div><div className="font-bold text-gray-900">{money(closingFuel)}</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Выездов пока нет'}</div></div>
-        <div><div className="text-xs text-gray-500">Спидометр на конец месяца</div><div className="font-bold text-gray-900">{km(closingOdometer)}</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Пока без изменений'}</div></div>
-      </div>
-      {canEdit && <div className="flex justify-end"><button type="button" className="btn-primary flex items-center gap-2" onClick={() => save(vehicle)} disabled={savingId === vehicle.id}><Save size={16} />{savingId === vehicle.id ? 'Сохранение…' : 'Сохранить и пересчитать'}</button></div>}
-    </section>
-  })}
-</div>}
-{!canEdit && <p className="text-xs text-gray-500 text-center">Просмотр доступен вашей роли. Изменять начальные показатели могут руководители подразделений и администратор.</p>}
-<div className="text-xs text-gray-400 text-center">Данные за {monthLabel(month)}. Конечные показатели берутся из последнего зарегистрированного выезда месяца.</div>
+    <div className="card bg-primary-50 border border-primary-100 flex items-start gap-3">
+      <Info className="text-primary-700 shrink-0 mt-0.5" size={19} />
+      <p className="text-sm text-primary-900">Если для месяца ещё нет записи, начальные показатели подставляются из последнего выезда предыдущего месяца. После сохранения они становятся контрольной точкой для расчёта выездов этого месяца. Исправление начальных данных запускает пересчёт последующих выездов.</p>
+    </div>
+
+    <div className="card flex items-center justify-between gap-3">
+      <div><div className="text-xs uppercase tracking-wide text-gray-500">Остаток топлива по последним выездам</div><div className="text-2xl font-extrabold text-gray-900">{totalClosing.toFixed(2)} л</div></div>
+      <div className="text-right"><div className="text-xs text-gray-500">Отчётный период</div><div className="font-bold capitalize">{monthLabel(month)}</div></div>
+    </div>
+
+    {vehicles.length === 0 ? <div className="card text-center text-gray-500 py-10">Нет доступной техники</div> : <div className="space-y-3">
+      {vehicles.map(vehicle => {
+        const draft = drafts[vehicle.id] ?? EMPTY_DRAFT
+        const last = tripByVehicle[vehicle.id]
+        const closingFuel = last?.fuel_left ?? toNum(draft.openingFuel)
+        const closingOdometer = last?.odometer ?? toNum(draft.openingOdometer)
+        const saved = !!balances[vehicle.id]
+        return <section key={vehicle.id} className="card space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0"><div className="font-bold text-gray-900">{vehicle.plate} · {vehicle.brand}</div><div className="text-xs text-gray-500">{vehicle.unit?.short_name || vehicle.unit?.name || ''}</div></div>
+            <span className={`text-xs rounded-full px-2.5 py-1 font-semibold ${saved ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{saved ? 'Сохранено' : 'Предварительно'}</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block"><span className="label flex items-center gap-2"><Fuel size={15} /> Остаток топлива на 1-е число, л {draft.openingFuelManual && <span className="text-amber-700">· вручную</span>}</span><input className="input" type="number" min="0" step="0.01" value={draft.openingFuel} disabled={!canEdit} onChange={e => setDrafts(current => ({ ...current, [vehicle.id]: { ...(current[vehicle.id] ?? EMPTY_DRAFT), openingFuel: e.target.value, openingFuelManual: true } }))} /></label>
+            <label className="block"><span className="label flex items-center gap-2"><Gauge size={15} /> Спидометр на начало месяца, км {draft.openingOdometerManual && <span className="text-amber-700">· вручную</span>}</span><input className="input" type="number" min="0" step="0.1" value={draft.openingOdometer} disabled={!canEdit} onChange={e => setDrafts(current => ({ ...current, [vehicle.id]: { ...(current[vehicle.id] ?? EMPTY_DRAFT), openingOdometer: e.target.value, openingOdometerManual: true } }))} /></label>
+          </div>
+          <label className="block"><span className="label">Примечание</span><input className="input" value={draft.notes} disabled={!canEdit} onChange={e => updateNotes(vehicle.id, e.target.value)} placeholder="Например: контрольный замер на 1-е число" /></label>
+          <div className="grid grid-cols-2 gap-3 rounded-xl bg-gray-50 p-3">
+            <div><div className="text-xs text-gray-500">Остаток на конец месяца</div><div className="font-bold text-gray-900">{money(closingFuel)}</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Выездов пока нет'}</div></div>
+            <div><div className="text-xs text-gray-500">Спидометр на конец месяца</div><div className="font-bold text-gray-900">{km(closingOdometer)}</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Пока без изменений'}</div></div>
+          </div>
+          {canEdit && <div className="flex justify-end"><button type="button" className="btn-primary flex items-center gap-2" onClick={() => save(vehicle)} disabled={savingId === vehicle.id}><Save size={16} />{savingId === vehicle.id ? 'Сохранение…' : 'Сохранить и пересчитать'}</button></div>}
+        </section>
+      })}
+    </div>}
+    {!canEdit && <p className="text-xs text-gray-500 text-center">Просмотр доступен вашей роли. Изменять начальные показатели могут руководители подразделений и администратор.</p>}
+    <div className="text-xs text-gray-400 text-center">Данные за {monthLabel(month)}. Конечные показатели берутся из последнего зарегистрированного выезда месяца.</div>
+  </div>
+}
