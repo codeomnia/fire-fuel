@@ -34,14 +34,13 @@ export default function TripEntryPage() {
   const [odoStart, setOdoStart] = useState('')
   const [startFuel, setStartFuel] = useState('')
   const [startFuelEdited, setStartFuelEdited] = useState(false)
-  const [hasTrips, setHasTrips] = useState<boolean | null>(null)
   const [seasonOverride, setSeasonOverride] = useState<Season | null>(null)
 
   useEffect(() => {
     async function load() {
       setLoadingVehicles(true)
       let query = supabase.from('vehicles').select('*, unit:units(*)').eq('is_active', true).order('plate')
-      if (!isAdmin && profile?.unit_id) query = query.eq('unit_id', profile.unit_id)
+      if (!isAdmin && profile?.role !== 'upo_chief' && profile?.unit_id) query = query.eq('unit_id', profile.unit_id)
       const { data, error } = await query
       if (error) { toast.error('Не удалось загрузить технику'); console.error(error) }
       else {
@@ -110,18 +109,24 @@ export default function TripEntryPage() {
   }, [vehicleId, tripDate, cityKm, highwayKm, pumpMin, noPumpMin, shiftDutyMin, fuelFilled, seasonOverride, selectedVehicle])
 
   useEffect(() => {
-    if (!vehicleId) return
+    if (!vehicleId || !tripDate) return
     async function loadStart() {
-      const { data } = await supabase.from('trips').select('odometer').eq('vehicle_id', vehicleId)
-        .order('trip_date', { ascending: false }).order('created_at', { ascending: false }).limit(1).maybeSingle()
-      const start = String(data?.odometer ?? selectedVehicle?.odometer_start ?? 0)
-      setHasTrips(!!data)
+      const { data: odometerData, error: odometerError } = await supabase.rpc('get_previous_odometer', {
+        p_vehicle_id: vehicleId, p_trip_date: tripDate,
+      })
+      let startValue = odometerError ? null : odometerData
+      if (startValue == null) {
+        const { data } = await supabase.from('trips').select('odometer').eq('vehicle_id', vehicleId)
+          .lte('trip_date', tripDate).order('trip_date', { ascending: false }).order('created_at', { ascending: false }).limit(1).maybeSingle()
+        startValue = data?.odometer ?? selectedVehicle?.odometer_start ?? 0
+      }
+      const start = String(startValue ?? selectedVehicle?.odometer_start ?? 0)
       setOdoStart(start)
       setOdometer(start)
       setStartFuelEdited(false)
     }
     loadStart()
-  }, [vehicleId, selectedVehicle])
+  }, [vehicleId, tripDate, selectedVehicle])
 
   // Остаток на начало подставляется автоматически, пока водитель его не изменил
   useEffect(() => {
@@ -170,7 +175,7 @@ export default function TripEntryPage() {
       odometer: parseFloat(odometer),
       odometer_start: parseFloat(odoStart),
       fuel_start: parseFloat(startFuel),
-      fuel_start_manual: startFuelEdited || hasTrips === false,
+      fuel_start_manual: startFuelEdited,
       fuel_filled: parseFloat(fuelFilled) || 0,
       season_override: seasonOverride,
       created_by: user?.id,
@@ -187,7 +192,9 @@ export default function TripEntryPage() {
     toast.success(`Выезд сохранён. Расход: ${data.fuel_used ?? '—'} л, остаток: ${data.fuel_left ?? '—'} л`)
     setWorkPlace(''); setCityKm(''); setHighwayKm('')
     setPumpMin(''); setNoPumpMin(''); setShiftDutyMin(''); setFuelFilled('')
-    if (data.odometer) setOdometer(String(data.odometer))
+    setStartFuelEdited(false); setManualLeftOn(false); setManualLeft('')
+    if (data.fuel_left != null) setStartFuel(String(data.fuel_left))
+    if (data.odometer) { setOdoStart(String(data.odometer)); setOdometer(String(data.odometer)) }
   }
 
   if (loadingVehicles) return (
@@ -303,11 +310,6 @@ export default function TripEntryPage() {
 
         <div className="card space-y-4">
           <h3 className="font-semibold text-gray-800 flex items-center gap-2"><Fuel size={18} /> Спидометр и топливо</h3>
-          {hasTrips === false && (
-            <p className="rounded-xl bg-amber-50 text-amber-800 text-sm font-semibold px-4 py-3">
-              Это первый выезд машины в приложении. Введите спидометр и остаток топлива на начало.
-            </p>
-          )}
           <div className="grid grid-cols-2 gap-3">
             <div><label className="label">Спидометр, начало, км</label>
               <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={odoStart} onChange={(e) => setOdoStart(e.target.value)} /></div>

@@ -1,11 +1,12 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
-import { Truck, ClipboardList, BookOpen, LogOut, Flame, BarChart3 } from 'lucide-react'
+import { Truck, ClipboardList, BookOpen, LogOut, Flame, BarChart3, CalendarDays } from 'lucide-react'
 
 const navItems = [
   { to: '/trip', label: 'Выезд', icon: ClipboardList },
   { to: '/trips', label: 'Журнал', icon: BookOpen },
   { to: '/vehicles', label: 'Техника', icon: Truck },
+  { to: '/monthly', label: 'Месячный учёт', icon: CalendarDays },
 ]
 
 const ROLE_LABELS: Record<string, string> = {
