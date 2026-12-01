@@ -5,6 +5,8 @@ import { supabase } from '../lib/supabase'
 import { useProfile } from '../hooks/useProfile'
 import { money, km, toNum } from '../lib/format'
 
+// ─────────────────────────── Типы ───────────────────────────
+
 type Vehicle = {
   id: string
   plate: string
@@ -43,6 +45,8 @@ type Draft = {
   openingOdometerManual: boolean
 }
 
+// ─────────────────────── Вспомогательные ───────────────────────
+
 const EMPTY_DRAFT: Draft = {
   openingFuel: '',
   openingOdometer: '',
@@ -51,6 +55,7 @@ const EMPTY_DRAFT: Draft = {
   openingOdometerManual: false,
 }
 
+// ИСПРАВЛЕНО: корректные шаблонные строки `${}`
 const currentMonthValue = () => {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
@@ -58,6 +63,7 @@ const currentMonthValue = () => {
 
 const monthStart = (month: string) => `${month}-01`
 
+// ИСПРАВЛЕНО: корректные шаблонные строки `${}`
 const monthShift = (month: string, delta: number) => {
   const [y, m] = month.split('-').map(Number)
   const date = new Date(Date.UTC(y, m - 1 + delta, 1))
@@ -66,10 +72,13 @@ const monthShift = (month: string, delta: number) => {
 
 const MONTH_NAMES = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь']
 
+// ИСПРАВЛЕНО: корректные шаблонные строки `${}`
 const monthLabel = (month: string) => {
   const [y, m] = month.split('-').map(Number)
   return m >= 1 && m <= 12 ? `${MONTH_NAMES[m - 1]} ${y}` : month
 }
+
+// ─────────────────────────── Компонент ───────────────────────────
 
 export default function MonthlyBalance() {
   const { profile, isAdmin } = useProfile()
@@ -148,6 +157,7 @@ export default function MonthlyBalance() {
             openingOdometerManual: saved?.opening_odometer_manual ?? false,
           }
           const existing = current[vehicle.id]
+          // При тихом обновлении не затираем несохранённые правки черновика
           if (existing && !saved) {
             nextDrafts[vehicle.id] = {
               ...fresh,
