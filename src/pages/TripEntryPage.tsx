@@ -4,7 +4,7 @@ import { useAuth } from '@/hooks/useAuth'
 import type { Vehicle, FuelCalcPreview, Season } from '@/types/database'
 import toast from 'react-hot-toast'
 import { format } from 'date-fns'
-import { Calculator, Fuel, Gauge, Save, AlertCircle, Clock } from 'lucide-react'
+import { Calculator, Fuel, Save, AlertCircle, Clock } from 'lucide-react'
 
 const WORK_PRESETS = [
   'Смена караула', 'Пожар', 'ПТУ', 'Занятия', 'ПТЗ', 'Техническое обслуживание', 'Прочее',
@@ -122,7 +122,6 @@ export default function TripEntryPage() {
     loadStart()
   }, [vehicleId, selectedVehicle])
 
-  // Остаток на начало подставляется автоматически, пока водитель его не изменил
   useEffect(() => {
     if (preview && !startFuelEdited) setStartFuel(String(preview.prev_fuel_left))
   }, [preview, startFuelEdited])
