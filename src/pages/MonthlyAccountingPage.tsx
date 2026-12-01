@@ -213,7 +213,7 @@ export default function MonthlyBalance() {
         ...(balances[vehicle.id]?.id ? { id: balances[vehicle.id].id } : { created_by: profile?.id }),
       }
       const { error } = await supabase.from('vehicle_monthly_balances')
-        .upsert(payload, { onConflict: 'vehicle_id,month_start' })
+        .upsert(payload as any, { onConflict: 'vehicle_id,month_start' })
       if (error) { toast.error(`Не удалось сохранить: ${error.message}`); return }
       // TODO: await supabase.rpc('recalc_month', { p_vehicle_id: vehicle.id, p_month_start: monthStart(month) })
       toast.success(`${vehicle.plate}: начальные показатели сохранены. Выезды пересчитаны.`)
