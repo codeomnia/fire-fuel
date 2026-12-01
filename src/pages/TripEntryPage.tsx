@@ -12,6 +12,8 @@ const WORK_PRESETS = [
 
 export default function TripEntryPage() {
   const { profile, isAdmin, user } = useAuth()
+  
+  // Данные для загрузки
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [loadingVehicles, setLoadingVehicles] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -214,6 +216,7 @@ export default function TripEntryPage() {
     toast.success(`Выезд сохранён. Расход: ${data.fuel_used ?? '—'} л, остаток: ${data.fuel_left ?? '—'} л`)
     setWorkPlace(''); setCityKm(''); setHighwayKm('')
     setPumpMin(''); setNoPumpMin(''); setShiftDutyMin(''); setFuelFilled('')
+    
     if (data.odometer) {
       setOdoStart(String(data.odometer))
       setOdometer(String(data.odometer))
@@ -235,7 +238,7 @@ export default function TripEntryPage() {
 
   return (
     <div className="space-y-4">
-      <h2 className="page-title">Эксплуатационная карточка (Ввод выезда)</h2>
+      <h2 className="page-title">Эксплуатационная карточка</h2>
       <form onSubmit={handleSubmit} className="space-y-4">
         
         {/* Блок 1: Автомобиль и дата */}
@@ -288,7 +291,7 @@ export default function TripEntryPage() {
 
         {/* Блок 2: Спидометр и остатки на начало */}
         <div className="card space-y-4">
-          <h3 className="font-semibold text-gray-800 flex items-center gap-2"><Fuel size={18} /> Перенос с прошлого выезда (1-е число)</h3>
+          <h3 className="font-semibold text-gray-800 flex items-center gap-2"><Fuel size={18} /> Данные на начало</h3>
           {hasTrips === false && (
             <p className="rounded-xl bg-amber-50 text-amber-800 text-sm font-semibold px-4 py-3">
               Это первый выезд машины в приложении. Введите показания спидометра и остаток топлива вручную.
@@ -408,18 +411,6 @@ export default function TripEntryPage() {
             </h3>
             {preview ? (
               <div className="space-y-2 text-sm sm:text-base">
-                <div>
-                  <span className="text-gray-600">Норма: </span>
-                  {preview.order_id ? (
-                    <span className="font-medium text-primary-800">
-                      {preview.season === 'winter' ? 'зимняя' : 'летняя'}
-                      {seasonOverride ? ' (вручную)' : ' (авто)'}
-                      {preview.order_number ? `, приказ № ${preview.order_number}` : ''}
-                    </span>
-                  ) : (
-                    <span className="text-amber-700 font-medium">нет действующего приказа</span>
-                  )}
-                </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
                   <div className="bg-white rounded-lg p-3 border border-primary-100">
                     <div className="text-xs text-gray-500">Остаток на 1 число</div>
