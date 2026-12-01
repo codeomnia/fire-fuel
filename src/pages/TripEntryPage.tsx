@@ -18,29 +18,41 @@ export default function TripEntryPage() {
   const [preview, setPreview] = useState<FuelCalcPreview | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
 
+  // Данные формы
   const [vehicleId, setVehicleId] = useState('')
   const [tripDate, setTripDate] = useState(format(new Date(), 'yyyy-MM-dd'))
+  
+  // Характер выезда
   const [workPreset, setWorkPreset] = useState('Смена караула')
   const [workPlace, setWorkPlace] = useState('')
+  
+  // Спидометр и пробег
+  const [odoStart, setOdoStart] = useState('')
+  const [odometer, setOdometer] = useState('')
   const [cityKm, setCityKm] = useState('')
   const [highwayKm, setHighwayKm] = useState('')
+  
+  // Работа автомобиля
   const [pumpMin, setPumpMin] = useState('')
   const [noPumpMin, setNoPumpMin] = useState('')
   const [shiftDutyMin, setShiftDutyMin] = useState('')
-  const [odometer, setOdometer] = useState('')
+  
+  // Топливо
+  const [startFuel, setStartFuel] = useState('')
   const [fuelFilled, setFuelFilled] = useState('')
   const [manualLeftOn, setManualLeftOn] = useState(false)
   const [manualLeft, setManualLeft] = useState('')
-  const [odoStart, setOdoStart] = useState('')
-  const [startFuel, setStartFuel] = useState('')
+  
+  // Служебные состояния
   const [startFuelEdited, setStartFuelEdited] = useState(false)
+  const [hasTrips, setHasTrips] = useState<boolean | null>(null)
   const [seasonOverride, setSeasonOverride] = useState<Season | null>(null)
 
   useEffect(() => {
     async function load() {
       setLoadingVehicles(true)
       let query = supabase.from('vehicles').select('*, unit:units(*)').eq('is_active', true).order('plate')
-      if (!isAdmin && profile?.role !== 'upo_chief' && profile?.unit_id) query = query.eq('unit_id', profile.unit_id)
+      if (!isAdmin && profile?.unit_id) query = query.eq('unit_id', profile.unit_id)
       const { data, error } = await query
       if (error) { toast.error('Не удалось загрузить технику'); console.error(error) }
       else {
@@ -54,6 +66,7 @@ export default function TripEntryPage() {
 
   const selectedVehicle = useMemo(() => vehicles.find((v) => v.id === vehicleId), [vehicles, vehicleId])
 
+  // Предварительный расчёт
   useEffect(() => {
     if (!vehicleId || !tripDate) { setPreview(null); return }
     const timer = setTimeout(async () => {
@@ -89,6 +102,7 @@ export default function TripEntryPage() {
         const orderId = calc?.order_id ?? null
         const season = (calc?.season as Season) ?? null
 
+        // Получаем остаток с прошлого выезда (или 1-го числа)
         const { data: prevData } = await supabase.rpc('get_previous_fuel_left', {
           p_vehicle_id: vehicleId, p_trip_date: tripDate,
         })
@@ -108,37 +122,43 @@ export default function TripEntryPage() {
     return () => clearTimeout(timer)
   }, [vehicleId, tripDate, cityKm, highwayKm, pumpMin, noPumpMin, shiftDutyMin, fuelFilled, seasonOverride, selectedVehicle])
 
+  // Подтягиваем спидометр и остаток с прошлого выезда (перенос на следующий месяц)
   useEffect(() => {
-    if (!vehicleId || !tripDate) return
+    if (!vehicleId) return
     async function loadStart() {
-      const { data: odometerData, error: odometerError } = await supabase.rpc('get_previous_odometer', {
-        p_vehicle_id: vehicleId, p_trip_date: tripDate,
-      })
-      let startValue = odometerError ? null : odometerData
-      if (startValue == null) {
-        const { data } = await supabase.from('trips').select('odometer').eq('vehicle_id', vehicleId)
-          .lte('trip_date', tripDate).order('trip_date', { ascending: false }).order('created_at', { ascending: false }).limit(1).maybeSingle()
-        startValue = data?.odometer ?? selectedVehicle?.odometer_start ?? 0
-      }
-      const start = String(startValue ?? selectedVehicle?.odometer_start ?? 0)
+      const { data } = await supabase.from('trips').select('odometer').eq('vehicle_id', vehicleId)
+        .order('trip_date', { ascending: false }).order('created_at', { ascending: false }).limit(1).maybeSingle()
+      const start = String(data?.odometer ?? selectedVehicle?.odometer_start ?? 0)
+      setHasTrips(!!data)
       setOdoStart(start)
       setOdometer(start)
       setStartFuelEdited(false)
     }
     loadStart()
-  }, [vehicleId, tripDate, selectedVehicle])
+  }, [vehicleId, selectedVehicle])
 
-  // Остаток на начало подставляется автоматически, пока водитель его не изменил
+  // Автоматический перенос остатка топлива
   useEffect(() => {
     if (preview && !startFuelEdited) setStartFuel(String(preview.prev_fuel_left))
   }, [preview, startFuelEdited])
+
+  // Автоматический подсчет пройденных км по спидометру
+  useEffect(() => {
+    const a = parseFloat(odoStart)
+    const b = parseFloat(odometer)
+    if (!isNaN(a) && !isNaN(b) && b >= a) {
+      const diff = b - a
+      // По умолчанию пишем весь пробег в город, если загород не заполнен
+      setCityKm(String(Math.round(diff * 10) / 10))
+    }
+  }, [odoStart, odometer])
 
   const startVal = parseFloat(startFuel) || 0
   const usedVal = preview?.fuel_used ?? 0
   const calcLeft = Math.round((startVal + (parseFloat(fuelFilled) || 0) - usedVal) * 1000) / 1000
   const odoError = !isNaN(parseFloat(odoStart)) && !isNaN(parseFloat(odometer)) && parseFloat(odometer) < parseFloat(odoStart)
+  
   const totalKm = (parseFloat(cityKm) || 0) + (parseFloat(highwayKm) || 0)
-
   const workDescription = workPlace ? `${workPreset}: ${workPlace}` : workPreset
 
   const addShiftDuty = () => {
@@ -152,9 +172,9 @@ export default function TripEntryPage() {
     if (!vehicleId) { toast.error('Выберите машину'); return }
     if (!tripDate) { toast.error('Укажите дату'); return }
     if (!workDescription.trim()) { toast.error('Укажите характер выезда'); return }
-    if (odoStart === '' || odometer === '' || parseFloat(odoStart) < 0) { toast.error('Укажите показания спидометра на начало и на конец'); return }
-    if (odoError) { toast.error('Спидометр на конец не может быть меньше, чем на начало'); return }
-    if (startFuel === '' || parseFloat(startFuel) < 0) { toast.error('Укажите остаток топлива на начало'); return }
+    if (odoStart === '' || odometer === '' || parseFloat(odoStart) < 0) { toast.error('Укажите показания спидометра'); return }
+    if (odoError) { toast.error('Спидометр в конце не может быть меньше, чем в начале'); return }
+    if (startFuel === '' || parseFloat(startFuel) < 0) { toast.error('Укажите остаток топлива на 1 число'); return }
 
     if (manualLeftOn) {
       const ml = parseFloat(manualLeft)
@@ -175,12 +195,13 @@ export default function TripEntryPage() {
       odometer: parseFloat(odometer),
       odometer_start: parseFloat(odoStart),
       fuel_start: parseFloat(startFuel),
-      fuel_start_manual: startFuelEdited,
+      fuel_start_manual: startFuelEdited || hasTrips === false,
       fuel_filled: parseFloat(fuelFilled) || 0,
       season_override: seasonOverride,
       created_by: user?.id,
       ...(manualLeftOn ? { fuel_left_manual: true, fuel_left: parseFloat(manualLeft) } : {}),
     }
+    
     const { data, error } = await supabase.from('trips').insert(payload).select().single()
     setSaving(false)
 
@@ -189,12 +210,14 @@ export default function TripEntryPage() {
         ? error.message : error.message.includes('закрыт') ? 'Период закрыт для редактирования' : `Ошибка: ${error.message}`
       toast.error(msg); console.error(error); return
     }
+    
     toast.success(`Выезд сохранён. Расход: ${data.fuel_used ?? '—'} л, остаток: ${data.fuel_left ?? '—'} л`)
     setWorkPlace(''); setCityKm(''); setHighwayKm('')
     setPumpMin(''); setNoPumpMin(''); setShiftDutyMin(''); setFuelFilled('')
-    setStartFuelEdited(false); setManualLeftOn(false); setManualLeft('')
-    if (data.fuel_left != null) setStartFuel(String(data.fuel_left))
-    if (data.odometer) { setOdoStart(String(data.odometer)); setOdometer(String(data.odometer)) }
+    if (data.odometer) {
+      setOdoStart(String(data.odometer))
+      setOdometer(String(data.odometer))
+    }
   }
 
   if (loadingVehicles) return (
@@ -207,14 +230,15 @@ export default function TripEntryPage() {
     <div className="card text-center py-12">
       <AlertCircle className="w-12 h-12 text-gray-400 mx-auto mb-3" />
       <p className="text-gray-600 text-lg">Нет доступной техники</p>
-      <p className="text-gray-500 text-sm mt-1">Обратитесь к администратору для добавления машин</p>
     </div>
   )
 
   return (
     <div className="space-y-4">
-      <h2 className="page-title">Ввод выезда</h2>
+      <h2 className="page-title">Эксплуатационная карточка (Ввод выезда)</h2>
       <form onSubmit={handleSubmit} className="space-y-4">
+        
+        {/* Блок 1: Автомобиль и дата */}
         <div className="card space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -223,7 +247,7 @@ export default function TripEntryPage() {
                 <option value="">— выберите —</option>
                 {vehicles.map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.plate} · {v.brand}{v.vehicle_type ? ` (${v.vehicle_type})` : ''}{v.unit ? ` · ${v.unit.name}` : ''}
+                    {v.plate} · {v.brand} {v.unit ? `· ${v.unit.name}` : ''}
                   </option>
                 ))}
               </select>
@@ -235,9 +259,9 @@ export default function TripEntryPage() {
           </div>
           {selectedVehicle && (
             <div className="flex flex-wrap gap-3 text-sm text-gray-600 bg-gray-50 rounded-lg px-3 py-2">
-              <span>Топливо: <strong>{selectedVehicle.fuel_type}</strong></span>
+              <span>Тип: <strong>{selectedVehicle.vehicle_type || selectedVehicle.brand}</strong></span>
               <span>Бак: <strong>{selectedVehicle.tank_capacity} л</strong></span>
-              {selectedVehicle.unit && <span>Подр.: <strong>{selectedVehicle.unit.name}</strong></span>}
+              <span>Топливо: <strong>{selectedVehicle.fuel_type}</strong></span>
             </div>
           )}
           <div>
@@ -259,17 +283,35 @@ export default function TripEntryPage() {
                 ☀️ Лето
               </button>
             </div>
-            <p className="text-xs text-gray-500 mt-1.5">
-              {seasonOverride === null ? 'Сезон определяется по дате выезда (зима: ноя–мар)'
-                : seasonOverride === 'winter' ? 'Применяются зимние нормы независимо от даты'
-                : 'Применяются летние нормы независимо от даты'}
-            </p>
           </div>
         </div>
 
+        {/* Блок 2: Спидометр и остатки на начало */}
+        <div className="card space-y-4">
+          <h3 className="font-semibold text-gray-800 flex items-center gap-2"><Fuel size={18} /> Перенос с прошлого выезда (1-е число)</h3>
+          {hasTrips === false && (
+            <p className="rounded-xl bg-amber-50 text-amber-800 text-sm font-semibold px-4 py-3">
+              Это первый выезд машины в приложении. Введите показания спидометра и остаток топлива вручную.
+            </p>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Показания спидометра (в начале)</label>
+              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={odoStart} onChange={(e) => setOdoStart(e.target.value)} />
+            </div>
+            <div>
+              <label className="label">Остаток топлива на 1 число</label>
+              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={startFuel}
+                onChange={(e) => { setStartFuel(e.target.value); setStartFuelEdited(true) }} />
+            </div>
+          </div>
+          <p className="text-xs text-gray-500">Эти значения подтягиваются из последнего выезда. Меняйте их, только если они неверные.</p>
+        </div>
+
+        {/* Блок 3: Характер выезда и пробег */}
         <div className="card space-y-4">
           <div>
-            <label className="label">Характер выезда *</label>
+            <label className="label">Характер выезда и место работы *</label>
             <div className="flex flex-wrap gap-2 mb-2">
               {WORK_PRESETS.map((p) => (
                 <button key={p} type="button" onClick={() => setWorkPreset(p)}
@@ -279,57 +321,69 @@ export default function TripEntryPage() {
                 </button>
               ))}
             </div>
-            <input type="text" className="input" placeholder="Место работы / адрес (необязательно)"
+            <input type="text" className="input" placeholder="Место работы / адрес"
               value={workPlace} onChange={(e) => setWorkPlace(e.target.value)} />
           </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 border-t border-gray-100">
+            <div>
+              <label className="label">Показания спидометра (в конце) *</label>
+              <input type="number" inputMode="decimal" min="0" step="0.1" className={`input ${odoError ? 'border-primary-500' : ''}`} value={odometer} onChange={(e) => setOdometer(e.target.value)} required />
+            </div>
+            <div>
+              <label className="label">Пройдено км. (город)</label>
+              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={cityKm} onChange={(e) => setCityKm(e.target.value)} placeholder="0" />
+            </div>
+            <div>
+              <label className="label">Пройдено км. (загород)</label>
+              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={highwayKm} onChange={(e) => setHighwayKm(e.target.value)} placeholder="0" />
+            </div>
+          </div>
+          {odoError && <p className="text-primary-700 text-sm font-semibold">Спидометр в конце не может быть меньше, чем в начале.</p>}
+          <p className="text-xs text-gray-500">Всего пройдено: <strong>{totalKm || 0} км.</strong> (подсчитывается автоматически)</p>
         </div>
 
+        {/* Блок 4: Работа автомобиля */}
         <div className="card space-y-4">
-          <h3 className="font-semibold text-gray-800 flex items-center gap-2"><Gauge size={18} /> Работа и пробег</h3>
+          <h3 className="font-semibold text-gray-800 flex items-center gap-2"><Gauge size={18} /> Работа пожарного автомобиля</h3>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div><label className="label">С насосом, мин</label>
-              <input type="number" inputMode="decimal" min="0" step="0.5" className="input" value={pumpMin} onChange={(e) => setPumpMin(e.target.value)} placeholder="0" /></div>
-            <div><label className="label">Без насоса, мин</label>
-              <input type="number" inputMode="decimal" min="0" step="0.5" className="input" value={noPumpMin} onChange={(e) => setNoPumpMin(e.target.value)} placeholder="0" /></div>
-            <div><label className="label">Смена караула, мин</label>
-              <input type="number" inputMode="decimal" min="0" step="0.5" className="input" value={shiftDutyMin} onChange={(e) => setShiftDutyMin(e.target.value)} placeholder="0" /></div>
-            <div><label className="label">Пробег город, км</label>
-              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={cityKm} onChange={(e) => setCityKm(e.target.value)} placeholder="0" /></div>
-            <div><label className="label">Пробег загород, км</label>
-              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={highwayKm} onChange={(e) => setHighwayKm(e.target.value)} placeholder="0" /></div>
-            <div><label className="label">Всего, км</label>
-              <input type="number" readOnly tabIndex={-1} className="input bg-stone-100 font-bold" value={totalKm || ''} placeholder="0" /></div>
+            <div>
+              <label className="label">С насосом (мин.)</label>
+              <input type="number" inputMode="decimal" min="0" step="0.5" className="input" value={pumpMin} onChange={(e) => setPumpMin(e.target.value)} placeholder="0" />
+            </div>
+            <div>
+              <label className="label">Без насоса (мин.)</label>
+              <input type="number" inputMode="decimal" min="0" step="0.5" className="input" value={noPumpMin} onChange={(e) => setNoPumpMin(e.target.value)} placeholder="0" />
+            </div>
+            <div>
+              <label className="label">При смене караула (мин.)</label>
+              <input type="number" inputMode="decimal" min="0" step="0.5" className="input" value={shiftDutyMin} onChange={(e) => setShiftDutyMin(e.target.value)} placeholder="0" />
+            </div>
           </div>
           {selectedVehicle?.shift_minutes != null && selectedVehicle.shift_minutes > 0 && (
             <button type="button" onClick={addShiftDuty}
               className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold bg-primary-700 text-white hover:bg-primary-800">
-              <Clock size={16} /> + Смена караула ({selectedVehicle.shift_minutes} мин)
+              <Clock size={16} /> + Добавить смену караула ({selectedVehicle.shift_minutes} мин.)
             </button>
           )}
         </div>
 
+        {/* Блок 5: Топливо и остатки на конец */}
         <div className="card space-y-4">
-          <h3 className="font-semibold text-gray-800 flex items-center gap-2"><Fuel size={18} /> Спидометр и топливо</h3>
+          <h3 className="font-semibold text-gray-800 flex items-center gap-2"><Fuel size={18} /> Заправка и итоги</h3>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className="label">Спидометр, начало, км</label>
-              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={odoStart} onChange={(e) => setOdoStart(e.target.value)} /></div>
-            <div><label className="label">Спидометр, конец, км *</label>
-              <input type="number" inputMode="decimal" min="0" step="0.1" className={`input ${odoError ? 'border-primary-500' : ''}`} value={odometer} onChange={(e) => setOdometer(e.target.value)} required /></div>
+            <div>
+              <label className="label">Заправлено топлива</label>
+              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={fuelFilled} onChange={(e) => setFuelFilled(e.target.value)} placeholder="0" />
+            </div>
           </div>
-          {odoError && <p className="text-primary-700 text-sm font-semibold">Конец не может быть меньше начала.</p>}
-          <div className="grid grid-cols-2 gap-3">
-            <div><label className="label">Остаток на начало, л</label>
-              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={startFuel}
-                onChange={(e) => { setStartFuel(e.target.value); setStartFuelEdited(true) }} /></div>
-            <div><label className="label">Заправлено, л</label>
-              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={fuelFilled} onChange={(e) => setFuelFilled(e.target.value)} placeholder="0" /></div>
-          </div>
-          <p className="text-xs text-gray-500">Значения «на начало» подставлены из прошлого выезда. Меняйте их, только если они неверные.</p>
+
           <label className="flex items-center gap-3 rounded-xl bg-stone-100 px-4 py-3 cursor-pointer select-none">
             <input type="checkbox" className="w-5 h-5 accent-primary-600" checked={manualLeftOn}
               onChange={(e) => { setManualLeftOn(e.target.checked); if (!e.target.checked) setManualLeft('') }} />
             <span className="font-semibold text-sm">Ввести остаток в баке вручную (по замеру)</span>
           </label>
+          
           {manualLeftOn && (
             <div>
               <label className="label">Фактический остаток в баке, л *</label>
@@ -345,10 +399,11 @@ export default function TripEntryPage() {
           )}
         </div>
 
+        {/* Итоговый расчёт */}
         {vehicleId && (
           <div className="card bg-primary-50 border-primary-200">
             <h3 className="font-semibold text-primary-900 flex items-center gap-2 mb-3">
-              <Calculator size={18} /> Расчёт по нормам
+              <Calculator size={18} /> Результат
               {previewLoading && <span className="text-sm font-normal text-primary-600 animate-pulse">считаем...</span>}
             </h3>
             {preview ? (
@@ -367,20 +422,20 @@ export default function TripEntryPage() {
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
                   <div className="bg-white rounded-lg p-3 border border-primary-100">
-                    <div className="text-xs text-gray-500">Пред. остаток</div>
+                    <div className="text-xs text-gray-500">Остаток на 1 число</div>
                     <div className="text-lg font-bold text-gray-800">{startVal.toFixed(2)} л</div>
                   </div>
                   <div className="bg-white rounded-lg p-3 border border-primary-100">
-                    <div className="text-xs text-gray-500">Начисленный расход</div>
+                    <div className="text-xs text-gray-500">Фактически израсходовано</div>
                     <div className="text-lg font-bold text-primary-700">{preview.fuel_used.toFixed(2)} л</div>
                   </div>
                   <div className="bg-white rounded-lg p-3 border border-primary-100">
-                    <div className="text-xs text-gray-500">Заправлено</div>
+                    <div className="text-xs text-gray-500">Заправлено топлива</div>
                     <div className="text-lg font-bold text-gray-800">{(parseFloat(fuelFilled) || 0).toFixed(2)} л</div>
                   </div>
                   <div className={`rounded-lg p-3 border ${
                     calcLeft < 0 ? 'bg-red-50 border-red-200' : 'bg-white border-primary-100'}`}>
-                    <div className="text-xs text-gray-500">{manualLeftOn ? 'Остаток (вручную)' : 'Новый остаток'}</div>
+                    <div className="text-xs text-gray-500">{manualLeftOn ? 'Остаток (вручную)' : 'Остаток в баке'}</div>
                     <div className={`text-lg font-bold ${calcLeft < 0 ? 'text-red-700' : 'text-green-700'}`}>
                       {(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft).toFixed(2)} л
                     </div>
