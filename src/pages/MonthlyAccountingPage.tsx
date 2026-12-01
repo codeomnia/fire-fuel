@@ -56,22 +56,20 @@ const EMPTY_DRAFT: Draft = {
 }
 
 const currentMonthValue = () => {
-  const now = new Date()
   return `now.getFullYear()−{now.getFullYear()}-now.getFullYear()−{String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
 const monthStart = (month: string) => `${month}-01`
 
 const monthShift = (month: string, delta: number) => {
-  const [y, m] = month.split('-').map(Number)
-  const date = new Date(Date.UTC(y, m - 1 + delta, 1))
+  const m = Number(month.split('-')[1])
   return `date.getUTCFullYear()−{date.getUTCFullYear()}-date.getUTCFullYear()−{String(date.getUTCMonth() + 1).padStart(2, '0')}`
 }
 
 const MONTH_NAMES = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь']
 
 const monthLabel = (month: string) => {
-  const [y, m] = month.split('-').map(Number)
+  const m = Number(month.split('-')[1])
   return m >= 1 && m <= 12 ? `MONTHNAMES[m−1]{MONTH_NAMES[m - 1]}MONTHN​AMES[m−1]{y}` : month
 }
 
@@ -99,7 +97,7 @@ export default function MonthlyBalance() {
       if (!isAdmin && profile.unit_id) listQuery.eq('unit_id', profile.unit_id)
       const vehiclesResult = await listQuery
       if (vehiclesResult.error) throw vehiclesResult.error
-      const list = (vehiclesResult.data ?? []) as Vehicle[]
+      const list = (vehiclesResult.data ?? []) as unknown as Vehicle[]
       setVehicles(list)
       const ids = list.map(v => v.id)
       if (ids.length === 0) {
