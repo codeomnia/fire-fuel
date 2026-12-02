@@ -54,7 +54,6 @@ export default function TripEntryPage() {
 
   const selectedVehicle = useMemo(() => vehicles.find((v) => v.id === vehicleId), [vehicles, vehicleId])
 
-  // Загрузка предыдущего показания спидометра
   useEffect(() => {
     if (!vehicleId) return
     async function loadStart() {
@@ -63,18 +62,17 @@ export default function TripEntryPage() {
       const start = String(data?.odometer ?? selectedVehicle?.odometer_start ?? 0)
       setHasTrips(!!data)
       setOdoStart(start)
-      setOdometer(start) // Предзаполняем текущим значением
+      setOdometer(start)
       setStartFuelEdited(false)
     }
     loadStart()
   }, [vehicleId, selectedVehicle])
 
-  // Автоподстановка остатка на начало
   useEffect(() => {
     if (preview && !startFuelEdited) setStartFuel(String(preview.prev_fuel_left))
   }, [preview, startFuelEdited])
 
-  // Автоматический расчёт пробега при изменении спидометра
+  // Автоподстановка пробега при изменении спидометра
   useEffect(() => {
     const prev = parseFloat(odoStart)
     const curr = parseFloat(odometer)
@@ -83,13 +81,11 @@ export default function TripEntryPage() {
       setCityKm(String(distance))
       setHighwayKm('')
     } else if (curr < prev && curr > 0) {
-      // Пользователь ввёл значение меньше предыдущего — сбрасываем пробег
       setCityKm('')
       setHighwayKm('')
     }
   }, [odometer, odoStart])
 
-  // Расчёт расхода топлива
   useEffect(() => {
     if (!vehicleId || !tripDate) { setPreview(null); return }
     const timer = setTimeout(async () => {
@@ -183,7 +179,7 @@ export default function TripEntryPage() {
       no_pump_min: parseFloat(noPumpMin) || 0,
       shift_duty_min: parseFloat(shiftDutyMin) || 0,
       odometer: parseFloat(odometer),
-      odometer_start: parseFloat(odoStart), // Сохраняем для совместимости
+      odometer_start: parseFloat(odoStart),
       fuel_start: parseFloat(startFuel),
       fuel_start_manual: startFuelEdited || hasTrips === false,
       fuel_filled: parseFloat(fuelFilled) || 0,
@@ -305,6 +301,12 @@ export default function TripEntryPage() {
             <div><label className="label">при смене караула (в мин.)</label>
               <input type="number" inputMode="decimal" min="0" step="0.5" className="input" value={shiftDutyMin} onChange={(e) => setShiftDutyMin(e.target.value)} placeholder="0" /></div>
           </div>
+          {selectedVehicle?.shift_minutes != null && selectedVehicle.shift_minutes > 0 && (
+            <button type="button" onClick={addShiftDuty}
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold bg-primary-700 text-white hover:bg-primary-800">
+              <Clock size={16} /> + Смена караула ({selectedVehicle.shift_minutes} мин)
+            </button>
+          )}
         </div>
 
         <div className="card space-y-4">
@@ -326,7 +328,7 @@ export default function TripEntryPage() {
             </div>
           </div>
           {odoError && <p className="text-red-600 text-sm font-semibold">Показания не могут быть меньше предыдущих.</p>}
-          
+
           <div className="grid grid-cols-2 gap-3">
             <div><label className="label">Пройдено км. (город)</label>
               <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={cityKm} onChange={(e) => setCityKm(e.target.value)} placeholder="0" /></div>
