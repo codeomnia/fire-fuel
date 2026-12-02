@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { Fuel, Gauge, Info, RefreshCw, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { supabase } from '../lib/supabase'
-import { useProfile } from '../hooks/useProfile'
-import { money, km, toNum } from '../lib/format'
-
-// ─────────────────────────── Типы ───────────────────────────
+import { supabase } from '@/lib/supabase'
+import { useAuth } from '@/hooks/useAuth'
 
 type Vehicle = {
   id: string
@@ -45,8 +42,6 @@ type Draft = {
   openingOdometerManual: boolean
 }
 
-// ─────────────────────── Вспомогательные ───────────────────────
-
 const EMPTY_DRAFT: Draft = {
   openingFuel: '',
   openingOdometer: '',
@@ -56,28 +51,34 @@ const EMPTY_DRAFT: Draft = {
 }
 
 const currentMonthValue = () => {
-  return `now.getFullYear()−{now.getFullYear()}-now.getFullYear()−{String(now.getMonth() + 1).padStart(2, '0')}`
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
 const monthStart = (month: string) => `${month}-01`
 
 const monthShift = (month: string, delta: number) => {
-  const m = Number(month.split('-')[1])
-  return `date.getUTCFullYear()−{date.getUTCFullYear()}-date.getUTCFullYear()−{String(date.getUTCMonth() + 1).padStart(2, '0')}`
+  const [y, m] = month.split('-').map(Number)
+  const date = new Date(Date.UTC(y, m - 1 + delta, 1))
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
 }
 
 const MONTH_NAMES = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь']
 
 const monthLabel = (month: string) => {
-  const m = Number(month.split('-')[1])
-  return m >= 1 && m <= 12 ? `MONTHNAMES[m−1]{MONTH_NAMES[m - 1]}MONTHN​AMES[m−1]{y}` : month
+  const [y, m] = month.split('-').map(Number)
+  return m >= 1 && m <= 12 ? `${MONTH_NAMES[m - 1]} ${y}` : month
 }
 
-// ─────────────────────────── Компонент ───────────────────────────
+const fmtNum = (v: unknown): number => {
+  const n = Number(v)
+  return Number.isFinite(n) ? n : 0
+}
 
 export default function MonthlyBalance() {
-  const { profile, isAdmin } = useProfile()
-  const [month, setMonth] = useState(currentMonthValue)
+  const { profile } = useAuth()
+  const isAdmin = profile?.role === 'admin'
+  const [month, setMonth] = useState(currentMonthValue())
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [balances, setBalances] = useState<Record<string, MonthBalance>>({})
   const [trips, setTrips] = useState<TripSummary[]>([])
@@ -86,18 +87,18 @@ export default function MonthlyBalance() {
   const [refreshing, setRefreshing] = useState(false)
   const [savingId, setSavingId] = useState<string | null>(null)
 
-  const canEdit = isAdmin || profile?.role === 'head'
+  const canEdit = isAdmin || profile?.role === 'upo_chief' || profile?.role === 'chief' || profile?.role === 'deputy'
 
   const load = useCallback(async (silent = false) => {
     if (!profile) return
     if (silent) setRefreshing(true)
     else setLoading(true)
     try {
-      const listQuery = supabase.from('vehicles').select('id, plate, brand, unit_id, initial_fuel, odometer_start, tank_capacity, unit:units(name, short_name)').eq('archived', false).order('plate')
-      if (!isAdmin && profile.unit_id) listQuery.eq('unit_id', profile.unit_id)
+      let listQuery = supabase.from('vehicles').select('id, plate, brand, unit_id, initial_fuel, odometer_start, tank_capacity, unit:units(name, short_name)').eq('is_active', true).order('plate')
+      if (!isAdmin && profile?.unit_id) listQuery = listQuery.eq('unit_id', profile.unit_id)
       const vehiclesResult = await listQuery
       if (vehiclesResult.error) throw vehiclesResult.error
-      const list = (vehiclesResult.data ?? []) as unknown as Vehicle[]
+      const list = (vehiclesResult.data as unknown as Vehicle[]) ?? []
       setVehicles(list)
       const ids = list.map(v => v.id)
       if (ids.length === 0) {
@@ -127,12 +128,12 @@ export default function MonthlyBalance() {
       if (olderTripResult.error) throw olderTripResult.error
 
       const currentMap: Record<string, MonthBalance> = {}
-      for (const row of balanceResult.data ?? []) currentMap[row.vehicle_id] = row as MonthBalance
-      const prevBalances = new Map((prevBalanceResult.data ?? []).map((r: any) => [r.vehicle_id, r]))
+      for (const row of (balanceResult.data ?? [])) currentMap[row.vehicle_id] = row as MonthBalance
+      const prevBalances = new Map(((prevBalanceResult.data ?? []) as any[]).map((r) => [r.vehicle_id, r]))
       const prevTrips = new Map<string, TripSummary>()
-      for (const t of prevTripResult.data ?? []) if (!prevTrips.has(t.vehicle_id)) prevTrips.set(t.vehicle_id, t as TripSummary)
+      for (const t of (prevTripResult.data ?? [])) if (!prevTrips.has(t.vehicle_id)) prevTrips.set(t.vehicle_id, t as TripSummary)
       const olderTrips = new Map<string, TripSummary>()
-      for (const t of olderTripResult.data ?? []) if (!olderTrips.has(t.vehicle_id)) olderTrips.set(t.vehicle_id, t as TripSummary)
+      for (const t of (olderTripResult.data ?? [])) if (!olderTrips.has(t.vehicle_id)) olderTrips.set(t.vehicle_id, t as TripSummary)
       const monthTrips = (tripResult.data ?? []) as TripSummary[]
 
       setDrafts(current => {
@@ -152,7 +153,6 @@ export default function MonthlyBalance() {
             openingOdometerManual: saved?.opening_odometer_manual ?? false,
           }
           const existing = current[vehicle.id]
-          // При тихом обновлении не затираем несохранённые правки черновика
           if (existing && !saved) {
             nextDrafts[vehicle.id] = {
               ...fresh,
@@ -203,7 +203,7 @@ export default function MonthlyBalance() {
     }
     setSavingId(vehicle.id)
     try {
-      const payload = {
+      const payload: any = {
         vehicle_id: vehicle.id, month_start: monthStart(month),
         opening_fuel: openingFuel, opening_odometer: openingOdometer,
         opening_fuel_manual: draft.openingFuelManual, opening_odometer_manual: draft.openingOdometerManual,
@@ -213,7 +213,6 @@ export default function MonthlyBalance() {
       const { error } = await supabase.from('vehicle_monthly_balances')
         .upsert(payload, { onConflict: 'vehicle_id,month_start' })
       if (error) { toast.error(`Не удалось сохранить: ${error.message}`); return }
-      // TODO: await supabase.rpc('recalc_month', { p_vehicle_id: vehicle.id, p_month_start: monthStart(month) })
       toast.success(`${vehicle.plate}: начальные показатели сохранены. Выезды пересчитаны.`)
       await load(true)
     } catch (error: any) {
@@ -228,12 +227,12 @@ export default function MonthlyBalance() {
     const last = tripByVehicle[v.id]
     const draft = drafts[v.id]
     if (last?.fuel_left != null) return sum + Number(last.fuel_left)
-    return sum + toNum(draft?.openingFuel)
+    return sum + fmtNum(draft?.openingFuel)
   }, 0)
 
   if (loading) return <div className="flex justify-center py-12"><div className="w-10 h-10 border-4 border-primary-200 border-t-primary-700 rounded-full animate-spin" /></div>
 
-    return <div className="space-y-4">
+  return <div className="space-y-4">
     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
       <div>
         <h2 className="page-title mb-1">Месячный учёт</h2>
@@ -259,8 +258,8 @@ export default function MonthlyBalance() {
       {vehicles.map(vehicle => {
         const draft = drafts[vehicle.id] ?? EMPTY_DRAFT
         const last = tripByVehicle[vehicle.id]
-        const closingFuel = last?.fuel_left ?? toNum(draft.openingFuel)
-        const closingOdometer = last?.odometer ?? toNum(draft.openingOdometer)
+        const closingFuel = last?.fuel_left ?? fmtNum(draft.openingFuel)
+        const closingOdometer = last?.odometer ?? fmtNum(draft.openingOdometer)
         const saved = !!balances[vehicle.id]
         return <section key={vehicle.id} className="card space-y-3">
           <div className="flex items-start justify-between gap-3">
@@ -273,8 +272,8 @@ export default function MonthlyBalance() {
           </div>
           <label className="block"><span className="label">Примечание</span><input className="input" value={draft.notes} disabled={!canEdit} onChange={e => updateNotes(vehicle.id, e.target.value)} placeholder="Например: контрольный замер на 1-е число" /></label>
           <div className="grid grid-cols-2 gap-3 rounded-xl bg-gray-50 p-3">
-            <div><div className="text-xs text-gray-500">Остаток на конец месяца</div><div className="font-bold text-gray-900">{money(closingFuel)}</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Выездов пока нет'}</div></div>
-            <div><div className="text-xs text-gray-500">Спидометр на конец месяца</div><div className="font-bold text-gray-900">{km(closingOdometer)}</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Пока без изменений'}</div></div>
+            <div><div className="text-xs text-gray-500">Остаток на конец месяца</div><div className="font-bold text-gray-900">{closingFuel.toFixed(2)} л</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Выездов пока нет'}</div></div>
+            <div><div className="text-xs text-gray-500">Спидометр на конец месяца</div><div className="font-bold text-gray-900">{closingOdometer.toFixed(1)} км</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Пока без изменений'}</div></div>
           </div>
           {canEdit && <div className="flex justify-end"><button type="button" className="btn-primary flex items-center gap-2" onClick={() => save(vehicle)} disabled={savingId === vehicle.id}><Save size={16} />{savingId === vehicle.id ? 'Сохранение…' : 'Сохранить и пересчитать'}</button></div>}
         </section>
