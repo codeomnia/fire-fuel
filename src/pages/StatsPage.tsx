@@ -255,7 +255,25 @@ export default function StatsPage() {
 
       {/* График */}
       <div className="card">
+        {/* Итог крупно сверху */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div className="flex flex-wrap items-baseline gap-4">
+            <div>
+              <div className="text-[11px] uppercase font-bold text-gray-400 tracking-wide">Расход</div>
+              <div className="flex items-baseline gap-1">
+                <span className="text-3xl font-black" style={{ color: USED }}>{num(totalUsed)}</span>
+                <span className="text-sm font-semibold text-gray-400">л</span>
+              </div>
+            </div>
+            <div className="h-10 w-px bg-gray-200 hidden sm:block" />
+            <div>
+              <div className="text-[11px] uppercase font-bold text-gray-400 tracking-wide">Заправка</div>
+              <div className="flex items-baseline gap-1">
+                <span className="text-3xl font-black" style={{ color: FILLED }}>{num(totalFilled)}</span>
+                <span className="text-sm font-semibold text-gray-400">л</span>
+              </div>
+            </div>
+          </div>
           <div className="grid grid-cols-4 gap-1 bg-stone-100 rounded-xl p-1">
             {TABS.map((t) => (
               <button key={t.id} onClick={() => setGran(t.id)}
@@ -264,54 +282,141 @@ export default function StatsPage() {
               </button>
             ))}
           </div>
-          <div className="flex gap-4 text-sm font-semibold">
-            <span className="flex items-center gap-1.5">
-              <i className="w-3 h-3 rounded" style={{ background: USED }} />Расход
-            </span>
-            <span className="flex items-center gap-1.5">
-              <i className="w-3 h-3 rounded" style={{ background: FILLED }} />Заправка
-            </span>
-          </div>
         </div>
 
         {loading ? (
-          <div className="h-56 grid place-items-center text-gray-400">
+          <div className="h-64 grid place-items-center text-gray-400">
             <div className="w-8 h-8 border-4 border-gray-200 border-t-red-500 rounded-full animate-spin" />
           </div>
+        ) : series.length === 0 ? (
+          <div className="h-64 grid place-items-center text-gray-400">Нет данных за период</div>
         ) : (
           <div className="overflow-x-auto -mx-1 px-1">
-            <div className="flex items-end gap-2 h-56 pt-6" style={{ minWidth: series.length * 48 }}>
-              {series.map((r) => (
-                <div key={r.bucket} className="flex-1 min-w-[40px] h-full flex flex-col justify-end">
-                  <div className="flex items-end justify-center gap-1 flex-1">
-                    {[{ v: r.used, c: USED }, { v: r.filled, c: FILLED }].map((b, i) => (
-                      <div key={i} className="flex-1 max-w-[18px] flex flex-col justify-end h-full items-center group"
-                        title={`${i ? 'Заправлено' : 'Израсходовано'}: ${num(b.v)} л`}>
-                        {b.v > 0 && (
-                          <span className="text-[10px] font-bold text-gray-500 mb-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                            {num(b.v)}
+            <div className="relative" style={{ minWidth: Math.max(series.length * 48, 600), height: 260 }}>
+              {/* Сетка горизонтальных линий */}
+              <div className="absolute inset-0 flex flex-col justify-between pointer-events-none" style={{ paddingBottom: 28 }}>
+                {[1, 0.75, 0.5, 0.25, 0].map((pct, i) => (
+                  <div key={i} className="relative w-full border-t border-dashed border-gray-100">
+                    <span className="absolute -top-2 -left-1 text-[9px] text-gray-300 font-semibold">
+                      {Math.round(maxBar * pct)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Столбцы расхода */}
+              <div className="absolute inset-0 flex items-end gap-2 px-1" style={{ paddingBottom: 28 }}>
+                {series.map((r, idx) => {
+                  const usedH = (r.used / maxBar) * 100
+                  return (
+                    <div key={r.bucket} className="flex-1 min-w-[40px] h-full flex flex-col justify-end relative">
+                      <div className="flex flex-col items-center justify-end h-full">
+                        {/* Цифра расхода — всегда видна */}
+                        {r.used > 0 && (
+                          <span className="text-[10px] font-bold mb-1" style={{ color: USED }}>
+                            {num(r.used)}
                           </span>
                         )}
-                        <div className="w-full rounded-t-md transition-all duration-700 ease-out hover:opacity-80"
+                        {/* Столбец расхода */}
+                        <div
+                          className="w-full max-w-[22px] rounded-t-md transition-all duration-700 ease-out hover:opacity-80"
                           style={{
-                            height: `${(b.v / maxBar) * 82}%`,
-                            minHeight: b.v > 0 ? 3 : 0,
-                            background: `linear-gradient(180deg, ${b.c} 0%, ${b.c}cc 100%)`
-                          }} />
+                            height: `${Math.max(usedH * 0.82, r.used > 0 ? 3 : 0)}%`,
+                            background: `linear-gradient(180deg, ${USED} 0%, ${USED}cc 100%)`,
+                          }}
+                          title={`Расход: ${num(r.used)} л`}
+                        />
                       </div>
-                    ))}
+                    </div>
+                  )
+                })}
+              </div>
+
+              {/* Линия заправки поверх */}
+              <svg
+                className="absolute inset-0 pointer-events-none"
+                style={{ paddingBottom: 28, height: 'calc(100% - 28px)' }}
+                preserveAspectRatio="none"
+                viewBox={`0 0 ${series.length} 100`}
+              >
+                {/* Линия */}
+                <polyline
+                  fill="none"
+                  stroke={FILLED}
+                  strokeWidth="0.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={series
+                    .map((r, i) => {
+                      const x = i + 0.5
+                      const y = 100 - (r.filled / maxBar) * 100 * 0.82
+                      return `${x},${y}`
+                    })
+                    .join(' ')}
+                />
+                {/* Точки */}
+                {series.map((r, i) => {
+                  const x = i + 0.5
+                  const y = 100 - (r.filled / maxBar) * 100 * 0.82
+                  if (r.filled <= 0) return null
+                  return (
+                    <circle
+                      key={i}
+                      cx={x}
+                      cy={y}
+                      r="0.9"
+                      fill="white"
+                      stroke={FILLED}
+                      strokeWidth="0.4"
+                    />
+                  )
+                })}
+              </svg>
+
+              {/* Цифры заправки над точками */}
+              <div className="absolute inset-0 flex items-end gap-2 px-1 pointer-events-none" style={{ paddingBottom: 28 }}>
+                {series.map((r) => (
+                  <div key={r.bucket} className="flex-1 min-w-[40px] h-full relative">
+                    {r.filled > 0 && (
+                      <span
+                        className="absolute text-[9px] font-bold whitespace-nowrap"
+                        style={{
+                          color: FILLED,
+                          left: '50%',
+                          transform: 'translateX(-50%)',
+                          bottom: `${(r.filled / maxBar) * 100 * 0.82 + 2}%`,
+                        }}
+                      >
+                        {num(r.filled)}
+                      </span>
+                    )}
                   </div>
-                  <div className="text-center text-[11px] font-semibold text-gray-500 mt-2">
+                ))}
+              </div>
+
+              {/* Подписи дат снизу */}
+              <div className="absolute bottom-0 left-0 right-0 flex gap-2 px-1">
+                {series.map((r) => (
+                  <div key={r.bucket} className="flex-1 min-w-[40px] text-center text-[10px] font-semibold text-gray-500">
                     {bucketLabel(r.bucket, gran)}
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </div>
         )}
-        <div className="mt-4 pt-4 border-t border-gray-100 flex flex-wrap gap-x-8 gap-y-1 text-sm">
-          <span>За период: израсходовано <b style={{ color: USED }}>{num(totalUsed)} л</b></span>
-          <span>заправлено <b style={{ color: FILLED }}>{num(totalFilled)} л</b></span>
+
+        {/* Легенда */}
+        <div className="mt-4 pt-4 border-t border-gray-100 flex flex-wrap items-center gap-4 text-xs font-semibold">
+          <span className="flex items-center gap-1.5">
+            <i className="w-3 h-3 rounded" style={{ background: USED }} />
+            Расход — столбцы
+          </span>
+          <span className="flex items-center gap-1.5">
+            <i className="w-3 h-0.5 rounded" style={{ background: FILLED, height: 2 }} />
+            <i className="w-2 h-2 rounded-full border-2" style={{ borderColor: FILLED }} />
+            Заправка — линия
+          </span>
         </div>
       </div>
 
