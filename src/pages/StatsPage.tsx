@@ -306,7 +306,7 @@ export default function StatsPage() {
 
               {/* Столбцы расхода */}
               <div className="absolute inset-0 flex items-end gap-2 px-1" style={{ paddingBottom: 28 }}>
-                {series.map((r, idx) => {
+                {series.map((r) => {
                   const usedH = (r.used / maxBar) * 100
                   return (
                     <div key={r.bucket} className="flex-1 min-w-[40px] h-full flex flex-col justify-end relative">
