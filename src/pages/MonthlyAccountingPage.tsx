@@ -76,7 +76,7 @@ const fmtNum = (v: unknown): number => {
 }
 
 export default function MonthlyBalance() {
-  const { profile, isAdmin } = useAuth()
+  const { profile, isAdmin, accessibleUnitIds } = useAuth()
   const [month, setMonth] = useState(currentMonthValue())
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [balances, setBalances] = useState<Record<string, MonthBalance>>({})
@@ -86,7 +86,11 @@ export default function MonthlyBalance() {
   const [refreshing, setRefreshing] = useState(false)
   const [savingId, setSavingId] = useState<string | null>(null)
 
-  const canEdit = isAdmin || profile?.role === 'upo_chief' || profile?.role === 'chief' || profile?.role === 'deputy'
+  const canEditVehicle = (vehicle: { unit_id?: string }) => {
+    if (isAdmin) return true
+    if (!vehicle.unit_id) return false
+    return accessibleUnitIds.includes(vehicle.unit_id)
+  }
 
   const load = useCallback(async (silent = false) => {
     if (!profile) return
@@ -266,19 +270,19 @@ export default function MonthlyBalance() {
             <span className={`text-xs rounded-full px-2.5 py-1 font-semibold ${saved ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{saved ? 'Сохранено' : 'Предварительно'}</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="block"><span className="label flex items-center gap-2"><Fuel size={15} /> Остаток топлива на 1-е число, л {draft.openingFuelManual && <span className="text-amber-700">· вручную</span>}</span><input className="input" type="number" min="0" step="0.01" value={draft.openingFuel} disabled={!canEdit} onChange={e => setDrafts(current => ({ ...current, [vehicle.id]: { ...(current[vehicle.id] ?? EMPTY_DRAFT), openingFuel: e.target.value, openingFuelManual: true } }))} /></label>
-            <label className="block"><span className="label flex items-center gap-2"><Gauge size={15} /> Спидометр на начало месяца, км {draft.openingOdometerManual && <span className="text-amber-700">· вручную</span>}</span><input className="input" type="number" min="0" step="0.1" value={draft.openingOdometer} disabled={!canEdit} onChange={e => setDrafts(current => ({ ...current, [vehicle.id]: { ...(current[vehicle.id] ?? EMPTY_DRAFT), openingOdometer: e.target.value, openingOdometerManual: true } }))} /></label>
+            <label className="block"><span className="label flex items-center gap-2"><Fuel size={15} /> Остаток топлива на 1-е число, л {draft.openingFuelManual && <span className="text-amber-700">· вручную</span>}</span><input className="input" type="number" min="0" step="0.01" value={draft.openingFuel} disabled={!canEditVehicle(vehicle)} onChange={e => setDrafts(current => ({ ...current, [vehicle.id]: { ...(current[vehicle.id] ?? EMPTY_DRAFT), openingFuel: e.target.value, openingFuelManual: true } }))} /></label>
+            <label className="block"><span className="label flex items-center gap-2"><Gauge size={15} /> Спидометр на начало месяца, км {draft.openingOdometerManual && <span className="text-amber-700">· вручную</span>}</span><input className="input" type="number" min="0" step="0.1" value={draft.openingOdometer} disabled={!canEditVehicle(vehicle)} onChange={e => setDrafts(current => ({ ...current, [vehicle.id]: { ...(current[vehicle.id] ?? EMPTY_DRAFT), openingOdometer: e.target.value, openingOdometerManual: true } }))} /></label>
           </div>
-          <label className="block"><span className="label">Примечание</span><input className="input" value={draft.notes} disabled={!canEdit} onChange={e => updateNotes(vehicle.id, e.target.value)} placeholder="Например: контрольный замер на 1-е число" /></label>
+          <label className="block"><span className="label">Примечание</span><input className="input" value={draft.notes} disabled={!canEditVehicle(vehicle)} onChange={e => updateNotes(vehicle.id, e.target.value)} placeholder="Например: контрольный замер на 1-е число" /></label>
           <div className="grid grid-cols-2 gap-3 rounded-xl bg-gray-50 p-3">
             <div><div className="text-xs text-gray-500">Остаток на конец месяца</div><div className="font-bold text-gray-900">{closingFuel.toFixed(2)} л</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Выездов пока нет'}</div></div>
             <div><div className="text-xs text-gray-500">Спидометр на конец месяца</div><div className="font-bold text-gray-900">{closingOdometer.toFixed(1)} км</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Пока без изменений'}</div></div>
           </div>
-          {canEdit && <div className="flex justify-end"><button type="button" className="btn-primary flex items-center gap-2" onClick={() => save(vehicle)} disabled={savingId === vehicle.id}><Save size={16} />{savingId === vehicle.id ? 'Сохранение…' : 'Сохранить и пересчитать'}</button></div>}
+          {canEditVehicle(vehicle) && <div className="flex justify-end"><button type="button" className="btn-primary flex items-center gap-2" onClick={() => save(vehicle)} disabled={savingId === vehicle.id || !canEditVehicle(vehicle)}><Save size={16} />{savingId === vehicle.id ? 'Сохранение…' : 'Сохранить и пересчитать'}</button></div>}
         </section>
       })}
     </div>}
-    {!canEdit && <p className="text-xs text-gray-500 text-center">Просмотр доступен вашей роли. Изменять начальные показатели могут руководители подразделений и администратор.</p>}
+    
     <div className="text-xs text-gray-400 text-center">Данные за {monthLabel(month)}. Конечные показатели берутся из последнего зарегистрированного выезда месяца.</div>
   </div>
 }
