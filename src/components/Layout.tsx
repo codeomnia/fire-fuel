@@ -51,13 +51,13 @@ export default function Layout() {
             </div>
           </div>
 
-          <nav className="hidden lg:flex items-center gap-1 bg-white/15 rounded-xl p-1 flex-1 max-w-[600px] ml-4">
+          <nav className="hidden lg:flex items-center gap-1 bg-white/15 rounded-xl p-1">
             {items.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
-                                className={({ isActive }) =>
-                  `flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition ${
+                className={({ isActive }) =>
+                  `flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap ${
                     isActive ? 'bg-white text-[#8a1c2b]' : 'text-white/80 hover:text-white'
                   }`
                 }
