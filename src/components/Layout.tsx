@@ -1,6 +1,6 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
-import { Truck, ClipboardList, BookOpen, LogOut, Flame, BarChart3, CalendarDays } from 'lucide-react'
+import { Truck, ClipboardList, BookOpen, LogOut, Flame, BarChart3, CalendarDays, Moon, Sun } from 'lucide-react'
 
 const navItems = [
   { to: '/trip', label: 'Выезд', icon: ClipboardList },
@@ -41,7 +41,7 @@ export default function Layout() {
               <Flame size={22} />
             </div>
             <div className="min-w-0">
-              <div className="font-extrabold leading-tight truncate">Пожарная техника</div>
+              <div className="font-extrabold leading-tight truncate">Учёт расхода топлива</div>
               <div className="text-xs text-white/60 truncate">
                 {profile?.full_name || 'Пользователь'} · {roleLabel}
                 {profile?.unit?.name ? ` · ${profile.unit.name}` : ''}
@@ -65,6 +65,19 @@ export default function Layout() {
               </NavLink>
             ))}
           </nav>
+
+          <button
+            onClick={() => {
+              document.documentElement.classList.toggle('dark')
+              const isDark = document.documentElement.classList.contains('dark')
+              localStorage.setItem('theme', isDark ? 'dark' : 'light')
+            }}
+            className="w-11 h-11 shrink-0 grid place-items-center rounded-xl bg-white/15 hover:bg-white/25 transition"
+            aria-label="Сменить тему"
+          >
+            <Sun size={20} className="dark:hidden" />
+            <Moon size={20} className="hidden dark:block" />
+          </button>
 
           <button
             onClick={handleSignOut}
