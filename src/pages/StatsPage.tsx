@@ -191,7 +191,7 @@ export default function StatsPage() {
         )}
       </div>
 
-      {/* KPI-карточки: 4 периода + 1 карточка "Парк сейчас" */}
+      {/* KPI-карточки: 4 периода + 1 карточка "Остаток сейчас" */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         {[
           { p: 'day', label: 'Сегодня', icon: Flame },
@@ -224,10 +224,10 @@ export default function StatsPage() {
           )
         })}
 
-        {/* Карточка "Парк сейчас" с общим остатком */}
+        {/* Карточка "Остаток сейчас" с общим остатком */}
         <div className="card !p-4 hover:shadow-lg transition-all duration-300 hover:-translate-y-1 border-l-4" style={{ borderLeftColor: LEFT }}>
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-gray-400">
-            <Gauge size={14} style={{ color: LEFT }} /> Парк сейчас
+            <Gauge size={14} style={{ color: LEFT }} /> Остаток сейчас
           </div>
           <div className="mt-2 flex items-baseline gap-1.5">
             <span className="text-2xl font-black" style={{ color: LEFT }}>
@@ -466,7 +466,7 @@ export default function StatsPage() {
                     <div className="text-lg font-black" style={{ color: fillColor(totalPct) }}>
                       {num(totalLeft)} <Battery size={14} className="inline mx-1 text-gray-400" /> {num(totalCap)}
                     </div>
-                    <div className="text-xs text-gray-400">{Math.round(totalPct * 100)}% парка</div>
+                    <div className="text-xs text-gray-400">{Math.round(totalPct * 100)}% заполнено</div>
                   </div>
                 </div>
               ) : (
@@ -491,7 +491,7 @@ export default function StatsPage() {
             </div>
             {totalCap > 0 && (
               <div className="bg-blue-50 rounded-lg p-2">
-                <div className="text-[10px] uppercase text-gray-500 font-bold">Остаток в парке</div>
+                <div className="text-[10px] uppercase text-gray-500 font-bold">Общий остаток</div>
                 <div className="flex items-baseline gap-1">
                   <span className="text-lg font-black" style={{ color: fillColor(totalPct) }}>{num(totalLeft)}</span>
                   <span className="text-sm text-gray-400">из {num(totalCap)} л</span>
