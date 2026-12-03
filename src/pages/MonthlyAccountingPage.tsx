@@ -86,7 +86,7 @@ export default function MonthlyBalance() {
   const [refreshing, setRefreshing] = useState(false)
   const [savingId, setSavingId] = useState<string | null>(null)
 
-  const canEditVehicle = (vehicle: { unit_id?: string }) => {
+  const canEditVehicle = (vehicle: { unit_id?: string | null }) => {
     if (isAdmin) return true
     if (!vehicle.unit_id) return false
     return accessibleUnitIds.includes(vehicle.unit_id)
