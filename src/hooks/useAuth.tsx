@@ -22,6 +22,7 @@ interface AuthContextType {
   canViewStats: boolean
   profileError: string | null
   refreshProfile: () => Promise<void>
+  accessibleUnitIds: string[]
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -32,22 +33,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [loading, setLoading] = useState(true)
   const [profileError, setProfileError] = useState<string | null>(null)
+  const [accessibleUnitIds, setAccessibleUnitIds] = useState<string[]>([])
 
   const fetchProfile = async (userId: string) => {
-    const { data, error } = await supabase
-      .from('users_profiles')
-      .select('*, unit:units(*)')
-      .eq('id', userId)
-      .single()
+    try {
+      const { data: profileData, error: profileError } = await supabase
+        .from('users_profiles')
+        .select('*, unit:units(*)')
+        .eq('id', userId)
+        .single()
 
-    if (error) {
-      console.error('Ошибка загрузки профиля:', error)
-      setProfileError(error.message)
-      setProfile(null)
-      return
+      if (profileError) {
+        console.error('Ошибка загрузки профиля:', profileError)
+        setProfileError(profileError.message)
+        setProfile(null)
+        setAccessibleUnitIds([])
+        return
+      }
+      setProfileError(null)
+      setProfile(profileData as UserProfile)
+
+      const ids: string[] = []
+      if (profileData?.unit_id) ids.push(profileData.unit_id)
+
+      const { data: accessData } = await supabase
+        .from('user_unit_access')
+        .select('unit_id')
+        .eq('user_id', userId)
+
+      if (accessData) {
+        for (const row of accessData) {
+          if (row.unit_id && !ids.includes(row.unit_id)) {
+            ids.push(row.unit_id)
+          }
+        }
+      }
+
+      setAccessibleUnitIds(ids)
+    } catch (err) {
+      console.error('Ошибка в fetchProfile:', err)
+      setProfileError(String(err))
     }
-    setProfileError(null)
-    setProfile(data as UserProfile)
   }
 
   const refreshProfile = async () => {
@@ -74,6 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setTimeout(() => fetchProfile(session.user.id), 0)
       } else {
         setProfile(null)
+        setAccessibleUnitIds([])
       }
     })
 
@@ -88,6 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = async () => {
     await supabase.auth.signOut()
     setProfile(null)
+    setAccessibleUnitIds([])
   }
 
   const value: AuthContextType = {
@@ -103,6 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     canViewStats: ['admin', 'upo_chief', 'chief', 'deputy', 'driver'].includes(profile?.role ?? ''),
     profileError,
     refreshProfile,
+    accessibleUnitIds,
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

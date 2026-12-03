@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import { format, parseISO, subDays, subWeeks, subYears, startOfYear } from 'date-fns'
 import { ru } from 'date-fns/locale'
-import { Fuel, Building2, ArrowUpDown, Search, TrendingUp, Gauge, Flame } from 'lucide-react'
+import { Building2, ArrowUpDown, Search, TrendingUp, Gauge, Flame } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 type Gran = 'day' | 'week' | 'month' | 'year'
@@ -15,6 +15,7 @@ type LeftInfo = { left: number; cap: number }
 const USED = '#e5484d'
 const FILLED = '#1fa38a'
 const num = (v: number) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 1 })
+const iso = (d: Date) => format(d, 'yyyy-MM-dd')
 
 const TABS: { id: Gran; label: string }[] = [
   { id: 'day', label: '24ч' },
