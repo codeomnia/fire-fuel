@@ -48,3 +48,16 @@
     display: none !important;
   }
 }
+
+
+/* Dark mode base styles */
+.dark body {
+  background-color: #0f172a;
+  color: #e2e8f0;
+}
+
+.dark .card {
+  background-color: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
