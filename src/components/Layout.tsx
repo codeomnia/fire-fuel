@@ -36,20 +36,22 @@ export default function Layout() {
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
       >
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0 max-w-[280px]">
             <div className="w-10 h-10 shrink-0 rounded-xl bg-white text-primary-600 grid place-items-center shadow-soft">
               <Flame size={22} />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="font-extrabold leading-tight truncate">Учёт расхода топлива</div>
               <div className="text-xs text-white/60 truncate">
                 {profile?.full_name || 'Пользователь'} · {roleLabel}
-                {profile?.unit?.name ? ` · ${profile.unit.name}` : ''}
               </div>
+              {profile?.unit?.name && (
+                <div className="text-[10px] text-white/50 truncate">{profile.unit.name}</div>
+              )}
             </div>
           </div>
 
-          <nav className="hidden lg:flex items-center gap-1 bg-white/15 rounded-xl p-1">
+          <nav className="hidden lg:flex items-center gap-1 bg-white/15 rounded-xl p-1 flex-1 max-w-[600px] ml-4">
             {items.map((item) => (
               <NavLink
                 key={item.to}
