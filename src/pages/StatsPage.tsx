@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import { format, parseISO, subDays, subWeeks, subYears, startOfYear } from 'date-fns'
 import { ru } from 'date-fns/locale'
-import { Building2, ArrowUpDown, Search, TrendingUp, Gauge, Flame } from 'lucide-react'
+import { Building2, ArrowUpDown, Search, TrendingUp, Gauge, Flame, Battery } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 type Gran = 'day' | 'week' | 'month' | 'year'
@@ -14,6 +14,7 @@ type LeftInfo = { left: number; cap: number }
 
 const USED = '#e5484d'
 const FILLED = '#1fa38a'
+const LEFT = '#2563eb'
 const num = (v: number) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 1 })
 const iso = (d: Date) => format(d, 'yyyy-MM-dd')
 
@@ -190,7 +191,8 @@ export default function StatsPage() {
         )}
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* KPI-карточки: 4 периода + 1 карточка "Парк сейчас" */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         {[
           { p: 'day', label: 'Сегодня', icon: Flame },
           { p: 'week', label: 'Неделя', icon: TrendingUp },
@@ -204,18 +206,54 @@ export default function StatsPage() {
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-gray-400">
                 <Icon size={14} className="text-red-500" /> {c.label}
               </div>
-              <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-3xl font-black" style={{ color: USED }}>
+              <div className="mt-2 flex items-baseline gap-1.5">
+                <span className="text-2xl font-black" style={{ color: USED }}>
                   {s ? num(s.used) : '—'}
                 </span>
-                <span className="text-sm font-semibold text-gray-400">л</span>
+                <span className="text-xs font-semibold text-gray-400">л</span>
               </div>
-              <div className="text-xs text-gray-500 mt-1">израсходовано</div>
+              <div className="text-[11px] text-gray-500">расход</div>
+              <div className="mt-1.5 flex items-baseline gap-1.5">
+                <span className="text-lg font-bold" style={{ color: FILLED }}>
+                  {s ? num(s.filled) : '—'}
+                </span>
+                <span className="text-xs font-semibold text-gray-400">л</span>
+              </div>
+              <div className="text-[11px] text-gray-500">заправка</div>
             </div>
           )
         })}
+
+        {/* Карточка "Парк сейчас" с общим остатком */}
+        <div className="card !p-4 hover:shadow-lg transition-all duration-300 hover:-translate-y-1 border-l-4" style={{ borderLeftColor: LEFT }}>
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-gray-400">
+            <Gauge size={14} style={{ color: LEFT }} /> Парк сейчас
+          </div>
+          <div className="mt-2 flex items-baseline gap-1.5">
+            <span className="text-2xl font-black" style={{ color: LEFT }}>
+              {totalCap > 0 ? num(totalLeft) : '—'}
+            </span>
+            <span className="text-xs font-semibold text-gray-400">л</span>
+          </div>
+          <div className="text-[11px] text-gray-500">
+            из {totalCap > 0 ? num(totalCap) : '—'} л
+            {totalCap > 0 && <span className="ml-1 font-semibold">({Math.round(totalPct * 100)}%)</span>}
+          </div>
+          {totalCap > 0 && (
+            <div className="mt-2 h-2 rounded-full bg-stone-100 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-1000 ease-out ${totalPct < 0.2 ? 'animate-pulse' : ''}`}
+                style={{
+                  width: `${totalPct * 100}%`,
+                  background: `linear-gradient(90deg, ${fillColor(totalPct)} 0%, ${fillColor(totalPct)}dd 100%)`
+                }}
+              />
+            </div>
+          )}
+        </div>
       </div>
 
+      {/* График */}
       <div className="card">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="grid grid-cols-4 gap-1 bg-stone-100 rounded-xl p-1">
@@ -277,6 +315,7 @@ export default function StatsPage() {
         </div>
       </div>
 
+      {/* Таблица подразделений / машин */}
       <div className="card">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <h2 className="font-extrabold text-lg flex items-center gap-2">
@@ -289,7 +328,8 @@ export default function StatsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-12 gap-2 items-center mb-2 text-xs font-bold text-gray-400 uppercase tracking-wide px-3 border-b-2 border-gray-100 pb-2">
+        {/* Десктопная шапка (скрыта на мобильных) */}
+        <div className="hidden sm:grid grid-cols-12 gap-2 items-center mb-2 text-xs font-bold text-gray-400 uppercase tracking-wide px-3 border-b-2 border-gray-100 pb-2">
           <button className="col-span-4 flex items-center gap-1 text-left hover:text-gray-700 transition-colors" onClick={() => toggleSort('label')}>
             {byUnitMode ? 'Подразделение' : 'Машина'} <ArrowUpDown size={12} />
           </button>
@@ -315,81 +355,101 @@ export default function StatsPage() {
             const color = fillColor(pct)
             const isLow = pct < 0.2 && info.cap > 0
             return (
-              <div key={p.id} className="grid grid-cols-12 gap-2 items-center py-3 px-3 rounded-lg hover:bg-stone-50 transition-all duration-300 hover:shadow-md group">
-                <div className="col-span-4 min-w-0">
-                  <span className="font-bold truncate block text-sm text-gray-900">{p.label}</span>
-                  {p.sublabel && <span className="text-xs text-gray-500 block truncate">{p.sublabel}</span>}
-                </div>
-
-                <div className="col-span-2">
-                  <div className="flex items-center gap-2">
-                    <div className="flex-1 h-2 rounded-full bg-stone-100 overflow-hidden">
-                      <div className="h-full rounded-full transition-all duration-1000 ease-out"
-                        style={{
-                          width: `${usedPct}%`,
-                          background: `linear-gradient(90deg, ${USED} 0%, ${USED}dd 100%)`
-                        }} />
-                    </div>
-                    <span className="text-sm font-black w-14 text-right" style={{ color: USED }}>
-                      {num(p.used)}
-                    </span>
+              <div key={p.id} className="rounded-lg hover:bg-stone-50 transition-all duration-300 hover:shadow-md group border border-gray-100 sm:border-0 sm:hover:bg-stone-50">
+                {/* Десктопная строка */}
+                <div className="hidden sm:grid sm:grid-cols-12 gap-2 items-center py-3 px-3">
+                  <div className="col-span-4 min-w-0">
+                    <span className="font-bold truncate block text-sm text-gray-900">{p.label}</span>
+                    {p.sublabel && <span className="text-xs text-gray-500 block truncate">{p.sublabel}</span>}
                   </div>
-                </div>
-
-                <div className="col-span-2">
-                  <div className="flex items-center justify-end gap-1.5">
-                    <span className="text-sm font-bold" style={{ color: FILLED }}>
-                      {num(p.filled)}
-                    </span>
-                    <span className="text-xs text-gray-400">л</span>
-                  </div>
-                </div>
-
-                <div className="col-span-4">
-                  {info.cap > 0 ? (
+                  <div className="col-span-2">
                     <div className="flex items-center gap-2">
-                      <div className="flex-1 h-2.5 rounded-full bg-stone-100 overflow-hidden relative">
-                        <div className={`h-full rounded-full transition-all duration-1000 ease-out ${isLow ? 'animate-pulse' : ''}`}
-                          style={{
-                            width: `${pct * 100}%`,
-                            background: `linear-gradient(90deg, ${color} 0%, ${color}dd 100%)`
-                          }} />
+                      <div className="flex-1 h-2 rounded-full bg-stone-100 overflow-hidden">
+                        <div className="h-full rounded-full transition-all duration-1000 ease-out"
+                          style={{ width: `${usedPct}%`, background: `linear-gradient(90deg, ${USED} 0%, ${USED}dd 100%)` }} />
                       </div>
-                      <div className="text-right min-w-[80px]">
-                        <div className="text-sm font-black" style={{ color }}>
-                          {num(info.left)}
-                          <span className="text-xs font-semibold text-gray-400"> / {num(info.cap)}</span>
-                        </div>
-                        <div className="text-xs text-gray-400">{Math.round(pct * 100)}%</div>
-                      </div>
+                      <span className="text-sm font-black w-14 text-right" style={{ color: USED }}>{num(p.used)}</span>
                     </div>
-                  ) : (
-                    <div className="text-right">
-                      <span className="text-sm font-bold text-gray-400">{num(info.left)}</span>
-                      <span className="text-xs text-gray-400 ml-1">л</span>
+                  </div>
+                  <div className="col-span-2">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <span className="text-sm font-bold" style={{ color: FILLED }}>{num(p.filled)}</span>
+                      <span className="text-xs text-gray-400">л</span>
+                    </div>
+                  </div>
+                  <div className="col-span-4">
+                    {info.cap > 0 ? (
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 h-2.5 rounded-full bg-stone-100 overflow-hidden">
+                          <div className={`h-full rounded-full transition-all duration-1000 ease-out ${isLow ? 'animate-pulse' : ''}`}
+                            style={{ width: `${pct * 100}%`, background: `linear-gradient(90deg, ${color} 0%, ${color}dd 100%)` }} />
+                        </div>
+                        <div className="text-right min-w-[90px]">
+                          <div className="text-sm font-black" style={{ color }}>
+                            {num(info.left)} <Battery size={12} className="inline mx-1 text-gray-400" /> {num(info.cap)}
+                          </div>
+                          <div className="text-[10px] text-gray-400">{Math.round(pct * 100)}% бака</div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-right">
+                        <span className="text-sm font-bold text-gray-400">{num(info.left)}</span>
+                        <span className="text-xs text-gray-400 ml-1">л</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Мобильная карточка */}
+                <div className="sm:hidden p-3 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold text-sm text-gray-900 truncate">{p.label}</div>
+                      {p.sublabel && <div className="text-xs text-gray-500 truncate">{p.sublabel}</div>}
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-xs text-gray-400">остаток</div>
+                      <div className="text-sm font-black" style={{ color }}>
+                        {info.cap > 0 ? `${num(info.left)} из ${num(info.cap)}` : `${num(info.left)} л`}
+                      </div>
+                      {info.cap > 0 && <div className="text-[10px] text-gray-400">{Math.round(pct * 100)}% бака</div>}
+                    </div>
+                  </div>
+
+                  {info.cap > 0 && (
+                    <div className={`h-2 rounded-full bg-stone-100 overflow-hidden ${isLow ? 'animate-pulse' : ''}`}>
+                      <div className="h-full rounded-full transition-all duration-1000 ease-out"
+                        style={{ width: `${pct * 100}%`, background: `linear-gradient(90deg, ${color} 0%, ${color}dd 100%)` }} />
                     </div>
                   )}
+
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <div className="bg-stone-50 rounded-lg p-2">
+                      <div className="text-[10px] uppercase text-gray-400 font-bold">Расход</div>
+                      <div className="text-sm font-black" style={{ color: USED }}>{num(p.used)} л</div>
+                    </div>
+                    <div className="bg-stone-50 rounded-lg p-2">
+                      <div className="text-[10px] uppercase text-gray-400 font-bold">Заправка</div>
+                      <div className="text-sm font-bold" style={{ color: FILLED }}>{num(p.filled)} л</div>
+                    </div>
+                  </div>
                 </div>
               </div>
             )
           })}
         </div>
 
+        {/* Итоговая строка */}
         {sortedParts.length > 0 && (
-          <div className="grid grid-cols-12 gap-2 items-center pt-4 mt-3 border-t-2 border-gray-200 px-3">
+          <div className="hidden sm:grid sm:grid-cols-12 gap-2 items-center pt-4 mt-3 border-t-2 border-gray-200 px-3">
             <div className="col-span-4 font-black text-base text-gray-900">Итого:</div>
             <div className="col-span-2">
               <div className="flex items-center gap-2">
                 <div className="flex-1 h-2.5 rounded-full bg-stone-100 overflow-hidden">
                   <div className="h-full rounded-full transition-all duration-1000 ease-out"
-                    style={{
-                      width: `${(totalUsed / Math.max(1, maxUsed)) * 100}%`,
-                      background: `linear-gradient(90deg, ${USED} 0%, ${USED}dd 100%)`
-                    }} />
+                    style={{ width: `${(totalUsed / Math.max(1, maxUsed)) * 100}%`, background: `linear-gradient(90deg, ${USED} 0%, ${USED}dd 100%)` }} />
                 </div>
-                <span className="text-sm font-black" style={{ color: USED }}>
-                  {num(totalUsed)}
-                </span>
+                <span className="text-sm font-black" style={{ color: USED }}>{num(totalUsed)}</span>
               </div>
             </div>
             <div className="col-span-2 text-right font-black text-lg" style={{ color: FILLED }}>
@@ -400,15 +460,11 @@ export default function StatsPage() {
                 <div className="flex items-center gap-2">
                   <div className="flex-1 h-3 rounded-full bg-stone-100 overflow-hidden">
                     <div className={`h-full rounded-full transition-all duration-1000 ease-out ${totalPct < 0.2 ? 'animate-pulse' : ''}`}
-                      style={{
-                        width: `${totalPct * 100}%`,
-                        background: `linear-gradient(90deg, ${fillColor(totalPct)} 0%, ${fillColor(totalPct)}dd 100%)`
-                      }} />
+                      style={{ width: `${totalPct * 100}%`, background: `linear-gradient(90deg, ${fillColor(totalPct)} 0%, ${fillColor(totalPct)}dd 100%)` }} />
                   </div>
                   <div className="text-right min-w-[100px]">
                     <div className="text-lg font-black" style={{ color: fillColor(totalPct) }}>
-                      {num(totalLeft)}
-                      <span className="text-sm font-semibold text-gray-400"> / {num(totalCap)}</span>
+                      {num(totalLeft)} <Battery size={14} className="inline mx-1 text-gray-400" /> {num(totalCap)}
                     </div>
                     <div className="text-xs text-gray-400">{Math.round(totalPct * 100)}% парка</div>
                   </div>
@@ -420,9 +476,38 @@ export default function StatsPage() {
           </div>
         )}
 
+        {/* Мобильный итог */}
+        {sortedParts.length > 0 && (
+          <div className="sm:hidden mt-3 pt-3 border-t-2 border-gray-200 space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="bg-red-50 rounded-lg p-2">
+                <div className="text-[10px] uppercase text-gray-500 font-bold">Всего расход</div>
+                <div className="text-lg font-black" style={{ color: USED }}>{num(totalUsed)} л</div>
+              </div>
+              <div className="bg-emerald-50 rounded-lg p-2">
+                <div className="text-[10px] uppercase text-gray-500 font-bold">Всего заправка</div>
+                <div className="text-lg font-black" style={{ color: FILLED }}>{num(totalFilled)} л</div>
+              </div>
+            </div>
+            {totalCap > 0 && (
+              <div className="bg-blue-50 rounded-lg p-2">
+                <div className="text-[10px] uppercase text-gray-500 font-bold">Остаток в парке</div>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-lg font-black" style={{ color: fillColor(totalPct) }}>{num(totalLeft)}</span>
+                  <span className="text-sm text-gray-400">из {num(totalCap)} л</span>
+                  <span className="text-xs font-semibold ml-auto" style={{ color: fillColor(totalPct) }}>{Math.round(totalPct * 100)}%</span>
+                </div>
+                <div className={`mt-1.5 h-2 rounded-full bg-white overflow-hidden ${totalPct < 0.2 ? 'animate-pulse' : ''}`}>
+                  <div className="h-full rounded-full" style={{ width: `${totalPct * 100}%`, background: fillColor(totalPct) }} />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         <p className="text-xs text-gray-400 mt-4 flex items-center gap-2">
           <Gauge size={12} />
-          Цвет полосы: 🟢 &gt;50% · 🟡 20–50% · 🔴 &lt;20% (пульсирует)
+          Остаток: <b>текущее количество из ёмкости бака</b> · Цвет: 🟢 &gt;50% · 🟡 20–50% · 🔴 &lt;20% (пульсирует)
         </p>
       </div>
     </div>

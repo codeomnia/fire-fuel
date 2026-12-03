@@ -27,7 +27,7 @@ export default function Layout() {
   }
 
   const roleLabel = ROLE_LABELS[profile?.role ?? ''] ?? 'Водитель'
-  const items = canViewStats ? [{ to: '/stats', label: 'Сводка', icon: BarChart3 }, ...navItems] : navItems
+  const items = canViewStats ? [...navItems, { to: '/stats', label: 'Сводка', icon: BarChart3 }] : navItems
 
   return (
     <div className="min-h-screen flex flex-col">
