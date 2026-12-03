@@ -3,23 +3,23 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import { format, parseISO, subDays, subWeeks, subYears, startOfYear } from 'date-fns'
 import { ru } from 'date-fns/locale'
-import { Droplets, Fuel, Truck, Building2 } from 'lucide-react'
+import { Fuel, Building2, ArrowUpDown, Search, TrendingUp, Gauge, Flame } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 type Gran = 'day' | 'week' | 'month' | 'year'
 type Row = { bucket: string; filled: number; used: number; trips: number }
 type Sum = { period: string; filled: number; used: number; trips: number }
 type Part = { id: string; label: string; sublabel: string | null; filled: number; used: number; trips: number }
+type LeftInfo = { left: number; cap: number }
 
 const USED = '#e5484d'
 const FILLED = '#1fa38a'
-const num = (v: number) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 2 })
-const iso = (d: Date) => format(d, 'yyyy-MM-dd')
+const num = (v: number) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 1 })
 
 const TABS: { id: Gran; label: string }[] = [
-  { id: 'day', label: 'Сутки' },
-  { id: 'week', label: 'Неделя' },
-  { id: 'month', label: 'Месяц' },
+  { id: 'day', label: '24ч' },
+  { id: 'week', label: '7д' },
+  { id: 'month', label: 'Мес' },
   { id: 'year', label: 'Год' },
 ]
 
@@ -39,8 +39,17 @@ function bucketLabel(b: string, g: Gran) {
   return format(d, 'yyyy')
 }
 
+function fillColor(pct: number) {
+  if (pct < 0.2) return '#e5484d'
+  if (pct < 0.5) return '#f5a623'
+  return '#1fa38a'
+}
+
+type SortKey = 'label' | 'used' | 'filled' | 'left'
+type SortDir = 'asc' | 'desc'
+
 export default function StatsPage() {
-  const { profile } = useAuth()
+  const { profile, accessibleUnitIds } = useAuth()
   const global = profile?.role === 'admin' || profile?.role === 'upo_chief'
   const [gran, setGran] = useState<Gran>('day')
   const [unit, setUnit] = useState('')
@@ -49,61 +58,131 @@ export default function StatsPage() {
   const [series, setSeries] = useState<Row[]>([])
   const [parts, setParts] = useState<Part[]>([])
   const [loading, setLoading] = useState(true)
-  const [from, to] = useMemo(() => range(gran), [gran])
 
-  // Водитель (и любой не-global) видит только своё подразделение.
+  const [leftByVehicle, setLeftByVehicle] = useState<Record<string, LeftInfo>>({})
+  const [leftByUnit, setLeftByUnit] = useState<Record<string, LeftInfo>>({})
+  const [totalLeft, setTotalLeft] = useState(0)
+  const [totalCap, setTotalCap] = useState(0)
+
+  const [sortKey, setSortKey] = useState<SortKey>('used')
+  const [sortDir, setSortDir] = useState<SortDir>('desc')
+  const [search, setSearch] = useState('')
+
+  const [from, to] = useMemo(() => range(gran), [gran])
   const scopeUnitId = global ? (unit || null) : (profile?.unit_id ?? null)
 
+  const targetUnitIds = useMemo(() => {
+    if (global) {
+      if (unit) return [unit]
+      return units.map((u) => u.id)
+    }
+    return accessibleUnitIds.length > 0 ? accessibleUnitIds : []
+  }, [global, unit, units, accessibleUnitIds])
+
   useEffect(() => {
-    if (global) supabase.from('units').select('id, name').eq('is_active', true).order('name').then(({ data }) => setUnits(data ?? []))
+    if (global) {
+      supabase.from('units').select('id, name').eq('is_active', true).order('name').then(({ data }) => {
+        setUnits(data ?? [])
+      })
+    }
   }, [global])
 
   useEffect(() => {
     let alive = true
     setLoading(true)
+
+    const fuelLeftPromise = targetUnitIds.length > 0
+      ? supabase.rpc('get_current_fuel_left', { p_unit_ids: targetUnitIds })
+      : Promise.resolve({ data: [], error: null })
+
     Promise.all([
       supabase.rpc('fuel_stats_summary', { p_unit: scopeUnitId }),
       supabase.rpc('fuel_stats_series', { p_gran: gran, p_from: iso(from), p_to: iso(to), p_unit: scopeUnitId }),
       supabase.rpc('fuel_stats_breakdown', { p_from: iso(from), p_to: iso(to), p_unit: scopeUnitId }),
-    ]).then(([a, b, c]) => {
+      fuelLeftPromise,
+    ]).then(([a, b, c, d]) => {
       if (!alive) return
-      const err = a.error || b.error || c.error
+      const err = a.error || b.error || c.error || d?.error
       if (err) toast.error(err.message)
+
       setSummary((a.data as Sum[]) ?? [])
       setSeries((b.data as Row[]) ?? [])
       setParts((c.data as Part[]) ?? [])
+
+      if (d?.data) {
+        const byV: Record<string, LeftInfo> = {}
+        const byU: Record<string, LeftInfo> = {}
+        let tl = 0, tc = 0
+        ;(d.data as any[]).forEach((row) => {
+          const left = Number(row.fuel_left || 0)
+          const cap = Number(row.tank_capacity || 0)
+          byV[row.vehicle_id] = { left, cap }
+          if (row.unit_id) {
+            const cur = byU[row.unit_id] || { left: 0, cap: 0 }
+            byU[row.unit_id] = { left: cur.left + left, cap: cur.cap + cap }
+          }
+          tl += left; tc += cap
+        })
+        setLeftByVehicle(byV); setLeftByUnit(byU)
+        setTotalLeft(tl); setTotalCap(tc)
+      } else {
+        setLeftByVehicle({}); setLeftByUnit({})
+        setTotalLeft(0); setTotalCap(0)
+      }
       setLoading(false)
     })
     return () => { alive = false }
-  }, [gran, scopeUnitId, from, to])
+  }, [gran, scopeUnitId, targetUnitIds, from, to])
 
   const by = (p: string) => summary.find((s) => s.period === p)
-  const cards = [
-    { p: 'day', label: 'Сегодня' }, { p: 'week', label: 'Неделя' },
-    { p: 'month', label: 'Месяц' }, { p: 'year', label: 'Год' },
-  ]
   const maxBar = Math.max(1, ...series.map((r) => Math.max(r.used, r.filled)))
   const totalUsed = series.reduce((s, r) => s + Number(r.used), 0)
   const totalFilled = series.reduce((s, r) => s + Number(r.filled), 0)
-  const maxPart = Math.max(1, ...parts.map((r) => Math.max(r.used, r.filled)))
+
   const scopeName = global
     ? (units.find((x) => x.id === unit)?.name ?? 'Все подразделения')
     : (profile?.unit?.name ?? 'Моё подразделение')
+
+  const byUnitMode = global && unit === ''
+  const infoFor = (p: Part): LeftInfo =>
+    byUnitMode ? (leftByUnit[p.id] ?? { left: 0, cap: 0 }) : (leftByVehicle[p.id] ?? { left: 0, cap: 0 })
+
+  const sortedParts = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    let list = parts
+    if (q) list = list.filter((p) => p.label.toLowerCase().includes(q) || (p.sublabel || '').toLowerCase().includes(q))
+    const arr = [...list]
+    arr.sort((a, b) => {
+      let av: number | string, bv: number | string
+      if (sortKey === 'label') { av = a.label; bv = b.label }
+      else if (sortKey === 'used') { av = a.used; bv = b.used }
+      else if (sortKey === 'filled') { av = a.filled; bv = b.filled }
+      else { av = infoFor(a).left; bv = infoFor(b).left }
+      const cmp = typeof av === 'string' ? av.localeCompare(String(bv)) : Number(av) - Number(bv)
+      return sortDir === 'asc' ? cmp : -cmp
+    })
+    return arr
+  }, [parts, search, sortKey, sortDir, byUnitMode, leftByVehicle, leftByUnit])
+
+  const toggleSort = (k: SortKey) => {
+    if (sortKey === k) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+    else { setSortKey(k); setSortDir(k === 'label' ? 'asc' : 'desc') }
+  }
+
+  const maxUsed = Math.max(1, ...parts.map((p) => p.used))
+  const totalPct = totalCap > 0 ? totalLeft / totalCap : 0
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="page-title">Расход и заправка топлива</h1>
-          <p className="text-gray-500 mt-1 flex items-center gap-1.5"><Building2 size={16} />{scopeName}</p>
-          {!global && (
-            <p className="text-xs text-gray-400 mt-1">
-              Показаны данные вашего подразделения.
-            </p>
-          )}
+          <p className="text-gray-500 mt-1 flex items-center gap-1.5">
+            <Building2 size={16} />{scopeName}
+          </p>
         </div>
         {global && (
-          <select className="input sm:max-w-xs" value={unit} onChange={(e) => setUnit(e.target.value)} aria-label="Подразделение">
+          <select className="input sm:max-w-xs" value={unit} onChange={(e) => setUnit(e.target.value)}>
             <option value="">Все подразделения</option>
             {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
@@ -111,19 +190,26 @@ export default function StatsPage() {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {cards.map((c) => {
+        {[
+          { p: 'day', label: 'Сегодня', icon: Flame },
+          { p: 'week', label: 'Неделя', icon: TrendingUp },
+          { p: 'month', label: 'Месяц', icon: TrendingUp },
+          { p: 'year', label: 'Год', icon: TrendingUp },
+        ].map((c) => {
           const s = by(c.p)
+          const Icon = c.icon
           return (
-            <div key={c.p} className="card !p-4">
-              <div className="text-xs font-bold uppercase tracking-wide text-gray-400">{c.label}</div>
-              <div className="mt-2 flex items-center gap-2" style={{ color: USED }}>
-                <Fuel size={18} /><span className="text-2xl font-extrabold">{s ? num(s.used) : '—'}</span><span className="text-sm font-semibold">л</span>
+            <div key={c.p} className="card !p-4 hover:shadow-lg transition-all duration-300 hover:-translate-y-1">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-gray-400">
+                <Icon size={14} className="text-red-500" /> {c.label}
               </div>
-              <div className="text-xs text-gray-500">израсходовано</div>
-              <div className="mt-2 flex items-center gap-2" style={{ color: FILLED }}>
-                <Droplets size={18} /><span className="text-xl font-extrabold">{s ? num(s.filled) : '—'}</span><span className="text-sm font-semibold">л</span>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-3xl font-black" style={{ color: USED }}>
+                  {s ? num(s.used) : '—'}
+                </span>
+                <span className="text-sm font-semibold text-gray-400">л</span>
               </div>
-              <div className="text-xs text-gray-500">заправлено</div>
+              <div className="text-xs text-gray-500 mt-1">израсходовано</div>
             </div>
           )
         })}
@@ -131,36 +217,54 @@ export default function StatsPage() {
 
       <div className="card">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div className="grid grid-cols-4 gap-1 bg-stone-100 rounded-xl p-1 w-full sm:w-auto">
+          <div className="grid grid-cols-4 gap-1 bg-stone-100 rounded-xl p-1">
             {TABS.map((t) => (
               <button key={t.id} onClick={() => setGran(t.id)}
-                className={`px-3 py-2 rounded-lg text-sm font-bold transition ${gran === t.id ? 'bg-white shadow-soft text-[#8a1c2b]' : 'text-gray-500'}`}>
+                className={`px-4 py-2 rounded-lg text-sm font-bold transition-all duration-300 ${gran === t.id ? 'bg-white shadow-md text-[#8a1c2b] scale-105' : 'text-gray-500 hover:text-gray-700'}`}>
                 {t.label}
               </button>
             ))}
           </div>
           <div className="flex gap-4 text-sm font-semibold">
-            <span className="flex items-center gap-1.5"><i className="w-3 h-3 rounded" style={{ background: USED }} />Расход</span>
-            <span className="flex items-center gap-1.5"><i className="w-3 h-3 rounded" style={{ background: FILLED }} />Заправка</span>
+            <span className="flex items-center gap-1.5">
+              <i className="w-3 h-3 rounded" style={{ background: USED }} />Расход
+            </span>
+            <span className="flex items-center gap-1.5">
+              <i className="w-3 h-3 rounded" style={{ background: FILLED }} />Заправка
+            </span>
           </div>
         </div>
 
         {loading ? (
-          <div className="h-56 grid place-items-center text-gray-400">Загрузка…</div>
+          <div className="h-56 grid place-items-center text-gray-400">
+            <div className="w-8 h-8 border-4 border-gray-200 border-t-red-500 rounded-full animate-spin" />
+          </div>
         ) : (
           <div className="overflow-x-auto -mx-1 px-1">
-            <div className="flex items-end gap-2 h-56 pt-6" style={{ minWidth: series.length * 52 }}>
+            <div className="flex items-end gap-2 h-56 pt-6" style={{ minWidth: series.length * 48 }}>
               {series.map((r) => (
-                <div key={r.bucket} className="flex-1 min-w-[44px] h-full flex flex-col justify-end">
+                <div key={r.bucket} className="flex-1 min-w-[40px] h-full flex flex-col justify-end">
                   <div className="flex items-end justify-center gap-1 flex-1">
                     {[{ v: r.used, c: USED }, { v: r.filled, c: FILLED }].map((b, i) => (
-                      <div key={i} className="flex-1 max-w-[20px] flex flex-col justify-end h-full items-center" title={`${i ? 'Заправлено' : 'Израсходовано'}: ${num(b.v)} л`}>
-                        {b.v > 0 && <span className="text-[10px] font-bold text-gray-500 mb-0.5">{num(b.v)}</span>}
-                        <div className="w-full rounded-t-md" style={{ height: `${(b.v / maxBar) * 82}%`, minHeight: b.v > 0 ? 3 : 0, background: b.c }} />
+                      <div key={i} className="flex-1 max-w-[18px] flex flex-col justify-end h-full items-center group"
+                        title={`${i ? 'Заправлено' : 'Израсходовано'}: ${num(b.v)} л`}>
+                        {b.v > 0 && (
+                          <span className="text-[10px] font-bold text-gray-500 mb-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            {num(b.v)}
+                          </span>
+                        )}
+                        <div className="w-full rounded-t-md transition-all duration-700 ease-out hover:opacity-80"
+                          style={{
+                            height: `${(b.v / maxBar) * 82}%`,
+                            minHeight: b.v > 0 ? 3 : 0,
+                            background: `linear-gradient(180deg, ${b.c} 0%, ${b.c}cc 100%)`
+                          }} />
                       </div>
                     ))}
                   </div>
-                  <div className="text-center text-[11px] font-semibold text-gray-500 mt-1.5 capitalize">{bucketLabel(r.bucket, gran)}</div>
+                  <div className="text-center text-[11px] font-semibold text-gray-500 mt-2">
+                    {bucketLabel(r.bucket, gran)}
+                  </div>
                 </div>
               ))}
             </div>
@@ -173,33 +277,152 @@ export default function StatsPage() {
       </div>
 
       <div className="card">
-        <h2 className="font-extrabold text-lg mb-4 flex items-center gap-2">
-          {global && !unit ? <Building2 size={20} /> : <Truck size={20} />}
-          {global && !unit ? 'По подразделениям' : 'По машинам'}
-        </h2>
-        <div className="space-y-4">
-          {parts.length === 0 && !loading && <p className="text-gray-400">Нет данных</p>}
-          {parts.map((p) => (
-            <div key={p.id}>
-              <div className="flex items-baseline justify-between gap-3">
-                <div className="min-w-0">
-                  <span className="font-bold">{p.label}</span>
-                  {p.sublabel && <span className="text-sm text-gray-400 ml-2">{p.sublabel}</span>}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h2 className="font-extrabold text-lg flex items-center gap-2">
+            {byUnitMode ? <Building2 size={20} /> : <Gauge size={20} />}
+            {byUnitMode ? 'По подразделениям' : 'По машинам'}
+          </h2>
+          <div className="relative">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input className="input pl-9 sm:max-w-xs" placeholder="Поиск..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-12 gap-2 items-center mb-2 text-xs font-bold text-gray-400 uppercase tracking-wide px-3 border-b-2 border-gray-100 pb-2">
+          <button className="col-span-4 flex items-center gap-1 text-left hover:text-gray-700 transition-colors" onClick={() => toggleSort('label')}>
+            {byUnitMode ? 'Подразделение' : 'Машина'} <ArrowUpDown size={12} />
+          </button>
+          <button className="col-span-2 flex items-center justify-end gap-1 hover:text-gray-700 transition-colors" onClick={() => toggleSort('used')}>
+            Расход <ArrowUpDown size={12} />
+          </button>
+          <button className="col-span-2 flex items-center justify-end gap-1 hover:text-gray-700 transition-colors" onClick={() => toggleSort('filled')}>
+            Заправка <ArrowUpDown size={12} />
+          </button>
+          <button className="col-span-4 flex items-center justify-end gap-1 hover:text-gray-700 transition-colors" onClick={() => toggleSort('left')}>
+            Остаток в баке <ArrowUpDown size={12} />
+          </button>
+        </div>
+
+        <div className="space-y-2">
+          {sortedParts.length === 0 && !loading && (
+            <p className="text-gray-400 py-8 text-center">Нет данных</p>
+          )}
+          {sortedParts.map((p) => {
+            const info = infoFor(p)
+            const pct = info.cap > 0 ? Math.min(1, info.left / info.cap) : 0
+            const usedPct = (p.used / maxUsed) * 100
+            const color = fillColor(pct)
+            const isLow = pct < 0.2 && info.cap > 0
+            return (
+              <div key={p.id} className="grid grid-cols-12 gap-2 items-center py-3 px-3 rounded-lg hover:bg-stone-50 transition-all duration-300 hover:shadow-md group">
+                <div className="col-span-4 min-w-0">
+                  <span className="font-bold truncate block text-sm text-gray-900">{p.label}</span>
+                  {p.sublabel && <span className="text-xs text-gray-500 block truncate">{p.sublabel}</span>}
                 </div>
-                <div className="text-sm font-bold whitespace-nowrap">
-                  <span style={{ color: USED }}>{num(p.used)}</span>
-                  <span className="text-gray-300"> / </span>
-                  <span style={{ color: FILLED }}>{num(p.filled)}</span> л
+
+                <div className="col-span-2">
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 h-2 rounded-full bg-stone-100 overflow-hidden">
+                      <div className="h-full rounded-full transition-all duration-1000 ease-out"
+                        style={{
+                          width: `${usedPct}%`,
+                          background: `linear-gradient(90deg, ${USED} 0%, ${USED}dd 100%)`
+                        }} />
+                    </div>
+                    <span className="text-sm font-black w-14 text-right" style={{ color: USED }}>
+                      {num(p.used)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="col-span-2">
+                  <div className="flex items-center justify-end gap-1.5">
+                    <span className="text-sm font-bold" style={{ color: FILLED }}>
+                      {num(p.filled)}
+                    </span>
+                    <span className="text-xs text-gray-400">л</span>
+                  </div>
+                </div>
+
+                <div className="col-span-4">
+                  {info.cap > 0 ? (
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 h-2.5 rounded-full bg-stone-100 overflow-hidden relative">
+                        <div className={`h-full rounded-full transition-all duration-1000 ease-out ${isLow ? 'animate-pulse' : ''}`}
+                          style={{
+                            width: `${pct * 100}%`,
+                            background: `linear-gradient(90deg, ${color} 0%, ${color}dd 100%)`
+                          }} />
+                      </div>
+                      <div className="text-right min-w-[80px]">
+                        <div className="text-sm font-black" style={{ color }}>
+                          {num(info.left)}
+                          <span className="text-xs font-semibold text-gray-400"> / {num(info.cap)}</span>
+                        </div>
+                        <div className="text-xs text-gray-400">{Math.round(pct * 100)}%</div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-right">
+                      <span className="text-sm font-bold text-gray-400">{num(info.left)}</span>
+                      <span className="text-xs text-gray-400 ml-1">л</span>
+                    </div>
+                  )}
                 </div>
               </div>
-              <div className="mt-1.5 space-y-1">
-                <div className="h-2 rounded-full bg-stone-100"><div className="h-2 rounded-full" style={{ width: `${(p.used / maxPart) * 100}%`, background: USED }} /></div>
-                <div className="h-2 rounded-full bg-stone-100"><div className="h-2 rounded-full" style={{ width: `${(p.filled / maxPart) * 100}%`, background: FILLED }} /></div>
+            )
+          })}
+        </div>
+
+        {sortedParts.length > 0 && (
+          <div className="grid grid-cols-12 gap-2 items-center pt-4 mt-3 border-t-2 border-gray-200 px-3">
+            <div className="col-span-4 font-black text-base text-gray-900">Итого:</div>
+            <div className="col-span-2">
+              <div className="flex items-center gap-2">
+                <div className="flex-1 h-2.5 rounded-full bg-stone-100 overflow-hidden">
+                  <div className="h-full rounded-full transition-all duration-1000 ease-out"
+                    style={{
+                      width: `${(totalUsed / Math.max(1, maxUsed)) * 100}%`,
+                      background: `linear-gradient(90deg, ${USED} 0%, ${USED}dd 100%)`
+                    }} />
+                </div>
+                <span className="text-sm font-black" style={{ color: USED }}>
+                  {num(totalUsed)}
+                </span>
               </div>
             </div>
-          ))}
-        </div>
-        <p className="text-xs text-gray-400 mt-4">Красная полоса: израсходовано, зелёная: заправлено. Период тот же, что на графике.</p>
+            <div className="col-span-2 text-right font-black text-lg" style={{ color: FILLED }}>
+              {num(totalFilled)} <span className="text-xs font-semibold text-gray-400">л</span>
+            </div>
+            <div className="col-span-4">
+              {totalCap > 0 ? (
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 h-3 rounded-full bg-stone-100 overflow-hidden">
+                    <div className={`h-full rounded-full transition-all duration-1000 ease-out ${totalPct < 0.2 ? 'animate-pulse' : ''}`}
+                      style={{
+                        width: `${totalPct * 100}%`,
+                        background: `linear-gradient(90deg, ${fillColor(totalPct)} 0%, ${fillColor(totalPct)}dd 100%)`
+                      }} />
+                  </div>
+                  <div className="text-right min-w-[100px]">
+                    <div className="text-lg font-black" style={{ color: fillColor(totalPct) }}>
+                      {num(totalLeft)}
+                      <span className="text-sm font-semibold text-gray-400"> / {num(totalCap)}</span>
+                    </div>
+                    <div className="text-xs text-gray-400">{Math.round(totalPct * 100)}% парка</div>
+                  </div>
+                </div>
+              ) : (
+                <span className="text-sm text-gray-400">—</span>
+              )}
+            </div>
+          </div>
+        )}
+
+        <p className="text-xs text-gray-400 mt-4 flex items-center gap-2">
+          <Gauge size={12} />
+          Цвет полосы: 🟢 &gt;50% · 🟡 20–50% · 🔴 &lt;20% (пульсирует)
+        </p>
       </div>
     </div>
   )
