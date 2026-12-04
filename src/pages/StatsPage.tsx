@@ -112,6 +112,7 @@ export default function StatsPage() {
   }, [global])
 
   useEffect(() => {
+    console.log('[StatsPage] scopeUnitIds:', scopeUnitIds, 'global:', global);
     if (scopeUnitIds && scopeUnitIds.length === 0) {
       setSeries([]); setParts([]); setLeftByVehicle({}); setLeftByUnit({})
       setTotalLeft(0); setTotalCap(0); setTotalDiesel(0); setTotalPetrol(0)
