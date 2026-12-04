@@ -70,6 +70,7 @@ function useCountUp(target: number, duration = 800) {
 type SortKey = 'label' | 'used' | 'filled' | 'left'
 type SortDir = 'asc' | 'desc'
 
+// v2.1 - fixed p_unit_ids array for multi-unit access
 export default function StatsPage() {
   const { profile, accessibleUnitIds } = useAuth()
   const global = profile?.role === 'admin' || profile?.role === 'upo_chief'
