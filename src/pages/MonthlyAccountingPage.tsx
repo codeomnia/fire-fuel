@@ -98,7 +98,7 @@ export default function MonthlyBalance() {
     else setLoading(true)
     try {
       let listQuery = supabase.from('vehicles').select('id, plate, brand, unit_id, initial_fuel, odometer_start, tank_capacity, unit:units(name, short_name)').eq('is_active', true).order('plate')
-      if (!isAdmin && profile.unit_id) listQuery = listQuery.eq('unit_id', profile.unit_id)
+      if (!isAdmin && accessibleUnitIds.length > 0) listQuery = listQuery.in('unit_id', accessibleUnitIds)
       const vehiclesResult = await listQuery
       if (vehiclesResult.error) throw vehiclesResult.error
       const list = (vehiclesResult.data as unknown as Vehicle[]) ?? []
