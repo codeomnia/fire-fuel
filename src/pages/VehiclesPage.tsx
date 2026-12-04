@@ -6,7 +6,7 @@ import toast from 'react-hot-toast'
 import { Plus, Pencil, X, Search, Trash2 } from 'lucide-react'
 
 export default function VehiclesPage() {
-  const { isAdmin, isChief, profile } = useAuth()
+  const { isAdmin, isChief, profile, accessibleUnitIds } = useAuth()
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [units, setUnits] = useState<Unit[]>([])
   const [loading, setLoading] = useState(true)
@@ -27,7 +27,7 @@ export default function VehiclesPage() {
   const loadData = async () => {
     setLoading(true)
     let vQuery = supabase.from('vehicles').select('*, unit:units(*)').order('plate')
-    if (!isAdmin && profile?.unit_id) vQuery = vQuery.eq('unit_id', profile.unit_id)
+    if (!isAdmin && accessibleUnitIds.length > 0) vQuery = vQuery.in('unit_id', accessibleUnitIds)
     const [vRes, uRes] = await Promise.all([
       vQuery,
       supabase.from('units').select('*').eq('is_active', true).order('name'),
@@ -42,7 +42,7 @@ export default function VehiclesPage() {
 
   const openCreate = () => {
     setEditing(null)
-    setUnitId(profile?.unit_id || units[0]?.id || '')
+    setUnitId(accessibleUnitIds[0] || profile?.unit_id || units[0]?.id || '')
     setBrand(''); setVehicleType(''); setPlate('')
     setFuelType('ДТ'); setShiftMinutes(''); setIsActive(true)
     setModalOpen(true)
