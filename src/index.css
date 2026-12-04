@@ -61,3 +61,43 @@
   border-color: #334155;
   color: #e2e8f0;
 }
+
+/* Анимации для StatsPage */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slideRight {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes growUp {
+  from { opacity: 0; transform: scaleY(0); }
+  to { opacity: 1; transform: scaleY(1); }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.5s ease-out;
+}
+
+.animate-slideUp {
+  opacity: 0;
+  animation: slideUp 0.5s ease-out forwards;
+}
+
+.animate-slideRight {
+  opacity: 0;
+  animation: slideRight 0.5s ease-out forwards;
+}
+
+.animate-growUp {
+  transform-origin: bottom;
+  animation: growUp 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
