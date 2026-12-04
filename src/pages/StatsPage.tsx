@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useState, useRef } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
-import { format, parseISO, subDays, subWeeks, subYears, startOfYear, startOfMonth } from 'date-fns'
+import { format, parseISO, subDays, subWeeks, subYears, startOfYear } from 'date-fns'
 import { ru } from 'date-fns/locale'
-import { Fuel, Droplets, Gauge, Truck, TrendingUp, TrendingDown, AlertTriangle, CheckCircle, Search, ArrowUpDown, Building2, Car } from 'lucide-react'
+import { Fuel, Droplets, Gauge, TrendingUp, TrendingDown, AlertTriangle, CheckCircle, Search, ArrowUpDown, Building2, Car } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 type Gran = 'day' | 'week' | 'month' | 'year'
 type Row = { bucket: string; filled: number; used: number; trips: number }
-type Sum = { period: string; filled: number; used: number; trips: number }
 type Part = { id: string; label: string; sublabel: string | null; filled: number; used: number; trips: number }
 type LeftInfo = { left: number; cap: number; diesel: number; petrol: number }
 
@@ -80,9 +79,8 @@ export default function StatsPage() {
   const { profile, accessibleUnitIds } = useAuth()
   const global = profile?.role === 'admin' || profile?.role === 'upo_chief'
   const [gran, setGran] = useState<Gran>('month')
-  const [unit, setUnit] = useState('')
+  const [unit] = useState('')
   const [units, setUnits] = useState<{ id: string; name: string }[]>([])
-  const [summary, setSummary] = useState<Sum[]>([])
   const [series, setSeries] = useState<Row[]>([])
   const [parts, setParts] = useState<Part[]>([])
   const [loading, setLoading] = useState(true)
@@ -137,7 +135,6 @@ export default function StatsPage() {
       const err = a.error || b.error || c.error || d?.error
       if (err) toast.error(err.message)
 
-      setSummary((a.data as Sum[]) ?? [])
       setSeries((b.data as Row[]) ?? [])
       setParts((c.data as Part[]) ?? [])
 
@@ -186,14 +183,9 @@ export default function StatsPage() {
     return () => { alive = false }
   }, [gran, scopeUnitId, targetUnitIds, from, to])
 
-  const by = (p: string) => summary.find((s) => s.period === p)
   const maxBar = Math.max(1, ...series.map((r) => Math.max(r.used, r.filled)))
   const totalUsed = series.reduce((s, r) => s + Number(r.used), 0)
   const totalFilled = series.reduce((s, r) => s + Number(r.filled), 0)
-
-  const scopeName = global
-    ? (units.find((x) => x.id === unit)?.name ?? 'Все подразделения')
-    : (profile?.unit?.name ?? 'Моё подразделение')
 
   const byUnitMode = global && unit === ''
   const infoFor = (p: Part): LeftInfo =>
