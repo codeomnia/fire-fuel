@@ -99,7 +99,10 @@ export default function StatsPage() {
   const [search, setSearch] = useState('')
 
   const [from, to] = useMemo(() => range(gran), [gran])
-  const scopeUnitId = global ? (unit || null) : (profile?.unit_id ?? null)
+  const scopeUnitIds = useMemo<string[] | null>(() => {
+    if (global) return unit ? [unit] : null
+    return accessibleUnitIds.length > 0 ? accessibleUnitIds : []
+  }, [global, unit, accessibleUnitIds])
 
   const targetUnitIds = useMemo(() => {
     if (global) {
@@ -126,9 +129,9 @@ export default function StatsPage() {
       : Promise.resolve({ data: [], error: null })
 
     Promise.all([
-      supabase.rpc('fuel_stats_summary', { p_unit: scopeUnitId }),
-      supabase.rpc('fuel_stats_series', { p_gran: gran, p_from: format(from, 'yyyy-MM-dd'), p_to: format(to, 'yyyy-MM-dd'), p_unit: scopeUnitId }),
-      supabase.rpc('fuel_stats_breakdown', { p_from: format(from, 'yyyy-MM-dd'), p_to: format(to, 'yyyy-MM-dd'), p_unit: scopeUnitId }),
+      supabase.rpc('fuel_stats_summary', { p_unit_ids: scopeUnitIds }),
+      supabase.rpc('fuel_stats_series', { p_gran: gran, p_from: format(from, 'yyyy-MM-dd'), p_to: format(to, 'yyyy-MM-dd'), p_unit_ids: scopeUnitIds }),
+      supabase.rpc('fuel_stats_breakdown', { p_from: format(from, 'yyyy-MM-dd'), p_to: format(to, 'yyyy-MM-dd'), p_unit_ids: scopeUnitIds }),
       fuelLeftPromise,
     ]).then(([a, b, c, d]) => {
       if (!alive) return
@@ -181,7 +184,7 @@ export default function StatsPage() {
       setLoading(false)
     })
     return () => { alive = false }
-  }, [gran, scopeUnitId, targetUnitIds, from, to])
+  }, [gran, scopeUnitIds, targetUnitIds, from, to])
 
   const maxBar = Math.max(1, ...series.map((r) => Math.max(r.used, r.filled)))
   const totalUsed = series.reduce((s, r) => s + Number(r.used), 0)
