@@ -112,7 +112,6 @@ export default function StatsPage() {
   }, [global])
 
   useEffect(() => {
-    console.log('[StatsPage] scopeUnitIds:', scopeUnitIds, 'global:', global);
     if (scopeUnitIds && scopeUnitIds.length === 0) {
       setSeries([]); setParts([]); setLeftByVehicle({}); setLeftByUnit({})
       setTotalLeft(0); setTotalCap(0); setTotalDiesel(0); setTotalPetrol(0)
@@ -225,7 +224,7 @@ export default function StatsPage() {
     <div className="space-y-5 animate-fadeIn">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="page-title">Расход и заправка топлива <span style={{color: "red", fontSize: "12px"}}>[FIXED v2.3]</span></h1>
+          <h1 className="page-title">Расход и заправка топлива</h1>
           <p className="text-gray-500 mt-1 flex items-center gap-1.5"><Building2 size={16} />{scopeName}</p>
           {!global && (
             <p className="text-xs text-gray-400 mt-1">Показаны данные ваших подразделений (включая дополнительные доступы).</p>
