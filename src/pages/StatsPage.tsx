@@ -227,6 +227,11 @@ export default function StatsPage() {
         <div>
           <h1 className="page-title">Расход и заправка топлива <span style={{color: "red", fontSize: "12px"}}>[FIXED v2.3]</span></h1>
           <p className="text-gray-500 mt-1 flex items-center gap-1.5"><Building2 size={16} />{scopeName}</p>
+          <div style={{background: "yellow", padding: "8px", marginTop: "8px", borderRadius: "4px", fontSize: "12px"}}>
+            <b>DEBUG:</b> accessibleUnitIds count: {accessibleUnitIds.length} | scopeUnitIds count: {scopeUnitIds?.length ?? 'null'} | global: {global ? 'yes' : 'no'}
+            <br/>
+            <b>UUIDs:</b> {scopeUnitIds?.join(', ') || 'none'}
+          </div>
           {!global && (
             <p className="text-xs text-gray-400 mt-1">Показаны данные ваших подразделений (включая дополнительные доступы).</p>
           )}
