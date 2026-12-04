@@ -11,7 +11,7 @@ const WORK_PRESETS = [
 ]
 
 export default function TripEntryPage() {
-  const { profile, isAdmin, user } = useAuth()
+  const { profile, isAdmin, user, accessibleUnitIds } = useAuth()
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [loadingVehicles, setLoadingVehicles] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -40,7 +40,7 @@ export default function TripEntryPage() {
     async function load() {
       setLoadingVehicles(true)
       let query = supabase.from('vehicles').select('*, unit:units(*)').eq('is_active', true).order('plate')
-      if (!isAdmin && profile?.unit_id) query = query.eq('unit_id', profile.unit_id)
+      if (!isAdmin && accessibleUnitIds.length > 0) query = query.in('unit_id', accessibleUnitIds)
       const { data, error } = await query
       if (error) { toast.error('Не удалось загрузить технику'); console.error(error) }
       else {

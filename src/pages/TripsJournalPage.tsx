@@ -13,7 +13,7 @@ const WORK_PRESETS = [
 ]
 
 export default function TripsJournalPage() {
-  const { profile, isAdmin, isChief, user } = useAuth()
+  const { profile, isAdmin, isChief, user, accessibleUnitIds } = useAuth()
   const [trips, setTrips] = useState<Trip[]>([])
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [loading, setLoading] = useState(true)
@@ -50,8 +50,8 @@ export default function TripsJournalPage() {
         .eq('is_active', true)
         .order('plate')
 
-      if (!isAdmin && profile?.unit_id) {
-        query = query.eq('unit_id', profile.unit_id)
+      if (!isAdmin && accessibleUnitIds.length > 0) {
+        query = query.in('unit_id', accessibleUnitIds)
       }
 
       const { data } = await query
@@ -70,8 +70,8 @@ export default function TripsJournalPage() {
       .order('created_at', { ascending: false })
       .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
 
-    if (!isAdmin && profile?.unit_id) {
-      query = query.eq('unit_id', profile.unit_id)
+    if (!isAdmin && accessibleUnitIds.length > 0) {
+      query = query.in('unit_id', accessibleUnitIds)
     }
 
     if (vehicleId) query = query.eq('vehicle_id', vehicleId)
