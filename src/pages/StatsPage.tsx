@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import { format, parseISO, subDays, subWeeks, subYears, startOfYear } from 'date-fns'
 import { ru } from 'date-fns/locale'
-import { Droplets, Fuel, Truck, Building2 } from 'lucide-react'
+import { Truck, Building2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 type Gran = 'day' | 'week' | 'month' | 'year'

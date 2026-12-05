@@ -4,7 +4,7 @@ import { useAuth } from '@/hooks/useAuth'
 import type { Vehicle, FuelCalcPreview, Season } from '@/types/database'
 import toast from 'react-hot-toast'
 import { format } from 'date-fns'
-import { Calculator, Save, AlertCircle, Clock, Gauge, Fuel } from 'lucide-react'
+import { Save, AlertCircle, Clock, Gauge, Fuel } from 'lucide-react'
 
 const WORK_PRESETS = [
   'Смена караула', 'Пожар', 'ПТУ', 'Занятия', 'ПТЗ', 'Техническое обслуживание', 'Прочее',
@@ -17,7 +17,6 @@ export default function TripEntryPage() {
   const [loadingVehicles, setLoadingVehicles] = useState(true)
   const [saving, setSaving] = useState(false)
   const [preview, setPreview] = useState<FuelCalcPreview | null>(null)
-  const [previewLoading, setPreviewLoading] = useState(false)
 
   const [vehicleId, setVehicleId] = useState('')
   const [tripDate, setTripDate] = useState(format(new Date(), 'yyyy-MM-dd'))
@@ -94,7 +93,6 @@ export default function TripEntryPage() {
   useEffect(() => {
     if (!vehicleId || !tripDate) { setPreview(null); return }
     const timer = setTimeout(async () => {
-      setPreviewLoading(true)
       try {
         const city = parseFloat(cityKm) || 0
         const highway = parseFloat(highwayKm) || 0
@@ -116,7 +114,6 @@ export default function TripEntryPage() {
 
         if (calcError) {
           setPreview({ fuel_used: 0, order_id: null, season: null, fuel_left: 0, prev_fuel_left: 0 })
-          setPreviewLoading(false)
           return
         }
 
@@ -136,8 +133,6 @@ export default function TripEntryPage() {
         setPreview({ fuel_used: fuelUsed, order_id: orderId, order_number: orderNumber, season, fuel_left: fuelLeft, prev_fuel_left: currentStartFuel })
       } catch (err) { 
         console.error(err) 
-      } finally { 
-        setPreviewLoading(false) 
       }
     }, 400)
     return () => clearTimeout(timer)
