@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
-import { format, parseISO, subDays, subWeeks, subYears, startOfYear } from 'date-fns'
+import { format, parseISO, subDays, subWeeks, subYears, startOfYear, eachDayOfInterval, eachWeekOfInterval, eachMonthOfInterval, eachYearOfInterval } from 'date-fns'
 import { ru } from 'date-fns/locale'
 import { Truck, Building2, Activity } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -11,8 +11,8 @@ type Row = { bucket: string; diesel_used: number; petrol_used: number; trips: nu
 type Sum = { period: string; diesel_used: number; petrol_used: number; diesel_filled: number; petrol_filled: number; trips: number }
 type Part = { id: string; label: string; sublabel: string | null; diesel_used: number; petrol_used: number; diesel_filled: number; petrol_filled: number; trips: number }
 
-const DIESEL = '#8a1c2b' // Темно-красный (как на скрине)
-const PETROL = '#1fa38a' // Зеленый (как на скрине)
+const DIESEL = '#8a1c2b'
+const PETROL = '#1fa38a'
 const num = (v: number) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 1 })
 const iso = (d: Date) => format(d, 'yyyy-MM-dd')
 
@@ -69,7 +69,46 @@ export default function StatsPage() {
       const err = a.error || b.error || c.error
       if (err) toast.error(err.message)
       setSummary((a.data as Sum[]) ?? [])
-      setSeries((b.data as Row[]) ?? [])
+      
+      // Дополняем график пустыми днями, чтобы он был ровным и широким
+      const rawSeries = (b.data as Row[]) ?? []
+      let filledSeries: Row[] = []
+      
+      try {
+        if (gran === 'day') {
+          const days = eachDayOfInterval({ start: from, end: to })
+          filledSeries = days.map(d => {
+            const dateStr = iso(d)
+            const existing = rawSeries.find(r => r.bucket === dateStr)
+            return existing || { bucket: dateStr, diesel_used: 0, petrol_used: 0, trips: 0 }
+          })
+        } else if (gran === 'week') {
+           const weeks = eachWeekOfInterval({ start: from, end: to }, { weekStartsOn: 1 })
+           filledSeries = weeks.map(d => {
+             const dateStr = iso(d)
+             const existing = rawSeries.find(r => r.bucket === dateStr)
+             return existing || { bucket: dateStr, diesel_used: 0, petrol_used: 0, trips: 0 }
+           })
+        } else if (gran === 'month') {
+           const months = eachMonthOfInterval({ start: from, end: to })
+           filledSeries = months.map(d => {
+             const dateStr = iso(d)
+             const existing = rawSeries.find(r => r.bucket === dateStr)
+             return existing || { bucket: dateStr, diesel_used: 0, petrol_used: 0, trips: 0 }
+           })
+        } else {
+           const years = eachYearOfInterval({ start: from, end: to })
+           filledSeries = years.map(d => {
+             const dateStr = iso(d)
+             const existing = rawSeries.find(r => r.bucket === dateStr)
+             return existing || { bucket: dateStr, diesel_used: 0, petrol_used: 0, trips: 0 }
+           })
+        }
+      } catch (e) {
+        filledSeries = rawSeries
+      }
+
+      setSeries(filledSeries)
       setParts((c.data as Part[]) ?? [])
       setLoading(false)
     })
@@ -83,6 +122,7 @@ export default function StatsPage() {
   ]
   
   const maxPart = Math.max(1, ...parts.map((r) => Math.max(r.diesel_used, r.petrol_used)))
+  const maxBar = Math.max(1, ...series.map(x => Math.max(x.diesel_used, x.petrol_used)))
   
   const scopeName = global
     ? (units.find((x) => x.id === unit)?.name ?? 'Все подразделения')
@@ -107,33 +147,37 @@ export default function StatsPage() {
         </div>
       </div>
 
-      {/* ВЕРХНИЕ КАРТОЧКИ (Сегодня, Неделя и т.д.) */}
+      {/* ВЕРХНИЕ КАРТОЧКИ */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {cards.map((c) => {
           const s = by(c.p)
           return (
             <div key={c.p} className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-              <div className="flex items-center gap-2 mb-3">
+              <div className="flex items-center gap-2 mb-3 border-b border-gray-100 pb-2">
                 <span className="w-2 h-2 rounded-full bg-red-500"></span>
                 <div className="text-xs font-bold uppercase tracking-wide text-gray-600">{c.label}</div>
               </div>
               
-              <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Дизель</div>
-                  <div className="flex items-baseline gap-1" style={{ color: DIESEL }}>
-                    <span className="text-3xl font-extrabold">{s ? num(s.diesel_used) : '0'}</span>
-                    <span className="text-sm font-semibold">л</span>
+                  <div className="text-[10px] font-bold text-gray-400 uppercase mb-1">Дизель</div>
+                  <div className="flex flex-col">
+                    <div className="flex items-baseline gap-1" style={{ color: DIESEL }}>
+                      <span className="text-2xl font-extrabold">{s ? num(s.diesel_used) : '0'}</span>
+                      <span className="text-xs font-semibold">л</span>
+                    </div>
+                    <div className="text-[9px] text-gray-400 mt-1">заправлено {s ? num(s.diesel_filled) : '0'} л</div>
                   </div>
-                  <div className="text-[10px] text-gray-400 mt-0.5">Заправлено {s ? num(s.diesel_filled) : '0'} л</div>
                 </div>
                 <div>
-                  <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">Бензин</div>
-                  <div className="flex items-baseline gap-1" style={{ color: PETROL }}>
-                    <span className="text-3xl font-extrabold">{s ? num(s.petrol_used) : '0'}</span>
-                    <span className="text-sm font-semibold">л</span>
+                  <div className="text-[10px] font-bold text-gray-400 uppercase mb-1">Бензин</div>
+                  <div className="flex flex-col">
+                    <div className="flex items-baseline gap-1" style={{ color: PETROL }}>
+                      <span className="text-2xl font-extrabold">{s ? num(s.petrol_used) : '0'}</span>
+                      <span className="text-xs font-semibold">л</span>
+                    </div>
+                    <div className="text-[9px] text-gray-400 mt-1">заправлено {s ? num(s.petrol_filled) : '0'} л</div>
                   </div>
-                  <div className="text-[10px] text-gray-400 mt-0.5">Заправлено {s ? num(s.petrol_filled) : '0'} л</div>
                 </div>
               </div>
             </div>
@@ -141,17 +185,16 @@ export default function StatsPage() {
         })}
       </div>
 
-      {/* ЦЕНТРАЛЬНЫЙ БЛОК: ГРАФИК + ОПЕРАТИВНАЯ ИНФОРМАЦИЯ */}
+      {/* ГРАФИК И ОПЕРАТИВКА */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         
-        {/* График */}
-        <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100 lg:col-span-2">
+        <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100 lg:col-span-2 flex flex-col">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
             <div className="font-bold text-gray-800">Динамика расхода и заправка</div>
             <div className="flex bg-gray-100 rounded-lg p-1">
               {TABS.map((t) => (
                 <button key={t.id} onClick={() => setGran(t.id)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${gran === t.id ? 'bg-white shadow-sm text-gray-800' : 'text-gray-500 hover:text-gray-700'}`}>
+                  className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${gran === t.id ? 'bg-white shadow-sm text-[#8a1c2b]' : 'text-gray-500 hover:text-gray-700'}`}>
                   {t.label}
                 </button>
               ))}
@@ -159,10 +202,9 @@ export default function StatsPage() {
           </div>
 
           {loading ? (
-             <div className="h-64 grid place-items-center text-gray-400">Загрузка…</div>
+             <div className="flex-1 grid place-items-center text-gray-400">Загрузка…</div>
           ) : (
-            <div className="relative h-64 w-full">
-              {/* Сетка графика */}
+            <div className="flex-1 relative min-h-[250px]">
               <div className="absolute inset-0 flex flex-col justify-between text-xs text-gray-400 pb-6">
                 <div className="border-b border-gray-100 w-full flex-1 flex items-end pb-1"></div>
                 <div className="border-b border-gray-100 w-full flex-1 flex items-end pb-1"></div>
@@ -170,18 +212,17 @@ export default function StatsPage() {
                 <div className="border-b border-gray-100 w-full flex-1 flex items-end pb-1"></div>
               </div>
               
-              {/* Столбики */}
-              <div className="absolute inset-0 flex items-end justify-between gap-2 pb-6 px-2 overflow-x-auto">
+              <div className="absolute inset-0 flex items-end pb-6 px-1 overflow-x-auto gap-1">
                 {series.map((r) => {
-                  const maxBar = Math.max(1, ...series.map(x => Math.max(x.diesel_used, x.petrol_used)));
+                  const hasData = r.diesel_used > 0 || r.petrol_used > 0;
                   return (
-                  <div key={r.bucket} className="flex-1 min-w-[30px] h-full flex flex-col justify-end items-center group relative">
+                  <div key={r.bucket} className="flex-1 min-w-[20px] h-full flex flex-col justify-end items-center group relative">
                     <div className="flex items-end justify-center gap-0.5 w-full flex-1">
-                      <div className="flex-1 max-w-[12px] bg-[#8a1c2b] rounded-t-sm transition-all relative group-hover:opacity-80" style={{ height: `${Math.max(2, (r.diesel_used / maxBar) * 100)}%` }}>
-                         <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-[10px] py-0.5 px-1.5 rounded opacity-0 group-hover:opacity-100 whitespace-nowrap z-10 pointer-events-none">{num(r.diesel_used)}</div>
+                      <div className="flex-1 max-w-[10px] bg-[#8a1c2b] rounded-t-sm transition-all relative group-hover:opacity-80" style={{ height: `${Math.max(2, (r.diesel_used / maxBar) * 100)}%` }}>
+                         {hasData && <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-[10px] py-0.5 px-1.5 rounded opacity-0 group-hover:opacity-100 whitespace-nowrap z-10 pointer-events-none">{num(r.diesel_used)}</div>}
                       </div>
-                      <div className="flex-1 max-w-[12px] bg-[#1fa38a] rounded-t-sm transition-all relative group-hover:opacity-80" style={{ height: `${Math.max(2, (r.petrol_used / maxBar) * 100)}%` }}>
-                         <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-[10px] py-0.5 px-1.5 rounded opacity-0 group-hover:opacity-100 whitespace-nowrap z-10 pointer-events-none">{num(r.petrol_used)}</div>
+                      <div className="flex-1 max-w-[10px] bg-[#1fa38a] rounded-t-sm transition-all relative group-hover:opacity-80" style={{ height: `${Math.max(2, (r.petrol_used / maxBar) * 100)}%` }}>
+                         {hasData && <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-[10px] py-0.5 px-1.5 rounded opacity-0 group-hover:opacity-100 whitespace-nowrap z-10 pointer-events-none">{num(r.petrol_used)}</div>}
                       </div>
                     </div>
                     <div className="text-[10px] text-gray-400 mt-2 rotate-0 whitespace-nowrap">{bucketLabel(r.bucket, gran)}</div>
@@ -202,8 +243,7 @@ export default function StatsPage() {
           </div>
         </div>
 
-        {/* Оперативная информация */}
-        <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100 flex flex-col">
+        <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100 flex flex-col h-[400px]">
           <h3 className="font-bold text-gray-800 flex items-center gap-2 mb-4">
             <Activity size={18} className="text-blue-500" /> Оперативная информация
           </h3>
@@ -212,7 +252,7 @@ export default function StatsPage() {
               <div key={p.id} className="border-b border-gray-50 pb-3 last:border-0">
                  <div className="flex justify-between items-center mb-1">
                     <span className="text-sm font-semibold text-gray-700">{p.label}</span>
-                    <span className="text-xs text-gray-400">{p.trips} выездов</span>
+                    <span className="text-[10px] text-gray-400">{p.trips} выездов</span>
                  </div>
                  
                  <div className="space-y-1.5">
@@ -242,7 +282,7 @@ export default function StatsPage() {
 
       </div>
 
-      {/* ТАБЛИЦА ПО ПОДРАЗДЕЛЕНИЯМ */}
+      {/* ТАБЛИЦА */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
         <div className="p-4 border-b border-gray-100 flex items-center justify-between">
           <h2 className="font-bold text-gray-800 flex items-center gap-2">
