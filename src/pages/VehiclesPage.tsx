@@ -243,7 +243,7 @@ export default function VehiclesPage() {
                 </div>
                 <div>
                   <label className="label">Ёмкость бака, л</label>
-                  <input type="number" min="0" step="1" className="input"
+                  <input type="number" min="0" step="0.001" className="input"
                     value={tankCapacity} onChange={(e) => setTankCapacity(e.target.value)}
                     placeholder="например, 300" />
                 </div>

@@ -306,18 +306,18 @@ export default function TripsJournalPage() {
                     <Stat label="Пройдено, км" value={String(t.distance)} />
                     <Stat
                       label="Расход, л"
-                      value={t.fuel_used != null ? Number(t.fuel_used).toFixed(2) : '—'}
+                      value={t.fuel_used != null ? Number(t.fuel_used).toFixed(3) : '—'}
                       tone="red"
                     />
                     <Stat
                       label="Остаток, л"
-                      value={t.fuel_left != null ? Number(t.fuel_left).toFixed(2) : '—'}
+                      value={t.fuel_left != null ? Number(t.fuel_left).toFixed(3) : '—'}
                       tone="dark"
                     />
                   </div>
                   {t.fuel_filled > 0 && (
                     <div className="inline-flex rounded-full bg-emerald-50 text-emerald-700 text-sm font-bold px-3 py-1">
-                      Заправлено +{Number(t.fuel_filled).toFixed(2)} л
+                      Заправлено +{Number(t.fuel_filled).toFixed(3)} л
                     </div>
                   )}
                 </div>
@@ -349,13 +349,13 @@ export default function TripsJournalPage() {
                       </td>
                       <td className="px-4 py-3 text-right">{t.distance}</td>
                       <td className="px-4 py-3 text-right">
-                        {t.fuel_used != null ? Number(t.fuel_used).toFixed(2) : '—'}
+                        {t.fuel_used != null ? Number(t.fuel_used).toFixed(3) : '—'}
                       </td>
                       <td className="px-4 py-3 text-right font-medium">
-                        {t.fuel_left != null ? Number(t.fuel_left).toFixed(2) : '—'}
+                        {t.fuel_left != null ? Number(t.fuel_left).toFixed(3) : '—'}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        {t.fuel_filled > 0 ? Number(t.fuel_filled).toFixed(2) : '—'}
+                        {t.fuel_filled > 0 ? Number(t.fuel_filled).toFixed(3) : '—'}
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         {canEditTrip(t) && (
@@ -458,31 +458,31 @@ export default function TripsJournalPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="label">С насосом, мин</label>
-                  <input type="number" min="0" step="0.5" className="input" value={ePump} onChange={(e) => setEPump(e.target.value)} />
+                  <input type="number" min="0" step="0.001" className="input" value={ePump} onChange={(e) => setEPump(e.target.value)} />
                 </div>
                 <div>
                   <label className="label">Без насоса, мин</label>
-                  <input type="number" min="0" step="0.5" className="input" value={eNoPump} onChange={(e) => setENoPump(e.target.value)} />
+                  <input type="number" min="0" step="0.001" className="input" value={eNoPump} onChange={(e) => setENoPump(e.target.value)} />
                 </div>
                 <div>
                   <label className="label">Смена караула, мин</label>
-                  <input type="number" min="0" step="0.5" className="input" value={eShift} onChange={(e) => setEShift(e.target.value)} />
+                  <input type="number" min="0" step="0.001" className="input" value={eShift} onChange={(e) => setEShift(e.target.value)} />
                 </div>
                 <div>
                   <label className="label">Город, км</label>
-                  <input type="number" min="0" step="0.1" className="input" value={eCityKm} onChange={(e) => setECityKm(e.target.value)} />
+                  <input type="number" min="0" step="0.001" className="input" value={eCityKm} onChange={(e) => setECityKm(e.target.value)} />
                 </div>
                 <div>
                   <label className="label">Загород, км</label>
-                  <input type="number" min="0" step="0.1" className="input" value={eHighwayKm} onChange={(e) => setEHighwayKm(e.target.value)} />
+                  <input type="number" min="0" step="0.001" className="input" value={eHighwayKm} onChange={(e) => setEHighwayKm(e.target.value)} />
                 </div>
                 <div>
                   <label className="label">Спидометр *</label>
-                  <input type="number" min="0" step="0.1" className="input" value={eOdometer} onChange={(e) => setEOdometer(e.target.value)} required />
+                  <input type="number" min="0" step="0.001" className="input" value={eOdometer} onChange={(e) => setEOdometer(e.target.value)} required />
                 </div>
                 <div>
                   <label className="label">Заправлено, л</label>
-                  <input type="number" min="0" step="0.1" className="input" value={eFilled} onChange={(e) => setEFilled(e.target.value)} />
+                  <input type="number" min="0" step="0.001" className="input" value={eFilled} onChange={(e) => setEFilled(e.target.value)} />
                 </div>
               </div>
               <p className="text-xs text-gray-500">

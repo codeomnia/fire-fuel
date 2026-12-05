@@ -278,15 +278,15 @@ export default function TripEntryPage() {
           <h3 className="font-semibold text-gray-800 flex items-center gap-2"><Clock size={18} /> Работа пожарного автомобиля</h3>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div><label className="label">с насосом (в мин.)</label>
-              <input type="number" inputMode="decimal" min="0" step="0.5" className="input" value={pumpMin} onChange={(e) => setPumpMin(e.target.value)} placeholder="0" /></div>
+              <input type="number" inputMode="decimal" min="0" step="0.001" className="input" value={pumpMin} onChange={(e) => setPumpMin(e.target.value)} placeholder="0" /></div>
             <div><label className="label">без насоса (в мин.)</label>
-              <input type="number" inputMode="decimal" min="0" step="0.5" className="input" value={noPumpMin} onChange={(e) => setNoPumpMin(e.target.value)} placeholder="0" /></div>
+              <input type="number" inputMode="decimal" min="0" step="0.001" className="input" value={noPumpMin} onChange={(e) => setNoPumpMin(e.target.value)} placeholder="0" /></div>
             <div><label className="label">при смене караула (в мин.)</label>
-              <input type="number" inputMode="decimal" min="0" step="0.5" className="input" value={shiftDutyMin} onChange={(e) => setShiftDutyMin(e.target.value)} placeholder="0" /></div>
+              <input type="number" inputMode="decimal" min="0" step="0.001" className="input" value={shiftDutyMin} onChange={(e) => setShiftDutyMin(e.target.value)} placeholder="0" /></div>
             <div><label className="label">Пройдено км. (город)</label>
-              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={cityKm} onChange={(e) => setCityKm(e.target.value)} placeholder="0" /></div>
+              <input type="number" inputMode="decimal" min="0" step="0.001" className="input" value={cityKm} onChange={(e) => setCityKm(e.target.value)} placeholder="0" /></div>
             <div><label className="label">Пройдено км. (загород)</label>
-              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={highwayKm} onChange={(e) => setHighwayKm(e.target.value)} placeholder="0" /></div>
+              <input type="number" inputMode="decimal" min="0" step="0.001" className="input" value={highwayKm} onChange={(e) => setHighwayKm(e.target.value)} placeholder="0" /></div>
             <div><label className="label">Пройдено км.</label>
               <input type="number" readOnly tabIndex={-1} className="input bg-stone-100 font-bold" value={totalKm || ''} placeholder="0" /></div>
           </div>
@@ -307,17 +307,17 @@ export default function TripEntryPage() {
           )}
           <div className="grid grid-cols-2 gap-3">
             <div><label className="label">Показания спидометра в начале</label>
-              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={odoStart} onChange={(e) => setOdoStart(e.target.value)} /></div>
+              <input type="number" inputMode="decimal" min="0" step="0.001" className="input" value={odoStart} onChange={(e) => setOdoStart(e.target.value)} /></div>
             <div><label className="label">Показания спидометра в конце *</label>
-              <input type="number" inputMode="decimal" min="0" step="0.1" className={`input ${odoError ? 'border-primary-500' : ''}`} value={odometer} onChange={(e) => setOdometer(e.target.value)} required /></div>
+              <input type="number" inputMode="decimal" min="0" step="0.001" className={`input ${odoError ? 'border-primary-500' : ''}`} value={odometer} onChange={(e) => setOdometer(e.target.value)} required /></div>
           </div>
           {odoError && <p className="text-primary-700 text-sm font-semibold">Конец не может быть меньше начала.</p>}
           <div className="grid grid-cols-2 gap-3">
             <div><label className="label">Остаток топлива в автомобиле на 1 число отчётного месяца, л</label>
-              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={startFuel}
+              <input type="number" inputMode="decimal" min="0" step="0.001" className="input" value={startFuel}
                 onChange={(e) => { setStartFuel(e.target.value); setStartFuelEdited(true) }} /></div>
             <div><label className="label">Заправлено в автомобиль за отчётный месяц, л</label>
-              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={fuelFilled} onChange={(e) => setFuelFilled(e.target.value)} placeholder="0" /></div>
+              <input type="number" inputMode="decimal" min="0" step="0.001" className="input" value={fuelFilled} onChange={(e) => setFuelFilled(e.target.value)} placeholder="0" /></div>
           </div>
           <p className="text-xs text-gray-500">Значения «на начало» подставлены из прошлого выезда. Введите вручную только на 1 число отчётного месяца — дальше всё считается автоматически.</p>
           <label className="flex items-center gap-3 rounded-xl bg-stone-100 px-4 py-3 cursor-pointer select-none">
@@ -328,11 +328,11 @@ export default function TripEntryPage() {
           {manualLeftOn && (
             <div>
               <label className="label">Остаток в баке автомобиля (фактически), л *</label>
-              <input type="number" inputMode="decimal" min="0" step="0.1" className="input" value={manualLeft}
-                onChange={(e) => setManualLeft(e.target.value)} placeholder={preview ? calcLeft.toFixed(2) : '0'} required />
+              <input type="number" inputMode="decimal" min="0" step="0.001" className="input" value={manualLeft}
+                onChange={(e) => setManualLeft(e.target.value)} placeholder={preview ? calcLeft.toFixed(3) : '0'} required />
               {preview && manualLeft !== '' && (
                 <p className="text-sm text-gray-500 mt-1.5">
-                  По расчёту: {calcLeft.toFixed(2)} л, разница: {(parseFloat(manualLeft) - calcLeft > 0 ? '+' : '') + (parseFloat(manualLeft) - calcLeft).toFixed(2)} л.
+                  По расчёту: {calcLeft.toFixed(3)} л, разница: {(parseFloat(manualLeft) - calcLeft > 0 ? '+' : '') + (parseFloat(manualLeft) - calcLeft).toFixed(3)} л.
                   Следующие выезды будут считаться от введённого остатка.
                 </p>
               )}
@@ -363,21 +363,21 @@ export default function TripEntryPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
                   <div className="bg-white rounded-lg p-3 border border-primary-100">
                     <div className="text-xs text-gray-500">Остаток на 1 число</div>
-                    <div className="text-lg font-bold text-gray-800">{startVal.toFixed(2)} л</div>
+                    <div className="text-lg font-bold text-gray-800">{startVal.toFixed(3)} л</div>
                   </div>
                   <div className="bg-white rounded-lg p-3 border border-primary-100">
                     <div className="text-xs text-gray-500">Фактически израсходовано</div>
-                    <div className="text-lg font-bold text-primary-700">{preview.fuel_used.toFixed(2)} л</div>
+                    <div className="text-lg font-bold text-primary-700">{preview.fuel_used.toFixed(3)} л</div>
                   </div>
                   <div className="bg-white rounded-lg p-3 border border-primary-100">
                     <div className="text-xs text-gray-500">Заправлено в автомобиль</div>
-                    <div className="text-lg font-bold text-gray-800">{(parseFloat(fuelFilled) || 0).toFixed(2)} л</div>
+                    <div className="text-lg font-bold text-gray-800">{(parseFloat(fuelFilled) || 0).toFixed(3)} л</div>
                   </div>
                   <div className={`rounded-lg p-3 border ${
                     calcLeft < 0 ? 'bg-red-50 border-red-200' : 'bg-white border-primary-100'}`}>
                     <div className="text-xs text-gray-500">{manualLeftOn ? 'Остаток в баке (вручную)' : 'Остаток в баке автомобиля'}</div>
                     <div className={`text-lg font-bold ${calcLeft < 0 ? 'text-red-700' : 'text-green-700'}`}>
-                      {(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft).toFixed(2)} л
+                      {(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft).toFixed(3)} л
                     </div>
                   </div>
                 </div>
