@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import { format, parseISO, subDays, subWeeks, subYears, startOfYear, eachDayOfInterval, eachWeekOfInterval, eachMonthOfInterval, eachYearOfInterval } from 'date-fns'
 import { ru } from 'date-fns/locale'
-import { Truck, Building2, Activity, ChevronDown } from 'lucide-react'
+import { Truck, Building2, Activity } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 type Gran = 'day' | 'week' | 'month' | 'year'
@@ -11,8 +11,8 @@ type Row = { bucket: string; diesel_used: number; petrol_used: number; trips: nu
 type Sum = { period: string; diesel_used: number; petrol_used: number; diesel_filled: number; petrol_filled: number; trips: number }
 type Part = { id: string; label: string; sublabel: string | null; diesel_used: number; petrol_used: number; diesel_filled: number; petrol_filled: number; trips: number }
 
-const DIESEL = '#8a1c2b'
-const PETROL = '#1fa38a'
+const DIESEL = '#8a1c2b' // Темно-красный (как на скрине)
+const PETROL = '#1fa38a' // Зеленый (как на скрине)
 const num = (v: number) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 1 })
 const iso = (d: Date) => format(d, 'yyyy-MM-dd')
 
@@ -39,12 +39,12 @@ function bucketLabel(b: string, g: Gran) {
   return format(d, 'yyyy')
 }
 
-// Вспомогательный компонент для мини-бара
+// Компонент мини-бара для карточек и таблиц
 function MiniBar({ value, max, color }: { value: number, max: number, color: string }) {
   const percent = Math.min(100, Math.max(0, (value / max) * 100))
   return (
     <div className="w-full h-1.5 bg-gray-100 rounded-full mt-1 overflow-hidden">
-      <div className="h-full rounded-full" style={{ width: `${percent}%`, backgroundColor: color }} />
+      <div className="h-full rounded-full transition-all duration-500 ease-out" style={{ width: `${percent}%`, backgroundColor: color }} />
     </div>
   )
 }
@@ -284,9 +284,6 @@ export default function StatsPage() {
               </div>
             ))}
           </div>
-          <div className="mt-2 pt-2 border-t border-gray-100 text-[10px] text-gray-400 text-center flex items-center justify-center gap-1 cursor-pointer hover:text-gray-600">
-            Показать все <ChevronDown size={12} />
-          </div>
         </div>
 
       </div>
@@ -315,7 +312,6 @@ export default function StatsPage() {
                 <tr key={p.id} className="hover:bg-gray-50/50 transition">
                   <td className="px-4 py-3 font-medium text-xs text-gray-800">{p.label}</td>
                   
-                  {/* Расход */}
                   <td className="px-4 py-3 text-right">
                     <div className="flex flex-col gap-1 items-end">
                       {p.diesel_used > 0 && <span className="text-xs font-bold" style={{ color: DIESEL }}>{num(p.diesel_used)}</span>}
@@ -324,7 +320,6 @@ export default function StatsPage() {
                     </div>
                   </td>
 
-                  {/* Заправка */}
                   <td className="px-4 py-3 text-right">
                     <div className="flex flex-col gap-1 items-end">
                       {p.diesel_filled > 0 && <span className="text-xs font-semibold text-gray-700">{num(p.diesel_filled)}</span>}
@@ -333,7 +328,6 @@ export default function StatsPage() {
                     </div>
                   </td>
 
-                  {/* Остаток (заглушка, т.к. в этой агрегации он не считается, но колонка нужна по дизайну) */}
                   <td className="px-4 py-3 text-right text-xs text-gray-400">
                      —
                   </td>
