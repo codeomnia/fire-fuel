@@ -20,6 +20,7 @@ export default function VehiclesPage() {
   const [plate, setPlate] = useState('')
   const [fuelType, setFuelType] = useState('ДТ')
   const [shiftMinutes, setShiftMinutes] = useState('')
+  const [tankCapacity, setTankCapacity] = useState('')
   const [isActive, setIsActive] = useState(true)
 
   const canEdit = isAdmin || isChief
@@ -44,7 +45,7 @@ export default function VehiclesPage() {
     setEditing(null)
     setUnitId(accessibleUnitIds[0] || profile?.unit_id || units[0]?.id || '')
     setBrand(''); setVehicleType(''); setPlate('')
-    setFuelType('ДТ'); setShiftMinutes(''); setIsActive(true)
+    setFuelType('ДТ'); setShiftMinutes(''); setTankCapacity(''); setIsActive(true)
     setModalOpen(true)
   }
 
@@ -53,6 +54,7 @@ export default function VehiclesPage() {
     setUnitId(v.unit_id); setBrand(v.brand); setVehicleType(v.vehicle_type); setPlate(v.plate)
     setFuelType(v.fuel_type)
     setShiftMinutes(v.shift_minutes != null ? String(v.shift_minutes) : '')
+    setTankCapacity(v.tank_capacity != null ? String(v.tank_capacity) : '')
     setIsActive(v.is_active)
     setModalOpen(true)
   }
@@ -84,6 +86,7 @@ export default function VehiclesPage() {
       unit_id: unitId, brand: brand.trim(), vehicle_type: vehicleType.trim(),
       plate: plate.trim().toUpperCase(), fuel_type: fuelType.trim(),
       shift_minutes: shiftMinutes ? parseInt(shiftMinutes, 10) : null,
+      tank_capacity: tankCapacity ? parseFloat(tankCapacity) : null,
       is_active: isActive,
     }
     let error
@@ -140,6 +143,11 @@ export default function VehiclesPage() {
                   <span className="rounded-lg px-3 py-1 bg-gray-100 text-gray-500 truncate max-w-full">{v.unit?.name || '—'}</span>
                   {v.shift_minutes != null && (
                     <span className="rounded-lg px-3 py-1 bg-violet-50 text-violet-700">смена {v.shift_minutes} мин</span>
+                  )}
+                  {v.tank_capacity ? (
+                    <span className="rounded-lg px-3 py-1 bg-gray-100 text-gray-700">бак {v.tank_capacity} л</span>
+                  ) : (
+                    <span className="rounded-lg px-3 py-1 bg-amber-50 text-amber-700">нет ёмкости</span>
                   )}
                 </div>
                 {canEdit && (
@@ -232,6 +240,12 @@ export default function VehiclesPage() {
                   <input type="number" min="0" step="1" className="input"
                     value={shiftMinutes} onChange={(e) => setShiftMinutes(e.target.value)}
                     placeholder="3 / 5 / 7" />
+                </div>
+                <div>
+                  <label className="label">Ёмкость бака, л</label>
+                  <input type="number" min="0" step="1" className="input"
+                    value={tankCapacity} onChange={(e) => setTankCapacity(e.target.value)}
+                    placeholder="например, 300" />
                 </div>
               </div>
               <label className="flex items-center gap-3 cursor-pointer">
