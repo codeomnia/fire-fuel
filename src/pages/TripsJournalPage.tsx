@@ -9,7 +9,7 @@ import { Search, ChevronLeft, ChevronRight, Filter, Trash2, Pencil, X, Save } fr
 const PAGE_SIZE = 20
 
 const WORK_PRESETS = [
-  'Смена караула', 'Пожар', 'ПТУ', 'Занятия', 'ПТЗ', 'Техническое обслуживание', 'Прочее',
+  'Смена караула', 'Пожар', 'ПТУ', 'Занятия', 'ПТЗ', 'Прочее',
 ]
 
 export default function TripsJournalPage() {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Fuel, Gauge, Info, RefreshCw, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { supabase } from '@/lib/supabase'
@@ -77,7 +78,13 @@ const fmtNum = (v: unknown): number => {
 
 export default function MonthlyBalance() {
   const { profile, isAdmin, accessibleUnitIds } = useAuth()
-  const [month, setMonth] = useState(currentMonthValue())
+  const [searchParams] = useSearchParams()
+  const paramMonth = searchParams.get('month')
+  const paramVehicle = searchParams.get('vehicle')
+  const [month, setMonth] = useState(() =>
+    paramMonth && /^\d{4}-\d{2}$/.test(paramMonth) ? paramMonth : currentMonthValue(),
+  )
+  const [highlightId, setHighlightId] = useState<string | null>(paramVehicle)
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [balances, setBalances] = useState<Record<string, MonthBalance>>({})
   const [trips, setTrips] = useState<TripSummary[]>([])
@@ -183,6 +190,14 @@ export default function MonthlyBalance() {
 
   useEffect(() => { load() }, [load])
 
+  useEffect(() => {
+    if (!highlightId || loading) return
+    const el = document.getElementById(`vehicle-${highlightId}`)
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    const timer = setTimeout(() => setHighlightId(null), 5000)
+    return () => clearTimeout(timer)
+  }, [highlightId, loading, vehicles.length])
+
   const tripByVehicle = useMemo(() => {
     const result: Record<string, TripSummary> = {}
     for (const trip of trips) result[trip.vehicle_id] = trip
@@ -264,7 +279,7 @@ export default function MonthlyBalance() {
         const closingFuel = last?.fuel_left ?? fmtNum(draft.openingFuel)
         const closingOdometer = last?.odometer ?? fmtNum(draft.openingOdometer)
         const saved = !!balances[vehicle.id]
-        return <section key={vehicle.id} className="card space-y-3">
+        return <section key={vehicle.id} id={`vehicle-${vehicle.id}`} className={`card space-y-3 ${highlightId === vehicle.id ? 'ring-2 ring-primary-400' : ''}`}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0"><div className="font-bold text-gray-900">{vehicle.plate} · {vehicle.brand}</div><div className="text-xs text-gray-500">{vehicle.unit?.short_name || vehicle.unit?.name || ''}</div></div>
             <span className={`text-xs rounded-full px-2.5 py-1 font-semibold ${saved ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{saved ? 'Сохранено' : 'Предварительно'}</span>
