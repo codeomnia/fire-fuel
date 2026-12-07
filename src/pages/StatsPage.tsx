@@ -526,7 +526,9 @@ export default function StatsPage() {
                     key={f.id}
                     onClick={() => setChartFuel(f.id)}
                     className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                      chartFuel === f.id ? 'bg-white shadow-soft text-[#8a1c2b]' : 'text-gray-500'
+                      chartFuel === f.id
+                        ? 'bg-white shadow-soft text-[#8a1c2b] dark:bg-[#3a2a28] dark:text-[#ffb4a8]'
+                        : 'text-gray-500'
                     }`}
                   >
                     {f.label}
@@ -539,7 +541,9 @@ export default function StatsPage() {
                     key={t.id}
                     onClick={() => setGran(t.id)}
                     className={`px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition ${
-                      gran === t.id ? 'bg-white shadow-soft text-[#8a1c2b]' : 'text-gray-500'
+                      gran === t.id
+                        ? 'bg-white shadow-soft text-[#8a1c2b] dark:bg-[#3a2a28] dark:text-[#ffb4a8]'
+                        : 'text-gray-500'
                     }`}
                   >
                     {t.label}

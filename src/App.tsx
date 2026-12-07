@@ -7,6 +7,7 @@ import TripsJournalPage from './pages/TripsJournalPage'
 import VehiclesPage from './pages/VehiclesPage'
 import StatsPage from './pages/StatsPage'
 import MonthlyAccountingPage from './pages/MonthlyAccountingPage'
+import HelpPage from './pages/HelpPage'
 import LoadingScreen from './components/LoadingScreen'
 
 function HomeRedirect() {
@@ -48,6 +49,7 @@ export default function App() {
         <Route path="trips" element={<TripsJournalPage />} />
         <Route path="vehicles" element={<VehiclesPage />} />
         <Route path="monthly" element={<MonthlyAccountingPage />} />
+        <Route path="help" element={<HelpPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

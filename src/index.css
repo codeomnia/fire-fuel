@@ -4,11 +4,15 @@
 
 @layer base {
   html { -webkit-tap-highlight-color: transparent; }
+  html.dark { color-scheme: dark; }
   body {
     @apply bg-[#f7f3f2] text-[#2a1a1d] antialiased font-sans;
     padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
   }
+  .dark body { @apply bg-[#12100f] text-[#f5efec]; }
   input, select, textarea, button { font-size: 16px; }
+  ::selection { background: #fecaca; color: #2a1a1d; }
+  .dark ::selection { background: #7f1d1d; color: #fff; }
 }
 
 @layer components {
@@ -18,16 +22,21 @@
            disabled:opacity-50 disabled:cursor-not-allowed min-h-[52px] text-base;
   }
   .btn-primary { @apply btn bg-primary-600 text-white shadow-soft hover:bg-primary-700 focus-visible:ring-primary-500; }
-  .btn-secondary { @apply btn bg-white text-[#2a1a1d] border border-gray-200 hover:bg-gray-50 focus-visible:ring-primary-500; }
+  .btn-secondary {
+    @apply btn bg-white text-[#2a1a1d] border border-gray-200 hover:bg-gray-50 focus-visible:ring-primary-500
+           dark:bg-[#26211e] dark:text-[#f5efec] dark:border-[#3d342f] dark:hover:bg-[#2f2925];
+  }
   .btn-danger { @apply btn bg-[#8a1c2b] text-white hover:bg-[#6c1220] focus-visible:ring-gray-500; }
   .input {
     @apply block w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-base min-h-[52px]
            placeholder:text-gray-400 transition focus:border-primary-500 focus:outline-none
-           focus:ring-4 focus:ring-primary-500/15 disabled:bg-gray-100 disabled:text-gray-500;
+           focus:ring-4 focus:ring-primary-500/15 disabled:bg-gray-100 disabled:text-gray-500
+           dark:bg-[#1b1715] dark:border-[#3d342f] dark:text-[#f5efec] dark:placeholder:text-[#9b8c86]
+           dark:focus:border-primary-400 dark:disabled:bg-[#241f1c] dark:disabled:text-[#9b8c86];
   }
-  .label { @apply block text-[13px] font-semibold text-gray-500 mb-1.5; }
-  .card { @apply bg-white rounded-2xl shadow-soft border border-gray-100 p-4 sm:p-6; }
-  .page-title { @apply text-2xl sm:text-3xl font-extrabold tracking-tight; }
+  .label { @apply block text-[13px] font-semibold text-gray-600 mb-1.5 dark:text-[#c9bbb5]; }
+  .card { @apply bg-white rounded-2xl shadow-soft border border-gray-100 p-4 sm:p-6 dark:bg-[#1e1a18] dark:border-[#332c29] dark:text-[#f5efec]; }
+  .page-title { @apply text-2xl sm:text-3xl font-extrabold tracking-tight text-[#2a1a1d] dark:text-[#faf6f4]; }
   table th { @apply text-xs uppercase tracking-wide; }
 }
 
@@ -50,16 +59,102 @@
 }
 
 
-/* Dark mode base styles */
+/* ============================================================
+   Читаемость текста: светлая тема
+   ============================================================ */
+.text-gray-400 { color: #6f625d; }
+.text-gray-500 { color: #5f544f; }
+.input::placeholder { color: #7a6d67; opacity: 1; }
+
+/* ============================================================
+   Тёмная тема
+   ============================================================ */
 .dark body {
-  background-color: #0f172a;
-  color: #e2e8f0;
+  background-color: #12100f;
+  color: #f5efec;
 }
 
-.dark .card {
-  background-color: #1e293b;
-  border-color: #334155;
-  color: #e2e8f0;
+.dark .bg-white { background-color: #1e1a18; }
+.dark .bg-white\/95 { background-color: rgba(23, 19, 17, 0.95); }
+.dark .bg-gray-50 { background-color: #241f1c; }
+.dark .bg-gray-100 { background-color: #2b2521; }
+.dark .bg-gray-200 { background-color: #3a322d; }
+.dark .bg-stone-50 { background-color: #241f1c; }
+.dark .bg-stone-100 { background-color: #2b2521; }
+.dark .bg-primary-50 { background-color: #351615; }
+.dark .bg-primary-100 { background-color: #431b19; }
+.dark .bg-amber-50,
+.dark .bg-amber-50\/70 { background-color: #3a2a12; }
+.dark .bg-amber-100 { background-color: #4a3514; }
+.dark .bg-green-100 { background-color: #14351f; }
+.dark .bg-emerald-50 { background-color: #123328; }
+.dark .bg-red-50 { background-color: #3a1515; }
+.dark .bg-sky-50 { background-color: #122c3a; }
+.dark .bg-violet-50 { background-color: #2a1d3d; }
+.dark .bg-blue-50\/70 { background-color: #12283a; }
+
+.dark .text-gray-900 { color: #faf6f4; }
+.dark .text-gray-800 { color: #f1e9e5; }
+.dark .text-gray-700 { color: #ded2cc; }
+.dark .text-gray-600 { color: #c9bbb5; }
+.dark .text-gray-500 { color: #b3a49e; }
+.dark .text-gray-400 { color: #9b8c86; }
+.dark .text-gray-300 { color: #8a7c76; }
+.dark .text-primary-600 { color: #ff8f80; }
+.dark .text-primary-700 { color: #ffa294; }
+.dark .text-primary-800 { color: #ffb8ad; }
+.dark .text-primary-900 { color: #ffd4cc; }
+.dark .text-amber-700 { color: #f6c96f; }
+.dark .text-amber-800 { color: #ffdb92; }
+.dark .text-green-700 { color: #86efac; }
+.dark .text-green-800 { color: #a7f3d0; }
+.dark .text-emerald-700 { color: #6ee7b7; }
+.dark .text-red-600 { color: #fca5a5; }
+.dark .text-red-700 { color: #fca5a5; }
+.dark .text-sky-700 { color: #7dd3fc; }
+.dark .text-violet-700 { color: #c4b5fd; }
+.dark .text-\[\#8a1c2b\] { color: #ffa294; }
+
+/* Границы без явного цвета (border, border-b, ...) */
+.dark :where(.border, .border-t, .border-b, .border-l, .border-r) { border-color: #3d342f; }
+.dark .border-gray-100 { border-color: #332c29; }
+.dark .border-gray-200 { border-color: #3d342f; }
+.dark .border-gray-300 { border-color: #4a3f39; }
+.dark .border-primary-100 { border-color: #5a2523; }
+.dark .border-primary-200 { border-color: #6b2c29; }
+.dark .border-primary-500 { border-color: #ef4444; }
+.dark .border-red-200 { border-color: #7f1d1d; }
+.dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]) { border-color: #332c29; }
+
+.dark .hover\:bg-gray-50:hover { background-color: #2a2421; }
+.dark .hover\:bg-gray-100:hover { background-color: #332c29; }
+.dark .hover\:bg-gray-200:hover { background-color: #3d342f; }
+.dark .hover\:bg-primary-50:hover { background-color: #3a1918; }
+
+.dark .shadow-soft {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.45), 0 12px 28px -16px rgb(0 0 0 / 0.75);
+}
+
+/* Логотип и активный пункт в шапке остаются белыми */
+.dark header .bg-white { background-color: #ffffff; }
+.dark header .text-\[\#8a1c2b\] { color: #8a1c2b; }
+.dark .login-logo { background-color: #ffffff; }
+
+/* Подсветка активного пункта нижнего меню */
+[aria-current="page"] .nav-icon-pill { background-color: #fee2e2; }
+.dark [aria-current="page"] .nav-icon-pill { background-color: rgba(224, 58, 44, 0.24); }
+
+.dark ::-webkit-scrollbar { width: 10px; height: 10px; }
+.dark ::-webkit-scrollbar-thumb { background: #4a3f39; border-radius: 999px; }
+.dark ::-webkit-scrollbar-track { background: #1b1715; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 

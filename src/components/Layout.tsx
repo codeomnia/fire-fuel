@@ -1,6 +1,6 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
-import { Truck, ClipboardList, BookOpen, LogOut, Flame, BarChart3, CalendarDays, Moon, Sun } from 'lucide-react'
+import { Truck, ClipboardList, BookOpen, LogOut, Flame, BarChart3, CalendarDays, Moon, Sun, HelpCircle } from 'lucide-react'
 
 const navItems = [
   { to: '/trip', label: 'Выезд', icon: ClipboardList },
@@ -36,17 +36,20 @@ export default function Layout() {
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
       >
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0 max-w-[280px]">
+          <div className="flex items-center gap-3 min-w-0 max-w-[320px]">
             <div className="w-10 h-10 shrink-0 rounded-xl bg-white text-primary-600 grid place-items-center shadow-soft">
               <Flame size={22} />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="font-extrabold leading-tight truncate">Учёт расхода топлива</div>
-              <div className="text-xs text-white/60 truncate">
+              <div className="font-extrabold leading-tight truncate">
+                <span className="sm:hidden">Учёт топлива</span>
+                <span className="hidden sm:inline">Учёт расхода топлива</span>
+              </div>
+              <div className="text-xs font-medium text-white/85 truncate">
                 {profile?.full_name || 'Пользователь'} · {roleLabel}
               </div>
               {profile?.unit?.name && (
-                <div className="text-[10px] text-white/50 truncate">{profile.unit.name}</div>
+                <div className="text-[11px] text-white/75 truncate">{profile.unit.name}</div>
               )}
             </div>
           </div>
@@ -68,14 +71,24 @@ export default function Layout() {
             ))}
           </nav>
 
+          <Link
+            to="/help"
+            className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 grid place-items-center rounded-xl bg-white/15 hover:bg-white/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80 transition"
+            aria-label="Инструкция по работе с приложением"
+            title="Инструкция"
+          >
+            <HelpCircle size={20} />
+          </Link>
+
           <button
             onClick={() => {
-              document.documentElement.classList.toggle('dark')
-              const isDark = document.documentElement.classList.contains('dark')
+              const isDark = document.documentElement.classList.toggle('dark')
               localStorage.setItem('theme', isDark ? 'dark' : 'light')
+              document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark ? '#12100f' : '#8a1c2b')
             }}
-            className="w-11 h-11 shrink-0 grid place-items-center rounded-xl bg-white/15 hover:bg-white/25 transition"
+            className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 grid place-items-center rounded-xl bg-white/15 hover:bg-white/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80 transition"
             aria-label="Сменить тему"
+            title="Светлая / тёмная тема"
           >
             <Sun size={20} className="dark:hidden" />
             <Moon size={20} className="hidden dark:block" />
@@ -83,8 +96,9 @@ export default function Layout() {
 
           <button
             onClick={handleSignOut}
-            className="w-11 h-11 shrink-0 grid place-items-center rounded-xl bg-white/15 hover:bg-white/25 transition"
+            className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 grid place-items-center rounded-xl bg-white/15 hover:bg-white/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80 transition"
             aria-label="Выйти"
+            title="Выйти"
           >
             <LogOut size={20} />
           </button>
@@ -102,7 +116,7 @@ export default function Layout() {
       </main>
 
       <nav
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-gray-200 no-print"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#171311]/95 backdrop-blur border-t border-gray-200 dark:border-[#3d342f] no-print"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         <div className="grid max-w-md mx-auto" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
@@ -110,14 +124,20 @@ export default function Layout() {
             <NavLink
               key={item.to}
               to={item.to}
-                            className={({ isActive }) =>
-                `flex flex-col items-center gap-1 pt-2.5 pb-2 text-[11px] font-bold transition ${
-                  isActive ? 'text-primary-600' : 'text-gray-400'
+              className={({ isActive }) =>
+                `flex flex-col items-center justify-start gap-1 pt-2 pb-1.5 text-[10px] min-[380px]:text-[11px] font-bold leading-[1.15] transition rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-400 ${
+                  isActive
+                    ? 'text-primary-700 dark:text-primary-300'
+                    : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-200'
                 }`
               }
             >
-              <item.icon size={23} />
-              {item.label}
+              <span className="grid place-items-center w-10 h-6 rounded-full bg-transparent nav-icon-pill">
+                <item.icon size={22} />
+              </span>
+              <span className="flex items-center justify-center min-h-[24px] px-0.5 text-center">
+                {item.label}
+              </span>
             </NavLink>
           ))}
         </div>

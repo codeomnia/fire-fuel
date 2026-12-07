@@ -71,7 +71,7 @@ export default function LoginPage() {
       <div className="pointer-events-none absolute -bottom-28 -left-24 w-96 h-96 rounded-full bg-rose-300/30 blur-3xl" />
       <div className="relative w-full max-w-md">
         <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white mb-4 shadow-soft ring-4 ring-white/25">
+          <div className="login-logo inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white mb-4 shadow-soft ring-4 ring-white/25">
             <Flame className="w-9 h-9 text-primary-600" />
           </div>
           <h1 className="text-2xl font-extrabold text-white leading-tight">Учёт расхода топлива пожарной техники</h1>
