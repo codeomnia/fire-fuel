@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import { format, parseISO, subDays, subWeeks, subYears, startOfYear } from 'date-fns'
@@ -93,17 +94,31 @@ function normalizeFuelType(ft: string | null): 'diesel' | 'petrol' {
 
 function useCountUp(target: number, duration = 700) {
   const [value, setValue] = useState(0)
+  const fromRef = useRef(0)
+  const rafRef = useRef(0)
+
   useEffect(() => {
-    const startTime = Date.now()
-    let raf = 0
-    const step = () => {
-      const p = Math.min((Date.now() - startTime) / duration, 1)
-      setValue(target * (1 - Math.pow(1 - p, 3)))
-      if (p < 1) raf = requestAnimationFrame(step)
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduceMotion) {
+      fromRef.current = target
+      setValue(target)
+      return
     }
-    raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
+    const start = fromRef.current
+    const diff = target - start
+    const startTime = performance.now()
+    const step = (now: number) => {
+      const p = Math.min((now - startTime) / duration, 1)
+      const eased = 1 - Math.pow(1 - p, 3)
+      const next = start + diff * eased
+      fromRef.current = next
+      setValue(next)
+      if (p < 1) rafRef.current = requestAnimationFrame(step)
+    }
+    rafRef.current = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(rafRef.current)
   }, [target, duration])
+
   return value
 }
 
@@ -153,6 +168,19 @@ function FuelCellLarge({ diesel, petrol }: { diesel: number; petrol: number }) {
         <span className="text-[11px] font-bold mr-1 opacity-80">Бенз</span>
         {num(petrol)}
       </div>
+    </div>
+  )
+}
+
+function Skeleton({ className = '', style }: { className?: string; style?: CSSProperties }) {
+  return <div className={`skeleton ${className}`} style={style} aria-hidden="true" />
+}
+
+function MiniBar({ value, max, color }: { value: number; max: number; color: string }) {
+  const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0
+  return (
+    <div className="mt-2 h-1.5 w-full rounded-full bg-gray-100 dark:bg-[#332c29] overflow-hidden" aria-hidden="true">
+      <div className="soft-bar h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
     </div>
   )
 }
@@ -427,6 +455,7 @@ export default function StatsPage() {
   const aPetrolFilled = useCountUp(fuelSplit.petrol.filled)
   const aDieselLeft = useCountUp(totalDiesel)
   const aPetrolLeft = useCountUp(totalPetrol)
+  const aActiveVehicles = useCountUp(activeVehicles, 500)
 
   const periodLabel = TABS.find((t) => t.id === gran)?.label.toLowerCase() ?? ''
 
@@ -464,7 +493,7 @@ export default function StatsPage() {
 
       {/* 4 карточки: Расход, Заправлено, Остаток (только раздельно ДТ/Бензин) и В эксплуатации */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="card !p-4 animate-slideUp" style={{ animationDelay: '0ms' }}>
+        <div className="card stat-card !p-4 animate-slideUp" style={{ animationDelay: '0ms' }}>
           <div className="flex items-center justify-between gap-2 text-gray-500 text-sm font-semibold mb-2">
             <span className="flex items-center gap-2">
               <Fuel size={16} /> Расход
@@ -474,9 +503,14 @@ export default function StatsPage() {
             </span>
           </div>
           <FuelPairLarge diesel={aDieselUsed} petrol={aPetrolUsed} />
+          <MiniBar
+            value={aDieselUsed + aPetrolUsed}
+            max={Math.max(aDieselUsed + aPetrolUsed, aDieselFilled + aPetrolFilled, 1)}
+            color={USED_COLOR}
+          />
         </div>
 
-        <div className="card !p-4 animate-slideUp" style={{ animationDelay: '100ms' }}>
+        <div className="card stat-card !p-4 animate-slideUp" style={{ animationDelay: '100ms' }}>
           <div className="flex items-center justify-between gap-2 text-gray-500 text-sm font-semibold mb-2">
             <span className="flex items-center gap-2">
               <Droplets size={16} /> Заправлено
@@ -486,9 +520,14 @@ export default function StatsPage() {
             </span>
           </div>
           <FuelPairLarge diesel={aDieselFilled} petrol={aPetrolFilled} />
+          <MiniBar
+            value={aDieselFilled + aPetrolFilled}
+            max={Math.max(aDieselUsed + aPetrolUsed, aDieselFilled + aPetrolFilled, 1)}
+            color={FILLED_COLOR}
+          />
         </div>
 
-        <div className="card !p-4 animate-slideUp" style={{ animationDelay: '200ms' }}>
+        <div className="card stat-card !p-4 animate-slideUp" style={{ animationDelay: '200ms' }}>
           <div className="flex items-center justify-between gap-2 text-gray-500 text-sm font-semibold mb-2">
             <span className="flex items-center gap-2">
               <Gauge size={16} /> Остаток в баках
@@ -496,14 +535,20 @@ export default function StatsPage() {
             <span className="text-xs text-gray-400 font-normal">текущий</span>
           </div>
           <FuelPairLarge diesel={aDieselLeft} petrol={aPetrolLeft} />
+          <MiniBar
+            value={aDieselLeft + aPetrolLeft}
+            max={Math.max(aDieselLeft + aPetrolLeft, aDieselFilled + aPetrolFilled, 1)}
+            color={DIESEL_COLOR}
+          />
         </div>
 
-        <div className="card !p-4 animate-slideUp" style={{ animationDelay: '300ms' }}>
+        <div className="card stat-card !p-4 animate-slideUp" style={{ animationDelay: '300ms' }}>
           <div className="flex items-center gap-2 text-gray-500 text-sm font-semibold mb-2">
             <CheckCircle size={16} /> В эксплуатации
           </div>
-          <div className="text-3xl font-extrabold text-gray-800">{activeVehicles}</div>
+          <div className="text-3xl font-extrabold text-gray-800 dark:text-[#faf6f4]">{Math.round(aActiveVehicles)}</div>
           <div className="text-xs text-gray-400 mt-1">активных единиц техники</div>
+          <MiniBar value={aActiveVehicles} max={Math.max(activeVehicles, 1)} color="#8a1c2b" />
           <FleetActiveList rows={fleet} />
         </div>
       </div>
@@ -516,7 +561,7 @@ export default function StatsPage() {
               <TrendingUp size={20} /> Динамика расхода и заправок
             </h2>
             <div className="flex flex-wrap gap-2">
-              <div className="grid grid-cols-3 gap-1 bg-stone-100 rounded-xl p-1">
+              <div className="grid grid-cols-3 gap-1 bg-stone-100 dark:bg-[#2b2521] rounded-xl p-1">
                 {[
                   { id: 'all' as ChartFuel, label: 'Оба' },
                   { id: 'diesel' as ChartFuel, label: 'Дизель' },
@@ -525,25 +570,25 @@ export default function StatsPage() {
                   <button
                     key={f.id}
                     onClick={() => setChartFuel(f.id)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all duration-200 ${
                       chartFuel === f.id
-                        ? 'bg-white shadow-soft text-[#8a1c2b] dark:bg-[#3a2a28] dark:text-[#ffb4a8]'
-                        : 'text-gray-500'
+                        ? 'bg-white shadow-soft text-[#8a1c2b] dark:bg-[#3a2a28] dark:text-[#ffb4a8] scale-[1.02]'
+                        : 'text-gray-500 hover:text-gray-700 dark:hover:text-slate-200'
                     }`}
                   >
                     {f.label}
                   </button>
                 ))}
               </div>
-              <div className="grid grid-cols-4 gap-1 bg-stone-100 rounded-xl p-1">
+              <div className="grid grid-cols-4 gap-1 bg-stone-100 dark:bg-[#2b2521] rounded-xl p-1">
                 {TABS.map((t) => (
                   <button
                     key={t.id}
                     onClick={() => setGran(t.id)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition ${
+                    className={`px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all duration-200 ${
                       gran === t.id
-                        ? 'bg-white shadow-soft text-[#8a1c2b] dark:bg-[#3a2a28] dark:text-[#ffb4a8]'
-                        : 'text-gray-500'
+                        ? 'bg-white shadow-soft text-[#8a1c2b] dark:bg-[#3a2a28] dark:text-[#ffb4a8] scale-[1.02]'
+                        : 'text-gray-500 hover:text-gray-700 dark:hover:text-slate-200'
                     }`}
                   >
                     {t.label}
@@ -577,9 +622,18 @@ export default function StatsPage() {
           </div>
 
           {loading ? (
-            <div className="h-64 grid place-items-center text-gray-400">Загрузка…</div>
+            <div className="h-64">
+              <div className="flex items-end gap-2 h-full pt-6">
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <div key={i} className="flex-1 min-w-[20px] flex flex-col justify-end gap-2">
+                    <Skeleton className="w-full" style={{ height: `${25 + (i % 5) * 12}%` }} />
+                    <Skeleton className="h-3 w-8 mx-auto" />
+                  </div>
+                ))}
+              </div>
+            </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto chart-fade" key={`${gran}-${chartFuel}-${series.length}`}>
               <div className="flex items-end gap-2 h-64 pt-6" style={{ minWidth: series.length * 52 }}>
                 {series.map((r, idx) => {
                   const bars = [
@@ -658,7 +712,7 @@ export default function StatsPage() {
           </div>
         </div>
 
-        <div className="card flex flex-col">
+        <div className="card stat-card flex flex-col animate-slideUp" style={{ animationDelay: '140ms' }}>
           <h2 className="font-extrabold text-lg mb-4 flex items-center gap-2">
             <AlertTriangle size={20} /> Оперативная информация
           </h2>
@@ -666,9 +720,23 @@ export default function StatsPage() {
             Остаток в баках: {byUnitMode ? 'по подразделениям' : 'по машинам'}
           </p>
           <div className="max-h-[26rem] overflow-y-auto pr-1 flex-1">
-            {balanceItems.length === 0 && <p className="text-gray-400 text-sm">Нет данных</p>}
-            {balanceItems.map((b) => (
-              <div key={b.id} className="py-2.5 border-b border-gray-100 last:border-0">
+            {loading && balanceItems.length === 0 && (
+              <div className="space-y-3">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="space-y-2 py-2">
+                    <Skeleton className="h-4 w-2/3" />
+                    <Skeleton className="h-3 w-1/2" />
+                  </div>
+                ))}
+              </div>
+            )}
+            {!loading && balanceItems.length === 0 && <p className="text-gray-400 text-sm">Нет данных</p>}
+            {balanceItems.map((b, idx) => (
+              <div
+                key={b.id}
+                className="py-2.5 border-b border-gray-100 last:border-0 animate-slideUp"
+                style={{ animationDelay: `${idx * 35}ms` }}
+              >
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="font-bold text-sm truncate">{b.label}</div>
@@ -676,6 +744,14 @@ export default function StatsPage() {
                   </div>
                   <div className="text-right shrink-0">
                     <FuelCellLarge diesel={b.info.diesel} petrol={b.info.petrol} />
+                    <MiniBar
+                      value={b.info.diesel + b.info.petrol}
+                      max={Math.max(
+                        ...balanceItems.map((x) => x.info.diesel + x.info.petrol),
+                        1
+                      )}
+                      color={b.info.diesel >= b.info.petrol ? DIESEL_COLOR : PETROL_COLOR}
+                    />
                   </div>
                 </div>
               </div>
@@ -714,11 +790,15 @@ export default function StatsPage() {
         {/* Мобильный вид */}
         <div className="md:hidden space-y-3">
           {sortedParts.length === 0 && !loading && <p className="text-gray-400 py-4">Нет данных</p>}
-          {sortedParts.map((p) => {
+          {sortedParts.map((p, idx) => {
             const info = infoFor(p)
             const activeCount = byUnitMode ? (fleetById[p.id]?.active ?? 0) : 1
             return (
-              <div key={p.id} className="rounded-xl border border-gray-100 p-3 space-y-2.5">
+              <div
+                key={p.id}
+                className="rounded-xl border border-gray-100 p-3 space-y-2.5 animate-slideUp"
+                style={{ animationDelay: `${idx * 30}ms` }}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-bold text-base truncate">{p.label}</div>
