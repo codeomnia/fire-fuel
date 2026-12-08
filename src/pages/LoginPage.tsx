@@ -66,15 +66,13 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative overflow-hidden min-h-screen flex items-center justify-center bg-gradient-to-br from-[#5e0f1c] via-[#a01c2b] to-[#e0502f] px-4 py-8">
-      <div className="pointer-events-none absolute -top-24 -right-20 w-80 h-80 rounded-full bg-amber-300/40 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-28 -left-24 w-96 h-96 rounded-full bg-rose-300/30 blur-3xl" />
-      <div className="relative w-full max-w-md">
+    <div className="login-screen relative overflow-x-hidden overflow-y-auto min-h-screen flex px-4 py-8">
+      <div className="relative z-10 w-full max-w-md m-auto">
         <div className="text-center mb-6">
           <div className="login-logo inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white mb-4 shadow-soft ring-4 ring-white/25">
             <Flame className="w-9 h-9 text-primary-600" />
           </div>
-          <h1 className="text-2xl font-extrabold text-white leading-tight">Учёт расхода топлива пожарной техники</h1>
+          <h1 className="login-title text-2xl font-extrabold text-white leading-tight">Учёт расхода топлива пожарной техники</h1>
         </div>
 
         <div className="card space-y-5 shadow-2xl">
