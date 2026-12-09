@@ -21,9 +21,13 @@ export default function TripsJournalPage() {
   const [page, setPage] = useState(0)
 
   const [vehicleId, setVehicleId] = useState('')
+  const [unitId, setUnitId] = useState('')
+  const [units, setUnits] = useState<{ id: string; name: string }[]>([])
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [search, setSearch] = useState('')
+
+  const canFilterUnits = isAdmin || profile?.role === 'upo_chief'
 
   const [editTrip, setEditTrip] = useState<Trip | null>(null)
   const [saving, setSaving] = useState(false)
@@ -43,6 +47,20 @@ export default function TripsJournalPage() {
   }
 
   useEffect(() => {
+    if (!canFilterUnits) {
+      setUnits([])
+      setUnitId('')
+      return
+    }
+    supabase
+      .from('units')
+      .select('id, name')
+      .eq('is_active', true)
+      .order('name')
+      .then(({ data }) => setUnits(data ?? []))
+  }, [canFilterUnits])
+
+  useEffect(() => {
     async function loadVehicles() {
       let query = supabase
         .from('vehicles')
@@ -50,7 +68,7 @@ export default function TripsJournalPage() {
         .eq('is_active', true)
         .order('plate')
 
-      if (!isAdmin && accessibleUnitIds.length > 0) {
+      if (!canFilterUnits && accessibleUnitIds.length > 0) {
         query = query.in('unit_id', accessibleUnitIds)
       }
 
@@ -58,7 +76,7 @@ export default function TripsJournalPage() {
       setVehicles((data as Vehicle[]) || [])
     }
     if (profile) loadVehicles()
-  }, [profile, isAdmin])
+  }, [profile, canFilterUnits, accessibleUnitIds])
 
   const loadTrips = useCallback(async () => {
     setLoading(true)
@@ -70,11 +88,12 @@ export default function TripsJournalPage() {
       .order('created_at', { ascending: false })
       .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
 
-    if (!isAdmin && accessibleUnitIds.length > 0) {
+    if (!canFilterUnits && accessibleUnitIds.length > 0) {
       query = query.in('unit_id', accessibleUnitIds)
     }
 
     if (vehicleId) query = query.eq('vehicle_id', vehicleId)
+    if (unitId) query = query.eq('unit_id', unitId)
     if (dateFrom) query = query.gte('trip_date', dateFrom)
     if (dateTo) query = query.lte('trip_date', dateTo)
     if (search.trim()) {
@@ -91,7 +110,7 @@ export default function TripsJournalPage() {
       setTotalCount(count ?? 0)
     }
     setLoading(false)
-  }, [page, vehicleId, dateFrom, dateTo, search, profile, isAdmin])
+  }, [page, vehicleId, unitId, dateFrom, dateTo, search, canFilterUnits, accessibleUnitIds])
 
   const openEdit = (t: Trip) => {
     setEditTrip(t)
@@ -201,7 +220,28 @@ export default function TripsJournalPage() {
           <Filter size={16} />
           Фильтры
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 ${canFilterUnits ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
+          {canFilterUnits && (
+            <div>
+              <label className="label">Подразделение</label>
+              <select
+                className="input"
+                value={unitId}
+                onChange={(e) => {
+                  setUnitId(e.target.value)
+                  setVehicleId('')
+                  setPage(0)
+                }}
+              >
+                <option value="">Все подразделения</option>
+                {units.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label className="label">Машина</label>
             <select
@@ -213,11 +253,13 @@ export default function TripsJournalPage() {
               }}
             >
               <option value="">Все</option>
-              {vehicles.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.plate}
-                </option>
-              ))}
+              {vehicles
+                .filter((v) => !unitId || v.unit_id === unitId)
+                .map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.plate}
+                  </option>
+                ))}
             </select>
           </div>
           <div>

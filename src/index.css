@@ -439,6 +439,71 @@
   background: #4a3f39;
 }
 
+.stats-export-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 40px;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.8rem;
+  border: 1px solid #e7e1df;
+  background: #ffffff;
+  color: #5f544f;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 180ms ease;
+}
+.stats-export-btn:hover:not(:disabled) {
+  background: #fdf2f1;
+  border-color: #f3c9c6;
+  color: #8a1c2b;
+}
+.stats-export-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.stats-export-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.dark .stats-export-btn {
+  background: #241f1c;
+  border-color: #3d342f;
+  color: #d8cbc5;
+}
+.dark .stats-export-btn:hover:not(:disabled) {
+  background: #2e2622;
+  border-color: #6b3a3a;
+  color: #ffb4a8;
+}
+
+.stats-row-export {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  color: #8a7c76;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.stats-row-export:hover:not(:disabled) {
+  background: #fdf2f1;
+  color: #8a1c2b;
+}
+.stats-row-export:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.dark .stats-row-export {
+  color: #a99b94;
+}
+.dark .stats-row-export:hover:not(:disabled) {
+  background: #332c29;
+  color: #ffb4a8;
+}
+
 /* Фон страницы входа и регистрации */
 .login-screen {
   background-color: #170a0d;

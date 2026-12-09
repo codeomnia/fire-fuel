@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
-import { differenceInCalendarDays, format, parseISO, subDays, subWeeks, subYears, startOfYear } from 'date-fns'
+import { differenceInCalendarDays, format, parseISO, startOfMonth, subDays, subMonths, subWeeks, subYears, startOfYear } from 'date-fns'
 import { ru } from 'date-fns/locale'
 import {
   Fuel,
@@ -22,10 +22,12 @@ import {
   CalendarRange,
   Truck,
   X,
+  Download,
+  Loader2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
-type Gran = 'day' | 'week' | 'month' | 'year'
+type Gran = 'day' | 'week' | 'month' | 'quarter' | 'halfyear' | 'year'
 type ChartFuel = 'all' | 'diesel' | 'petrol'
 type Row = {
   bucket: string
@@ -75,27 +77,35 @@ const ACTIVE_COLOR = '#10b981'
 
 const num = (v: number) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 3 })
 
-// Временные данные для визуальной проверки страницы без авторизации.
 const TABS: { id: Gran; label: string }[] = [
   { id: 'day', label: 'Сутки' },
   { id: 'week', label: '7 дней' },
   { id: 'month', label: 'Месяц' },
+  { id: 'quarter', label: '3 мес.' },
+  { id: 'halfyear', label: '6 мес.' },
   { id: 'year', label: 'Год' },
 ]
+
+function rpcGran(g: Gran): 'day' | 'week' | 'month' | 'year' {
+  if (g === 'quarter' || g === 'halfyear') return 'month'
+  return g
+}
 
 function range(g: Gran): [Date, Date] {
   const now = new Date()
   if (g === 'day') return [subDays(now, 13), now]
   if (g === 'week') return [subWeeks(now, 11), now]
   if (g === 'month') return [startOfYear(now), now]
+  if (g === 'quarter') return [startOfMonth(subMonths(now, 2)), now]
+  if (g === 'halfyear') return [startOfMonth(subMonths(now, 5)), now]
   return [subYears(now, 4), now]
 }
 
 function bucketLabel(b: string, g: Gran) {
   const d = parseISO(b)
   if (g === 'day' || g === 'week') return format(d, 'dd.MM')
-  if (g === 'month') return format(d, 'LLL', { locale: ru })
-  return format(d, 'yyyy')
+  if (g === 'year') return format(d, 'yyyy')
+  return format(d, 'LLL', { locale: ru })
 }
 
 function normalizeFuelType(ft: string | null): 'diesel' | 'petrol' {
@@ -381,6 +391,7 @@ export default function StatsPage() {
   const [sortKey, setSortKey] = useState<SortKey>('diesel_used')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
   const [search, setSearch] = useState('')
+  const [exporting, setExporting] = useState<string | null>(null)
 
   const [from, to] = useMemo(() => range(gran), [gran])
   const [prevFrom, prevTo] = useMemo(() => {
@@ -445,7 +456,7 @@ export default function StatsPage() {
     const ppt = format(prevTo, 'yyyy-MM-dd')
 
     Promise.all([
-      supabase.rpc('fuel_stats_series', { p_gran: gran, p_from: pf, p_to: pt, p_unit_ids: scopeUnitIds }),
+      supabase.rpc('fuel_stats_series', { p_gran: rpcGran(gran), p_from: pf, p_to: pt, p_unit_ids: scopeUnitIds }),
       supabase.rpc('fuel_stats_breakdown', { p_from: pf, p_to: pt, p_unit_ids: scopeUnitIds }),
       supabase.rpc('fuel_stats_vehicles', { p_unit_ids: scopeUnitIds }),
       supabase.rpc('fuel_stats_by_fuel', { p_from: pf, p_to: pt, p_unit_ids: scopeUnitIds }),
@@ -544,6 +555,12 @@ export default function StatsPage() {
     return m
   }, [fleet])
 
+  const partById = useMemo(() => {
+    const m: Record<string, Part> = {}
+    for (const p of parts) m[p.id] = p
+    return m
+  }, [parts])
+
   const capacityByUnit = useMemo(() => {
     const m: Record<string, number> = {}
     for (const r of vehRows) {
@@ -626,12 +643,20 @@ export default function StatsPage() {
   }
 
   const balanceItems = useMemo(() => {
+    const usedFor = (id: string) => {
+      const p = partById[id]
+      return {
+        diesel: Number(p?.diesel_used || 0),
+        petrol: Number(p?.petrol_used || 0),
+      }
+    }
     const items = byUnitMode
       ? fleet.map((f) => ({
           id: f.id,
           label: f.name.replace(' по охране', ''),
           sub: `${f.active} в экспл.`,
           info: leftByUnit[f.id] ?? EMPTY_INFO,
+          used: usedFor(f.id),
           capacity: capacityByUnit[f.id] ?? 0,
         }))
       : vehRows
@@ -641,12 +666,13 @@ export default function StatsPage() {
             label: r.plate,
             sub: r.brand,
             info: leftByVehicle[r.vehicle_id] ?? EMPTY_INFO,
+            used: usedFor(r.vehicle_id),
             capacity: Number(r.tank_capacity || 0),
           }))
     return items.sort(
       (a, b) => Math.max(b.info.diesel, b.info.petrol) - Math.max(a.info.diesel, a.info.petrol)
     )
-  }, [byUnitMode, fleet, vehRows, leftByUnit, leftByVehicle, capacityByUnit])
+  }, [byUnitMode, fleet, vehRows, leftByUnit, leftByVehicle, capacityByUnit, partById])
 
   const aDieselUsed = useCountUp(fuelSplit.diesel.used)
   const aPetrolUsed = useCountUp(fuelSplit.petrol.used)
@@ -667,6 +693,42 @@ export default function StatsPage() {
   const filledDelta = prevTotals.filled > 0 ? ((totalFilled - prevTotals.filled) / prevTotals.filled) * 100 : null
 
   const rangeLabel = `${format(from, 'd MMM', { locale: ru })} — ${format(to, 'd MMM yyyy', { locale: ru })}`
+
+  const allExportUnits = useMemo<{ id: string; name: string }[]>(() => {
+    if (units.length > 0) {
+      if (global) return units
+      const allowed = new Set(accessibleUnitIds)
+      const list = units.filter((u) => allowed.has(u.id))
+      if (list.length > 0) return list
+    }
+    if (accessibleUnitIds.length > 0) {
+      const fallbackName = profile?.unit?.name ?? 'Моё подразделение'
+      return accessibleUnitIds.map((id) => ({ id, name: fallbackName }))
+    }
+    return []
+  }, [units, global, accessibleUnitIds, profile?.unit?.name])
+
+  const currentExportUnits = useMemo(
+    () => (unit ? allExportUnits.filter((u) => u.id === unit) : allExportUnits),
+    [unit, allExportUnits]
+  )
+
+  const runExport = async (list: { id: string; name: string }[], key: string) => {
+    if (exporting || list.length === 0) return
+    setExporting(key)
+    try {
+      const { exportStatsWorkbook } = await import('@/lib/statsExport')
+      await exportStatsWorkbook({ units: list, from, to })
+      toast.success(
+        list.length === 1 ? 'Отчёт по подразделению скачан' : 'Сводный отчёт скачан'
+      )
+    } catch (error) {
+      console.error(error)
+      toast.error('Не удалось сформировать Excel-отчёт')
+    } finally {
+      setExporting(null)
+    }
+  }
 
   return (
     <div className="stats-page space-y-4 sm:space-y-5 animate-fadeIn">
@@ -866,7 +928,7 @@ export default function StatsPage() {
                   </button>
                 ))}
               </div>
-              <div className="stats-seg grid grid-cols-4 gap-1">
+              <div className="stats-seg grid w-full grid-cols-3 gap-1 sm:w-auto sm:grid-cols-6">
                 {TABS.map((t) => (
                   <button
                     key={t.id}
@@ -1071,7 +1133,7 @@ export default function StatsPage() {
             <div className="min-w-0">
               <h2 className="text-lg font-extrabold leading-tight">Оперативная информация</h2>
               <p className="mt-0.5 text-[11px] text-gray-400">
-                Остатки по {byUnitMode ? 'подразделениям' : 'машинам'} · {balanceItems.length}
+                Расход и остатки по {byUnitMode ? 'подразделениям' : 'машинам'} · {balanceItems.length}
               </p>
             </div>
           </div>
@@ -1092,7 +1154,6 @@ export default function StatsPage() {
               const total = b.info.diesel + b.info.petrol
               const pct = b.capacity > 0 ? fillOf(total, b.capacity) : null
               const low = pct !== null && pct < 15
-              const accent = b.info.diesel >= b.info.petrol ? DIESEL_COLOR : PETROL_COLOR
               return (
                 <div
                   key={b.id}
@@ -1101,7 +1162,7 @@ export default function StatsPage() {
                 >
                   <span
                     className="stats-icon-sm shrink-0"
-                    style={{ color: accent, background: `${accent}18` }}
+                    style={{ color: USED_COLOR, background: `${USED_COLOR}18` }}
                   >
                     <Fuel size={15} />
                   </span>
@@ -1117,30 +1178,34 @@ export default function StatsPage() {
                       )}
                     </div>
                     <div className="truncate text-[11px] text-gray-400">{b.sub}</div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-semibold text-gray-500">
-                      <span className="inline-flex items-center gap-1">
-                        <i className="h-1.5 w-1.5 rounded-full" style={{ background: DIESEL_COLOR }} />
-                        ДТ <b style={{ color: DIESEL_COLOR }}>{num(b.info.diesel)}</b>
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <i className="h-1.5 w-1.5 rounded-full" style={{ background: PETROL_COLOR }} />
-                        Бенз <b style={{ color: PETROL_COLOR }}>{num(b.info.petrol)}</b>
-                      </span>
-                    </div>
                   </div>
-                  <div className="w-[72px] shrink-0 text-right">
-                    <div className="text-sm font-extrabold tabular-nums">
-                      {num(total)}
-                      <span className="ml-0.5 text-[9px] font-semibold text-gray-400">л</span>
-                    </div>
-                    <div className="text-[9px] font-semibold text-gray-400">
-                      {pct !== null ? `${Math.round(pct)}% баков` : 'остаток'}
-                    </div>
-                    {pct !== null && (
-                      <div className="mt-1">
-                        <MiniBar value={total} max={Math.max(b.capacity, 1)} color={low ? PETROL_COLOR : accent} height={4} />
+                  <div className="flex shrink-0 items-stretch gap-2.5">
+                    <div className="min-w-[62px] text-right">
+                      <div className="flex items-center justify-end gap-1 text-[9px] font-bold uppercase tracking-wide text-gray-400">
+                        <i className="h-1.5 w-1.5 rounded-full" style={{ background: DIESEL_COLOR }} />
+                        ДТ
                       </div>
-                    )}
+                      <div className="text-lg font-extrabold leading-tight tabular-nums" style={{ color: DIESEL_COLOR }}>
+                        {num(b.used.diesel)}
+                        <span className="ml-0.5 text-[9px] font-semibold text-gray-400">л</span>
+                      </div>
+                      <div className="text-[9px] font-semibold text-gray-400">
+                        ост. {num(b.info.diesel)}
+                      </div>
+                    </div>
+                    <div className="min-w-[62px] text-right">
+                      <div className="flex items-center justify-end gap-1 text-[9px] font-bold uppercase tracking-wide text-gray-400">
+                        <i className="h-1.5 w-1.5 rounded-full" style={{ background: PETROL_COLOR }} />
+                        Бензин
+                      </div>
+                      <div className="text-lg font-extrabold leading-tight tabular-nums" style={{ color: PETROL_COLOR }}>
+                        {num(b.used.petrol)}
+                        <span className="ml-0.5 text-[9px] font-semibold text-gray-400">л</span>
+                      </div>
+                      <div className="text-[9px] font-semibold text-gray-400">
+                        ост. {num(b.info.petrol)}
+                      </div>
+                    </div>
                   </div>
                 </div>
               )
@@ -1148,38 +1213,36 @@ export default function StatsPage() {
           </div>
 
           <div className="mt-3 rounded-xl border border-gray-100 bg-stone-50/80 p-3 dark:border-[#332c29] dark:bg-[#241f1c]">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
-                  Общий остаток топлива
+            <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
+              Расход за период
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="rounded-lg border border-gray-100 bg-white/80 p-2.5 dark:border-[#3a322d] dark:bg-[#2a2421]">
+                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-gray-500">
+                  <i className="h-1.5 w-1.5 rounded-full" style={{ background: DIESEL_COLOR }} />
+                  ДТ
                 </div>
-                <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <span className="inline-flex items-baseline gap-1 text-[11px] font-semibold text-gray-500">
-                    <i className="mr-0.5 h-1.5 w-1.5 shrink-0 self-center rounded-full" style={{ background: DIESEL_COLOR }} />
-                    ДТ
-                    <b className="text-sm tabular-nums" style={{ color: DIESEL_COLOR }}>{num(aDieselLeft)}</b>
-                  </span>
-                  <span className="inline-flex items-baseline gap-1 text-[11px] font-semibold text-gray-500">
-                    <i className="mr-0.5 h-1.5 w-1.5 shrink-0 self-center rounded-full" style={{ background: PETROL_COLOR }} />
-                    Бензин
-                    <b className="text-sm tabular-nums" style={{ color: PETROL_COLOR }}>{num(aPetrolLeft)}</b>
-                  </span>
+                <div className="mt-0.5 text-xl font-extrabold leading-tight tabular-nums" style={{ color: DIESEL_COLOR }}>
+                  {num(aDieselUsed)}
+                  <span className="ml-0.5 text-[10px] font-semibold text-gray-400">л</span>
                 </div>
-                <div className="mt-1 text-[10px] text-gray-400">
-                  {totalCapacity > 0
-                    ? `из ${num(totalCapacity)} л · заполнено ${Math.round(tankPct)}%`
-                    : 'объём баков не задан'}
+                <div className="mt-0.5 text-[9px] font-semibold text-gray-400">
+                  остаток {num(aDieselLeft)} л
                 </div>
               </div>
-              <Ring
-                value={tankPct}
-                label="баки"
-                color={DIESEL_COLOR}
-                color2="#22d3ee"
-                gradientId="ops-total"
-                size={58}
-                stroke={6}
-              />
+              <div className="rounded-lg border border-gray-100 bg-white/80 p-2.5 dark:border-[#3a322d] dark:bg-[#2a2421]">
+                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-gray-500">
+                  <i className="h-1.5 w-1.5 rounded-full" style={{ background: PETROL_COLOR }} />
+                  Бензин
+                </div>
+                <div className="mt-0.5 text-xl font-extrabold leading-tight tabular-nums" style={{ color: PETROL_COLOR }}>
+                  {num(aPetrolUsed)}
+                  <span className="ml-0.5 text-[10px] font-semibold text-gray-400">л</span>
+                </div>
+                <div className="mt-0.5 text-[9px] font-semibold text-gray-400">
+                  остаток {num(aPetrolLeft)} л
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -1201,24 +1264,73 @@ export default function StatsPage() {
               </p>
             </div>
           </div>
-          <div className="relative w-full sm:w-64">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input
-              className="input pl-9 pr-9 text-sm"
-              placeholder="Поиск подразделения..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              aria-label="Поиск"
-            />
-            {search && (
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+            {currentExportUnits.length === 1 && allExportUnits.length > 1 ? (
+              <>
+                <button
+                  type="button"
+                  className="stats-export-btn"
+                  onClick={() => runExport(currentExportUnits, 'current')}
+                  disabled={Boolean(exporting)}
+                  title="Скачать отчёт по выбранному подразделению"
+                >
+                  {exporting === 'current' ? (
+                    <Loader2 size={15} className="animate-spin" />
+                  ) : (
+                    <Download size={15} />
+                  )}
+                  Это подразделение
+                </button>
+                <button
+                  type="button"
+                  className="stats-export-btn"
+                  onClick={() => runExport(allExportUnits, 'all')}
+                  disabled={Boolean(exporting)}
+                  title="Скачать отчёт по всем подразделениям"
+                >
+                  {exporting === 'all' ? (
+                    <Loader2 size={15} className="animate-spin" />
+                  ) : (
+                    <Download size={15} />
+                  )}
+                  Все подразделения
+                </button>
+              </>
+            ) : (
               <button
-                onClick={() => setSearch('')}
-                className="absolute right-2 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-[#332c29]"
-                aria-label="Сбросить поиск"
+                type="button"
+                className="stats-export-btn"
+                onClick={() => runExport(currentExportUnits, 'all')}
+                disabled={Boolean(exporting) || currentExportUnits.length === 0}
+                title="Скачать подробный отчёт в Excel"
               >
-                <X size={14} />
+                {exporting === 'all' ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : (
+                  <Download size={15} />
+                )}
+                Скачать Excel
               </button>
             )}
+            <div className="relative w-full sm:w-64">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                className="input pl-9 pr-9 text-sm"
+                placeholder={byUnitMode ? 'Поиск подразделения...' : 'Поиск машины...'}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label="Поиск"
+              />
+              {search && (
+                <button
+                  onClick={() => setSearch('')}
+                  className="absolute right-2 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-[#332c29]"
+                  aria-label="Сбросить поиск"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -1267,7 +1379,30 @@ export default function StatsPage() {
                         <div className="truncate text-base font-bold">{p.label}</div>
                         {p.sublabel && <div className="truncate text-xs text-gray-400">{p.sublabel}</div>}
                       </div>
-                      <span className="stats-mini-badge shrink-0">в экспл.: {activeCount}</span>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {byUnitMode && (
+                          <button
+                            type="button"
+                            className="stats-row-export"
+                            onClick={() =>
+                              runExport(
+                                [{ id: p.id, name: fleetById[p.id]?.name ?? p.label }],
+                                `row-${p.id}`
+                              )
+                            }
+                            disabled={Boolean(exporting)}
+                            title="Скачать отчёт по подразделению"
+                            aria-label={`Скачать отчёт: ${p.label}`}
+                          >
+                            {exporting === `row-${p.id}` ? (
+                              <Loader2 size={13} className="animate-spin" />
+                            ) : (
+                              <Download size={13} />
+                            )}
+                          </button>
+                        )}
+                        <span className="stats-mini-badge">в экспл.: {activeCount}</span>
+                      </div>
                     </div>
                     <div className="grid grid-cols-3 gap-2 border-t border-gray-100 pt-1">
                       <div>
@@ -1366,7 +1501,30 @@ export default function StatsPage() {
                       style={{ animationDelay: `${idx * 25}ms` }}
                     >
                       <div className="col-span-3 min-w-0">
-                        <span className="block truncate text-sm font-bold">{p.label}</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="block min-w-0 truncate text-sm font-bold">{p.label}</span>
+                          {byUnitMode && (
+                            <button
+                              type="button"
+                              className="stats-row-export"
+                              onClick={() =>
+                                runExport(
+                                  [{ id: p.id, name: fleetById[p.id]?.name ?? p.label }],
+                                  `row-${p.id}`
+                                )
+                              }
+                              disabled={Boolean(exporting)}
+                              title="Скачать отчёт по подразделению"
+                              aria-label={`Скачать отчёт: ${p.label}`}
+                            >
+                              {exporting === `row-${p.id}` ? (
+                                <Loader2 size={13} className="animate-spin" />
+                              ) : (
+                                <Download size={13} />
+                              )}
+                            </button>
+                          )}
+                        </div>
                         {p.sublabel && <span className="block truncate text-xs text-gray-400">{p.sublabel}</span>}
                       </div>
                       <div className="col-span-2 text-right">

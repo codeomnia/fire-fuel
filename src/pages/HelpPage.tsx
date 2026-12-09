@@ -225,8 +225,9 @@ export default function HelpPage() {
       <section id="journal" className="card scroll-mt-24" aria-labelledby="journal-title">
         <h2 id="journal-title" className="mb-1 text-xl font-extrabold">4. Журнал и исправления</h2>
         <p className="text-sm leading-relaxed text-gray-600 dark:text-[#c9bbb5]">
-          В журнале хранятся все выезды. Фильтруйте их по машине, датам или характеру работы.
-          На телефоне записи показываются карточками, на компьютере — таблицей.
+          В журнале хранятся все выезды. Фильтруйте их по машине, подразделению (для администратора
+          и начальника УПО), датам или характеру работы. На телефоне записи показываются карточками,
+          на компьютере — таблицей.
         </p>
         <Shot
           src="/help/06-journal.png"
@@ -294,18 +295,18 @@ export default function HelpPage() {
       <section id="stats" className="card scroll-mt-24" aria-labelledby="stats-title">
         <h2 id="stats-title" className="mb-1 text-xl font-extrabold">7. Сводка и экспорт</h2>
         <p className="text-sm leading-relaxed text-gray-600 dark:text-[#c9bbb5]">
-          «Сводка» показывает расход и заправки по дням, машинам и подразделениям. Переключайте период
-          и вид топлива, чтобы сравнить показатели.
+          «Сводка» показывает расход и заправки по дням, машинам и подразделениям. Переключайте период —
+          от суток до года, включая 3 и 6 месяцев, — и вид топлива, чтобы сравнить показатели.
         </p>
         <Shot
           src="/help/09-stats.png"
           alt="Страница сводки: карточки расхода, график и таблица по машинам"
-          caption="Сводка: периоды, дизель/бензин, график и таблица по машинам. Данные можно выгрузить в Excel."
+          caption="Сводка: периоды, дизель/бензин, график и таблица. Excel-отчёт можно скачать по всем подразделениям или по каждому отдельно."
         />
         <ul className="mt-3 space-y-2 text-sm text-gray-700 dark:text-[#ded2cc]">
-          <li className="flex gap-2"><BarChart3 size={17} className="mt-0.5 shrink-0 text-primary-700 dark:text-[#ffa294]" aria-hidden="true" /> Кнопки «Сутки», «7 дней», «Месяц», «Год» меняют период графика.</li>
+          <li className="flex gap-2"><BarChart3 size={17} className="mt-0.5 shrink-0 text-primary-700 dark:text-[#ffa294]" aria-hidden="true" /> Кнопки «Сутки», «7 дней», «Месяц», «3 мес.», «6 мес.» и «Год» меняют период графика и таблицы.</li>
           <li className="flex gap-2"><Calculator size={17} className="mt-0.5 shrink-0 text-primary-700 dark:text-[#ffa294]" aria-hidden="true" /> Итоги по машинам помогают найти перерасход или забытую заправку.</li>
-          <li className="flex gap-2"><CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-700 dark:text-[#6ee7b7]" aria-hidden="true" /> Выгрузка в Excel доступна из блока сводки.</li>
+          <li className="flex gap-2"><CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-700 dark:text-[#6ee7b7]" aria-hidden="true" /> Кнопка «Скачать Excel» формирует подробный отчёт: сводку и отдельный лист по каждому подразделению.</li>
         </ul>
       </section>
 
