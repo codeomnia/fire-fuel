@@ -1,17 +1,16 @@
 -- ============================================================
 -- Диагностика функции карточек vehicle_cards_month
 --
--- Выполнить в Supabase → SQL Editor и прислать результат (или хотя бы
--- строку «5. Вызов функции»). Скрипт ничего не меняет в данных.
+-- ВАЖНО. Прямой вызов функции из SQL Editor возвращает [] — и это НЕ ошибка:
+-- в редакторе нет авторизованного пользователя, поэтому can_access_unit()
+-- отсекает все машины, а ветки LATERAL с выездами не выполняются вовсе.
+-- Проверка ниже подставляет вход администратора (request.jwt.claims) и
+-- вызывает НАСТОЯЩУЮ функцию — так видно и настоящий результат, и текст
+-- ошибки, если он есть.
 --
--- Быстрый вариант (одна строка) — показывает текст ошибки вызова:
---
---   SELECT * FROM public.vehicle_cards_month(
---       (SELECT array_agg(id) FROM public.vehicles),
---       date_trunc('month', CURRENT_DATE)::date
---   );
---
--- Полный вариант — отчёт ниже.
+-- Скрипт ничего не меняет в данных. Сбросить подмену:
+--   RESET request.jwt.claims;
+--   RESET request.jwt.claim.sub;
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION public.diag_vehicle_cards_month()
@@ -19,12 +18,16 @@ RETURNS TABLE(step TEXT, result TEXT)
 LANGUAGE plpgsql AS $$
 DECLARE
     v_ids UUID[];
+    v_uid UUID;
+    v_role TEXT;
     v_res JSONB;
+    v_err TEXT;
     v_found TEXT;
     v_missing TEXT;
 BEGIN
     SELECT array_agg(id) INTO v_ids FROM public.vehicles;
 
+    -- 1. Есть ли функция в базе
     SELECT 'экземпляров: ' || count(*)::text
       INTO v_found
       FROM pg_proc p
@@ -32,7 +35,8 @@ BEGIN
      WHERE n.nspname = 'public' AND p.proname = 'vehicle_cards_month';
     RETURN QUERY SELECT '1. Функция в базе', v_found;
 
-    SELECT COALESCE(string_agg(g.rolname, ', '), 'нет явных GRANT')
+    -- 2. Кто может вызывать
+    SELECT COALESCE(string_agg(DISTINCT g.rolname, ', '), 'нет явных GRANT')
       INTO v_found
       FROM pg_proc p
       JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -42,6 +46,7 @@ BEGIN
        AND acl.privilege_type = 'EXECUTE';
     RETURN QUERY SELECT '2. Кто может вызывать', v_found;
 
+    -- 3. Каких столбцов не хватает
     SELECT string_agg(x.t || '.' || x.c, ', ')
       INTO v_missing
       FROM (VALUES
@@ -66,14 +71,46 @@ BEGIN
      );
     RETURN QUERY SELECT '3. Отсутствующие столбцы', COALESCE(v_missing, 'все на месте');
 
+    -- 4. Вызов без входа (ожидаемо пусто — так работает фильтр доступа)
     BEGIN
         SELECT public.vehicle_cards_month(v_ids, date_trunc('month', CURRENT_DATE)::date)
           INTO v_res;
-        RETURN QUERY SELECT '4. Вызов функции',
-            'ОК, карточек: ' || jsonb_array_length(COALESCE(v_res, '[]'::jsonb));
+        RETURN QUERY SELECT '4. Вызов без входа',
+            'карточек: ' || jsonb_array_length(COALESCE(v_res, '[]'::jsonb))
+            || ' (пусто — норма: в SQL Editor нет авторизованного пользователя)';
     EXCEPTION WHEN OTHERS THEN
-        RETURN QUERY SELECT '4. Вызов функции', 'ОШИБКА: ' || SQLERRM;
+        RETURN QUERY SELECT '4. Вызов без входа', 'ОШИБКА: ' || SQLERRM;
     END;
+
+    -- 5. Тот же вызов, но с подменой входа администратора
+    SELECT p.id, p.role INTO v_uid, v_role
+      FROM public.users_profiles p
+     WHERE p.is_active AND p.role IN ('admin', 'upo_chief')
+     ORDER BY (p.role = 'admin') DESC
+     LIMIT 1;
+
+    IF v_uid IS NULL THEN
+        RETURN QUERY SELECT '5. Вызов под входом', 'в users_profiles нет активного admin/upo_chief';
+        RETURN;
+    END IF;
+
+    PERFORM set_config('request.jwt.claim.sub', v_uid::text, false);
+    PERFORM set_config('request.jwt.claims',
+        json_build_object('sub', v_uid::text, 'role', 'authenticated')::text, false);
+
+    BEGIN
+        SELECT public.vehicle_cards_month(v_ids, date_trunc('month', CURRENT_DATE)::date)
+          INTO v_res;
+        RETURN QUERY SELECT '5. Вызов под входом',
+            'ОК, карточек: ' || jsonb_array_length(COALESCE(v_res, '[]'::jsonb))
+            || ' (роль: ' || v_role || ')';
+    EXCEPTION WHEN OTHERS THEN
+        v_err := SQLERRM;
+        RETURN QUERY SELECT '5. Вызов под входом', 'ОШИБКА: ' || v_err;
+    END;
+
+    PERFORM set_config('request.jwt.claim.sub', '', false);
+    PERFORM set_config('request.jwt.claims', '', false);
 END;
 $$;
 
