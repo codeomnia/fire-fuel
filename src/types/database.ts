@@ -169,3 +169,79 @@ export interface FuelCalcPreview {
   fuel_left: number
   prev_fuel_left: number
 }
+
+/** Выезд в составе карточки эксплуатации (страница «Выезд»). */
+export interface VehicleCardTrip {
+  id: string
+  trip_date: string
+  work_description: string
+  city_km: number
+  highway_km: number
+  distance: number
+  pump_min: number
+  no_pump_min: number
+  shift_duty_min: number
+  odometer: number
+  odometer_start: number | null
+  fuel_filled: number
+  fuel_start: number | null
+  fuel_used: number | null
+  fuel_left: number | null
+  fuel_left_manual: boolean
+  fuel_left_calculated: number | null
+  fuel_used_manual: boolean
+  season_override: Season | null
+  applied_order_id: string | null
+  applied_season: Season | null
+  created_by: string | null
+  created_at: string
+}
+
+/** Карточка эксплуатации по автомобилю за отчётный месяц. */
+export interface VehicleCard {
+  vehicle_id: string
+  plate: string
+  brand: string
+  vehicle_type: string
+  fuel_type: string
+  tank_capacity: number | null
+  unit_name: string
+  /** Остаток топлива на 1-е число отчётного месяца, л */
+  opening_fuel: number
+  /** Показания спидометра в начале месяца, км */
+  opening_odometer: number
+  /** Идентификатор записи месячного учёта (если месяц зафиксирован в базе) */
+  balance_id: string | null
+  /** true — для машины есть запись месячного учёта */
+  has_opening: boolean
+  opening_fuel_manual: boolean
+  opening_odometer_manual: boolean
+  /** Заправлено за месяц по выездам, л */
+  filled_auto: number
+  /** Заправлено за месяц с учётом ручного значения, л */
+  filled_total: number
+  filled_manual: boolean
+  /** Фактически израсходовано за месяц, л */
+  used_total: number
+  /** Пройдено за месяц, км */
+  km_total: number
+  /** Отработано минут за месяц */
+  minutes_total: number
+  /** Остаток в баке на 1-е число следующего месяца, л */
+  closing_fuel: number
+  /** Спидометр в конце месяца, км */
+  closing_odometer: number
+  last_trip_date: string | null
+  trips_count: number
+  trips: VehicleCardTrip[]
+}
+
+/** Данные для сохранения контрольных точек месяца. */
+export interface MonthOpeningSave {
+  /** 'current' — текущий отчётный месяц, 'next' — следующий месяц */
+  scope: 'current' | 'next'
+  openingFuel?: number
+  openingOdometer?: number
+  monthFuelFilled?: number
+  monthFuelFilledManual?: boolean
+}

@@ -1,0 +1,281 @@
+import { supabase } from '@/lib/supabase'
+import type { MonthOpeningSave, Vehicle, VehicleCard, VehicleCardTrip } from '@/types/database'
+
+export const MONTH_NAMES = [
+  'январь', 'февраль', 'март', 'апрель', 'май', 'июнь',
+  'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь',
+]
+
+export function currentMonth(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
+
+export function monthLabel(month: string): string {
+  const [y, m] = month.split('-').map(Number)
+  return m >= 1 && m <= 12 ? `${MONTH_NAMES[m - 1]} ${y}` : month
+}
+
+export function monthBounds(month: string): { start: string; next: string } {
+  const [y, m] = month.split('-').map(Number)
+  const start = `${y}-${String(m).padStart(2, '0')}-01`
+  const d = new Date(Date.UTC(y, m, 1))
+  const next = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-01`
+  return { start, next }
+}
+
+export function shiftMonth(month: string, delta: number): string {
+  const [y, m] = month.split('-').map(Number)
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1))
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
+/** Госномер без пробелов: в базе «МВД 411», в карточках Excel — «МВД411». */
+export function normalizePlate(plate: string): string {
+  return plate.replace(/\s+/g, '').toUpperCase()
+}
+
+export function plural(n: number, forms: [string, string, string]): string {
+  const mod10 = n % 10
+  const mod100 = n % 100
+  if (mod10 === 1 && mod100 !== 11) return forms[0]
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return forms[1]
+  return forms[2]
+}
+
+export function fmtNum(value: number | null | undefined, digits = 3): string {
+  if (value == null || Number.isNaN(value)) return '—'
+  return value.toLocaleString('ru-RU', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })
+}
+
+export function fmtDate(value: string): string {
+  const [y, m, d] = value.slice(0, 10).split('-')
+  return d && m && y ? `${d}.${m}.${y}` : value
+}
+
+export function seasonOf(date: string): 'summer' | 'winter' {
+  const m = Number(date.slice(5, 7))
+  return m >= 4 && m <= 10 ? 'summer' : 'winter'
+}
+
+export function seasonLabel(season: 'summer' | 'winter'): string {
+  return season === 'winter' ? 'зимний (ноя–мар)' : 'летний (апр–окт)'
+}
+
+export type CardsResult = {
+  cards: Record<string, VehicleCard>
+  /** true — данные пришли одной функцией из базы, false — запасной режим */
+  viaRpc: boolean
+}
+
+/**
+ * Загружает карточки всех машин за месяц.
+ * Основной путь — одна функция vehicle_cards_month (после применения миграции).
+ * Если функции в базе ещё нет, работает запасной режим: выезды месяца и месячные
+ * остатки собираются обычными запросами.
+ */
+export async function loadVehicleCards(vehicleIds: string[], month: string): Promise<CardsResult> {
+  if (vehicleIds.length === 0) return { cards: {}, viaRpc: false }
+
+  const { data, error } = await supabase.rpc('vehicle_cards_month', {
+    p_vehicle_ids: vehicleIds,
+    p_month: month,
+  })
+
+  if (!error && Array.isArray(data)) {
+    const cards: Record<string, VehicleCard> = {}
+    for (const raw of data as unknown as VehicleCard[]) {
+      if (raw && raw.vehicle_id) cards[raw.vehicle_id] = raw
+    }
+    return { cards, viaRpc: true }
+  }
+
+  console.warn('vehicle_cards_month недоступна, запасной режим:', error?.message)
+  const cards = await loadCardsFallback(vehicleIds, month)
+  return { cards, viaRpc: false }
+}
+
+type BalanceRow = {
+  id: string
+  vehicle_id: string
+  month_start: string
+  opening_fuel: number
+  opening_odometer: number
+  opening_fuel_manual: boolean
+  opening_odometer_manual: boolean
+  month_fuel_filled: number | null
+  month_fuel_filled_manual: boolean
+}
+
+async function loadCardsFallback(
+  vehicleIds: string[],
+  month: string
+): Promise<Record<string, VehicleCard>> {
+  const { start, next } = monthBounds(month)
+
+  const [tripsRes, balancesRes, vehiclesRes] = await Promise.all([
+    supabase
+      .from('v_trips_detailed')
+      .select('*')
+      .in('vehicle_id', vehicleIds)
+      .gte('trip_date', start)
+      .lt('trip_date', next),
+    supabase
+      .from('vehicle_monthly_balances')
+      .select('*')
+      .in('vehicle_id', vehicleIds)
+      .eq('month_start', start),
+    supabase
+      .from('vehicles')
+      .select('id, plate, brand, vehicle_type, fuel_type, tank_capacity, unit_id, unit:units(name)')
+      .in('id', vehicleIds),
+  ])
+
+  const vehicles = (vehiclesRes.data ?? []) as unknown as (Vehicle & {
+    unit?: { name: string } | null
+  })[]
+  const trips = (tripsRes.data ?? []) as unknown as (VehicleCardTrip & {
+    vehicle_id: string
+  })[]
+  const balances = (balancesRes.data ?? []) as unknown as BalanceRow[]
+
+  const balanceByVehicle = new Map(balances.map((b) => [b.vehicle_id, b]))
+  const tripsByVehicle = new Map<string, VehicleCardTrip[]>()
+  for (const t of trips) {
+    const list = tripsByVehicle.get(t.vehicle_id) ?? []
+    list.push(t)
+    tripsByVehicle.set(t.vehicle_id, list)
+  }
+
+  // Для машин без месячной записи начало берём из предыдущего выезда.
+  const withoutBalance = vehicles.filter((v) => !balanceByVehicle.has(v.id))
+  const previous = await Promise.all(
+    withoutBalance.map(async (v) => {
+      const [fuelRes, odoRes] = await Promise.all([
+        supabase.rpc('get_previous_fuel_left', { p_vehicle_id: v.id, p_trip_date: start }),
+        supabase.rpc('get_previous_odometer', { p_vehicle_id: v.id, p_trip_date: start }),
+      ])
+      return {
+        id: v.id,
+        fuel: Number(fuelRes.data ?? 0),
+        odometer: Number(odoRes.data ?? 0),
+      }
+    })
+  )
+  const previousByVehicle = new Map(previous.map((p) => [p.id, p]))
+
+  const cards: Record<string, VehicleCard> = {}
+  for (const v of vehicles) {
+    const own = (tripsByVehicle.get(v.id) ?? []).sort((a, b) =>
+      a.trip_date === b.trip_date
+        ? a.created_at.localeCompare(b.created_at)
+        : a.trip_date.localeCompare(b.trip_date)
+    )
+    const balance = balanceByVehicle.get(v.id)
+    const prev = previousByVehicle.get(v.id)
+    const last = own.length > 0 ? own[own.length - 1] : null
+
+    const filledAuto = own.reduce((sum, t) => sum + Number(t.fuel_filled ?? 0), 0)
+    const usedTotal = own.reduce((sum, t) => sum + Number(t.fuel_used ?? 0), 0)
+    const kmTotal = own.reduce((sum, t) => sum + Number(t.distance ?? 0), 0)
+    const minutesTotal = own.reduce(
+      (sum, t) =>
+        sum + Number(t.pump_min ?? 0) + Number(t.no_pump_min ?? 0) + Number(t.shift_duty_min ?? 0),
+      0
+    )
+
+    const openingFuel = Number(balance?.opening_fuel ?? prev?.fuel ?? 0)
+    const openingOdometer = Number(balance?.opening_odometer ?? prev?.odometer ?? 0)
+    const filledManual = Boolean(balance?.month_fuel_filled_manual)
+
+    cards[v.id] = {
+      vehicle_id: v.id,
+      plate: v.plate,
+      brand: v.brand,
+      vehicle_type: v.vehicle_type,
+      fuel_type: v.fuel_type,
+      tank_capacity: v.tank_capacity == null ? null : Number(v.tank_capacity),
+      unit_name: v.unit?.name ?? '',
+      balance_id: balance?.id ?? null,
+      has_opening: Boolean(balance),
+      opening_fuel: openingFuel,
+      opening_odometer: openingOdometer,
+      opening_fuel_manual: Boolean(balance?.opening_fuel_manual),
+      opening_odometer_manual: Boolean(balance?.opening_odometer_manual),
+      filled_auto: filledAuto,
+      filled_total: filledManual ? Number(balance?.month_fuel_filled ?? 0) : filledAuto,
+      filled_manual: filledManual,
+      used_total: usedTotal,
+      km_total: kmTotal,
+      minutes_total: minutesTotal,
+      closing_fuel: Number(last?.fuel_left ?? openingFuel),
+      closing_odometer: Number(last?.odometer ?? openingOdometer),
+      last_trip_date: last?.trip_date ?? null,
+      trips_count: own.length,
+      trips: own,
+    }
+  }
+
+  return cards
+}
+
+/** Остаток топлива и спидометр перед выездом (точные значения базы). */
+export async function fetchPreviousState(
+  vehicleId: string,
+  tripDate: string
+): Promise<{ fuel: number; odometer: number }> {
+  const [fuelRes, odoRes] = await Promise.all([
+    supabase.rpc('get_previous_fuel_left', { p_vehicle_id: vehicleId, p_trip_date: tripDate }),
+    supabase.rpc('get_previous_odometer', { p_vehicle_id: vehicleId, p_trip_date: tripDate }),
+  ])
+  return {
+    fuel: Number(fuelRes.data ?? 0),
+    odometer: Number(odoRes.data ?? 0),
+  }
+}
+
+/**
+ * Сохраняет контрольные точки месяца.
+ * scope 'current' — текущий отчётный месяц, scope 'next' — месяц, следующий за ним.
+ */
+export async function saveMonthOpening(
+  vehicleId: string,
+  month: string,
+  payload: MonthOpeningSave,
+  userId: string | null,
+  balanceId?: string | null
+): Promise<{ error: string | null }> {
+  const target = payload.scope === 'next' ? shiftMonth(month, 1) : month
+  const { start } = monthBounds(target)
+
+  const row: Record<string, unknown> = {
+    vehicle_id: vehicleId,
+    month_start: start,
+    updated_by: userId,
+  }
+  // id передаём только для текущего месяца: для следующего месяца запись может ещё не существовать
+  if (payload.scope === 'current' && balanceId) row.id = balanceId
+  else row.created_by = userId
+
+  if (payload.openingFuel != null) {
+    row.opening_fuel = payload.openingFuel
+    row.opening_fuel_manual = true
+  }
+  if (payload.openingOdometer != null) {
+    row.opening_odometer = payload.openingOdometer
+    row.opening_odometer_manual = true
+  }
+  if (payload.monthFuelFilled != null) {
+    row.month_fuel_filled = payload.monthFuelFilled
+    row.month_fuel_filled_manual = payload.monthFuelFilledManual ?? true
+  }
+
+  const { error } = await supabase
+    .from('vehicle_monthly_balances')
+    .upsert(row as never, { onConflict: 'vehicle_id,month_start' })
+
+  return { error: error ? error.message : null }
+}
