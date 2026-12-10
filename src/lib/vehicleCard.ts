@@ -65,10 +65,20 @@ export function seasonLabel(season: 'summer' | 'winter'): string {
   return season === 'winter' ? 'зимний (ноя–мар)' : 'летний (апр–окт)'
 }
 
+/** Ошибка вызова функции карточек в базе (показывается пользователю). */
+export type RpcError = {
+  code: string | null
+  message: string
+  details?: string | null
+  hint?: string | null
+}
+
 export type CardsResult = {
   cards: Record<string, VehicleCard>
   /** true — данные пришли одной функцией из базы, false — запасной режим */
   viaRpc: boolean
+  /** Текст ошибки вызова функции карточек (null, если вызова не было) */
+  error?: RpcError | null
 }
 
 /**
@@ -78,11 +88,12 @@ export type CardsResult = {
  * остатки собираются обычными запросами.
  */
 export async function loadVehicleCards(vehicleIds: string[], month: string): Promise<CardsResult> {
-  if (vehicleIds.length === 0) return { cards: {}, viaRpc: false }
+  if (vehicleIds.length === 0) return { cards: {}, viaRpc: false, error: null }
 
   const { data, error } = await supabase.rpc('vehicle_cards_month', {
     p_vehicle_ids: vehicleIds,
-    p_month: month,
+    // дату передаём полной: параметр функции объявлен как DATE
+    p_month: `${month}-01`,
   })
 
   if (!error && Array.isArray(data)) {
@@ -90,12 +101,18 @@ export async function loadVehicleCards(vehicleIds: string[], month: string): Pro
     for (const raw of data as unknown as VehicleCard[]) {
       if (raw && raw.vehicle_id) cards[raw.vehicle_id] = raw
     }
-    return { cards, viaRpc: true }
+    return { cards, viaRpc: true, error: null }
   }
 
-  console.warn('vehicle_cards_month недоступна, запасной режим:', error?.message)
+  const rpcError: RpcError = {
+    code: error?.code ?? null,
+    message: error?.message ?? 'Неизвестная ошибка вызова функции карточек',
+    details: error?.details ?? null,
+    hint: error?.hint ?? null,
+  }
+  console.warn('vehicle_cards_month недоступна, запасной режим:', rpcError)
   const cards = await loadCardsFallback(vehicleIds, month)
-  return { cards, viaRpc: false }
+  return { cards, viaRpc: false, error: rpcError }
 }
 
 type BalanceRow = {

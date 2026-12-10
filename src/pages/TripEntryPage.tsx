@@ -16,6 +16,7 @@ import {
   monthLabel,
   saveMonthOpening,
   shiftMonth,
+  type RpcError,
 } from '@/lib/vehicleCard'
 
 function errorText(message: string): string {
@@ -37,6 +38,7 @@ export default function TripEntryPage() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [cards, setCards] = useState<Record<string, VehicleCard>>({})
   const [viaRpc, setViaRpc] = useState(true)
+  const [rpcError, setRpcError] = useState<RpcError | null>(null)
   const [loadingVehicles, setLoadingVehicles] = useState(true)
   const [loadingCards, setLoadingCards] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -78,6 +80,7 @@ export default function TripEntryPage() {
     )
     setCards(result.cards)
     setViaRpc(result.viaRpc)
+    setRpcError(result.error ?? null)
   }, [vehicles, month])
 
   useEffect(() => {
@@ -94,6 +97,7 @@ export default function TripEntryPage() {
       if (cancelled) return
       setCards(result.cards)
       setViaRpc(result.viaRpc)
+      setRpcError(result.error ?? null)
       setLoadingCards(false)
     })
     return () => {
@@ -324,8 +328,20 @@ export default function TripEntryPage() {
 
       {!viaRpc && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 dark:border-[#6b5420] dark:bg-[#3a2a12] dark:text-[#ffdb92]">
-          Функция карточек в базе ещё не создана — данные собираются по одной машине. Примените миграцию
-          20261209000001_vehicle_card_month.sql в Supabase, чтобы карточки загружались одним запросом.
+          {rpcError?.code === 'PGRST202' ? (
+            <>
+              Функция карточек в базе ещё не создана — данные собираются по одной машине. Примените
+              миграцию 20261209000002_vehicle_card_month_robust.sql в Supabase, чтобы карточки
+              загружались одним запросом.
+            </>
+          ) : (
+            <>
+              Карточки показаны в запасном режиме (собраны по одной машине). Ошибка вызова функции
+              карточек: {rpcError?.message ?? 'неизвестная ошибка'}
+              {rpcError?.code ? ' (код ' + rpcError.code + ')' : ''}. Текст ошибки нужно передать
+              разработчику.
+            </>
+          )}
         </div>
       )}
 
