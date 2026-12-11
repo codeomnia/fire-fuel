@@ -56,11 +56,17 @@ ALTER TABLE public.trips ADD COLUMN IF NOT EXISTS fuel_left_calculated NUMERIC(1
 -- Исторические строки, где пробег лежит только в distance: переносим его
 -- в city_km. Если distance — генерируемая колонка, при нулевых city/highway
 -- она тоже равна нулю, поэтому условие distance > 0 её не затрагивает.
+-- Триггеры на время переноса отключаем: иначе старая методика пересчитает
+-- расход и остатки до того, как будут заменены функции и нормы.
+ALTER TABLE public.trips DISABLE TRIGGER USER;
+
 UPDATE public.trips
    SET city_km = distance
  WHERE COALESCE(city_km, 0) = 0
    AND COALESCE(highway_km, 0) = 0
    AND distance > 0;
+
+ALTER TABLE public.trips ENABLE TRIGGER USER;
 
 DROP VIEW IF EXISTS public.v_trips_detailed;
 
