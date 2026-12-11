@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Check, Fuel, Pencil, X } from 'lucide-react'
 import type { MonthOpeningSave, Vehicle, VehicleCard } from '@/types/database'
-import { fmtNum, monthLabel, normalizePlate, shiftMonth } from '@/lib/vehicleCard'
+import { monthLabel, normalizePlate, shiftMonth } from '@/lib/vehicleCard'
+import { usePrecision } from '@/hooks/usePrecision'
 
 type Props = {
   vehicle: Vehicle
@@ -26,9 +27,15 @@ function Badge({ children, tone = 'muted' }: { children: React.ReactNode; tone?:
 }
 
 export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOpening }: Props) {
+  const { decimals, toggle } = usePrecision()
   const [edit, setEdit] = useState<EditKey>(null)
   const [draft, setDraft] = useState('')
   const [manualFilled, setManualFilled] = useState(false)
+
+  const fmt = (v: number | null | undefined, d?: number) => {
+    const n = Number(v ?? 0)
+    return n.toLocaleString('ru-RU', { minimumFractionDigits: d ?? decimals, maximumFractionDigits: d ?? decimals })
+  }
 
   const openingFuel = card?.opening_fuel ?? 0
   const openingOdometer = card?.opening_odometer ?? 0
@@ -119,9 +126,17 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
         <div className="flex flex-wrap items-center gap-1.5">
           {vehicle.fuel_type && <Badge>{vehicle.fuel_type}</Badge>}
           {vehicle.tank_capacity != null && (
-            <Badge>бак {fmtNum(Number(vehicle.tank_capacity), 0)} л</Badge>
+            <Badge>бак {fmt(Number(vehicle.tank_capacity), 0)} л</Badge>
           )}
           <Badge>{monthLabel(month)}</Badge>
+          <button
+            type="button"
+            onClick={toggle}
+            className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-600 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#9b8c86] dark:hover:bg-[#332c29]"
+            title="Переключить точность: сотые / тысячные"
+          >
+            {decimals === 2 ? '0.00' : '0.000'}
+          </button>
         </div>
       </div>
 
@@ -134,7 +149,7 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
             <div className="mt-1.5 flex items-end justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={valueCls}>
-                  {fmtNum(openingFuel)} <span className="text-sm font-bold">л</span>
+                  {fmt(openingFuel)} <span className="text-sm font-bold">л</span>
                 </span>
                 {card?.opening_fuel_manual && <Badge tone="manual">вручную</Badge>}
               </div>
@@ -162,7 +177,7 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
             <div className="mt-1.5 flex items-end justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={valueCls}>
-                  {fmtNum(filledTotal)} <span className="text-sm font-bold">л</span>
+                  {fmt(filledTotal)} <span className="text-sm font-bold">л</span>
                 </span>
                 <Badge tone={card?.filled_manual ? 'manual' : 'muted'}>
                   {card?.filled_manual ? 'вручную' : 'по выездам'}
@@ -173,7 +188,7 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
           )}
           {card?.filled_manual && (
             <div className="mt-1 text-[11px] text-gray-500 dark:text-[#b3a49e]">
-              по выездам: {fmtNum(filledAuto)} л
+              по выездам: {fmt(filledAuto)} л
             </div>
           )}
         </div>
@@ -187,7 +202,7 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={valueCls}>
-                    {fmtNum(closingFuel)} <span className="text-sm font-bold">л</span>
+                    {fmt(closingFuel)} <span className="text-sm font-bold">л</span>
                   </span>
                 </div>
                 <div className="mt-1 text-[11px] text-gray-500 dark:text-[#b3a49e]">
@@ -226,7 +241,7 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
               ) : (
                 <div className="flex items-center gap-1">
                   <span className="text-lg font-extrabold leading-none text-gray-900 dark:text-[#faf6f4]">
-                    {fmtNum(openingOdometer, 0)}
+                    {fmt(openingOdometer, 0)}
                   </span>
                   {pencil('openingOdometer', openingOdometer, 'Изменить показания в начале месяца')}
                 </div>
@@ -235,7 +250,7 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
             <div>
               <div className="text-[11px] text-gray-500 dark:text-[#b3a49e]">в конце мес.</div>
               <div className="text-lg font-extrabold leading-none text-gray-900 dark:text-[#faf6f4]">
-                {fmtNum(closingOdometer, 0)}
+                {fmt(closingOdometer, 0)}
               </div>
             </div>
           </div>
@@ -252,9 +267,9 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-[#b3a49e]">
         <span className="inline-flex items-center gap-1">
-          <Fuel size={13} /> Израсходовано за месяц: {fmtNum(card?.used_total ?? 0)} л
+          <Fuel size={13} /> Израсходовано за месяц: {fmt(card?.used_total ?? 0)} л
         </span>
-        <span>Пройдено: {fmtNum(card?.km_total ?? 0, 0)} км</span>
+        <span>Пройдено: {fmt(card?.km_total ?? 0, 0)} км</span>
         <span>
           Выездов: {card?.trips_count ?? 0}
           {card?.last_trip_date
