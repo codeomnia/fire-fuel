@@ -49,7 +49,7 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
     <div className="card p-0 overflow-hidden">
       <div className="border-b border-gray-100 px-4 py-3 dark:border-[#332c29]">
         <h3 className="font-semibold text-gray-800 dark:text-[#f1e9e5]">Выезды за месяц ({trips.length})</h3>
-        <p className="text-xs text-gray-500 dark:text-[#b3a49e]">Клик по строке — редактирование. Итоги закреплены внизу.</p>
+        <p className="text-xs text-gray-500 dark:text-[#b3a49e]">Клик по строке — редактирование. Итоги закреплены внизу (на десктопе).</p>
       </div>
 
       {trips.length === 0 ? (
@@ -176,7 +176,8 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
             </table>
           </div>
 
-          <div className="sticky bottom-0 z-10 bg-gradient-to-t from-gray-100 to-gray-50 dark:from-[#1a1614] dark:to-[#241f1c] border-t-2 border-primary-300 dark:border-primary-700 shadow-[0_-4px_12px_rgba(0,0,0,0.1)]">
+          {/* Итоги: на десктопе прилипают к низу, на мобильном — в потоке (иначе накладываются на fixed-меню) */}
+          <div className="md:sticky md:bottom-0 z-10 bg-gradient-to-t from-gray-100 to-gray-50 dark:from-[#1a1614] dark:to-[#241f1c] border-t-2 border-primary-300 dark:border-primary-700 md:shadow-[0_-4px_12px_rgba(0,0,0,0.1)]">
             <div className="px-4 py-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
