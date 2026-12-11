@@ -108,7 +108,6 @@ export default function TripForm({
   const [km, setKm] = useState('')
   const [pumpMin, setPumpMin] = useState('')
   const [noPumpMin, setNoPumpMin] = useState('')
-  // ФИКС 1: автозаполнение смены при ПЕРВОМ рендере (было '' → расход 0)
   const [shiftMin, setShiftMin] = useState(() => (shiftNorm > 0 ? String(shiftNorm) : ''))
   const [odometer, setOdometer] = useState('')
   const [odoStart, setOdoStart] = useState('')
@@ -289,17 +288,16 @@ export default function TripForm({
   const inputCls = 'input !min-h-[40px] !py-1.5 !text-sm'
   const labelCls = 'label !mb-1 !text-xs'
 
-  // ФИКС 2: не дублируем сезон, если он уже в номере приказа
   const seasonWord = preview?.season === 'winter' ? 'зима' : 'лето'
   const orderHasSeason = !!orderNumber && /зим|лет/i.test(orderNumber)
   const showSeason = !orderHasSeason
 
   return (
     <form onSubmit={handleSubmit} className="sticky top-0 z-10 bg-white/95 dark:bg-[#1e1a18]/95 backdrop-blur border-b-2 border-primary-200 dark:border-primary-800 shadow-lg">
-      {/* STICKY BAR: контекст + месяц (кнопка точности убрана отсюда) */}
+      {/* STICKY BAR */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-gradient-to-r from-primary-50 to-white dark:from-[#351615] dark:to-[#1e1a18] border-b border-primary-100 dark:border-primary-900">
         <div className="flex items-center gap-2 text-sm">
-          <span className="text-lg">🚗</span>
+          <span className="text-lg">🚒</span>
           <span className="font-bold text-gray-900 dark:text-[#faf6f4]">{vehicle.plate}</span>
           <span className="text-gray-500 dark:text-[#9b8c86]">·</span>
           <span className="text-gray-600 dark:text-[#c9bbb5]">{date}</span>
@@ -425,7 +423,7 @@ export default function TripForm({
           </div>
         </div>
 
-        {/* Предпросмотр + ПЕРЕМЕЩЁННАЯ кнопка точности */}
+        {/* Предпросмотр + кнопка точности */}
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <div className="flex items-center gap-1.5 text-gray-600 dark:text-[#c9bbb5]">
             <Fuel size={14} />
@@ -445,7 +443,7 @@ export default function TripForm({
           )}
           {odoError && <span className="flex items-center gap-1 text-sm font-semibold text-red-600"><AlertCircle size={14} /> Спидометр «конец» меньше «начала»</span>}
 
-          {/* Кнопка точности — теперь здесь, залитая и подписанная */}
+          {/* Кнопка точности — залитая синяя */}
           <button
             type="button"
             onClick={toggle}
@@ -457,7 +455,7 @@ export default function TripForm({
           </button>
         </div>
 
-        {/* Доп. настройки — свёрнуты по умолчанию */}
+        {/* Доп. настройки */}
         <details className="text-sm">
           <summary className="cursor-pointer text-xs text-gray-500 hover:text-gray-700 dark:text-[#9b8c86] dark:hover:text-[#b3a49e]">
             ⚙️ Дополнительно (сезон, ручной замер)
