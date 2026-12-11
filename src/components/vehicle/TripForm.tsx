@@ -48,7 +48,7 @@ type Props = {
   editing: VehicleCardTrip | null
   canEdit: boolean
   busy: boolean
-  onSubmit: (payload: TripPayload, saveAndNew?: boolean) => Promise<void>
+  onSubmit: (payload: TripPayload) => Promise<void>
   onCancelEdit: () => void
   onOpenBatchShift?: () => void
   onChangeMonth?: (month: string) => void
@@ -66,13 +66,6 @@ function defaultDate(month: string): string {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
   }
   return `${month}-01`
-}
-
-function nextDate(current: string, month: string): string {
-  const d = new Date(current)
-  d.setDate(d.getDate() + 1)
-  const next = d.toISOString().slice(0, 10)
-  return next.startsWith(month) ? next : current
 }
 
 function splitDescription(description: string): { preset: string; place: string } {
@@ -245,6 +238,19 @@ export default function TripForm({
     ...(manualLeftOn ? { fuel_left_manual: true, fuel_left: parseFloat(manualLeft) } : {}),
   })
 
+  const clearForm = () => {
+    // Очищаем поля, но НЕ меняем дату — за смену может быть много выездов
+    setPlace('')
+    setKm('')
+    setPumpMin('')
+    setNoPumpMin('')
+    setShiftMin(preset === 'shift' ? String(shiftNorm) : '')
+    setFilled('')
+    setManualLeftOn(false)
+    setManualLeft('')
+    odoEndEditedRef.current = false
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!canEdit || !date || !workDescription.trim()) return
@@ -254,35 +260,16 @@ export default function TripForm({
 
     setSaveState('saving')
     try {
-      await onSubmit(buildPayload(), false)
+      await onSubmit(buildPayload())
       setSaveState('success')
-      setTimeout(() => setSaveState('idle'), 1200)
-    } catch { setSaveState('idle') }
-  }
-
-  const handleSaveAndNew = async () => {
-    if (!canEdit || !date || !workDescription.trim()) return
-    if (odometer === '' || odoStart === '' || odoError) return
-    if (startFuel === '') return
-
-    setSaveState('saving')
-    try {
-      await onSubmit(buildPayload(), true)
-      setSaveState('success')
+      // После сохранения: очищаем поля, но оставляем ту же дату
       setTimeout(() => {
         setSaveState('idle')
-        setPlace('')
-        setKm('')
-        setPumpMin('')
-        setNoPumpMin('')
-        setShiftMin(preset === 'shift' ? String(shiftNorm) : '')
-        setFilled('')
-        setManualLeftOn(false)
-        setManualLeft('')
-        setDate(nextDate(date, month))
-        odoEndEditedRef.current = false
+        clearForm()
       }, 400)
-    } catch { setSaveState('idle') }
+    } catch {
+      setSaveState('idle')
+    }
   }
 
   const inputCls = 'input !min-h-[40px] !py-1.5 !text-sm'
@@ -409,17 +396,12 @@ export default function TripForm({
             <label className={labelCls}>Заправлено, л</label>
             <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={filled} onChange={(e) => setFilled(e.target.value)} />
           </div>
-          <div className="sm:col-span-2 flex flex-col gap-1">
+          <div className="sm:col-span-2 flex items-end">
             <button type="submit" className="btn-primary w-full !min-h-[40px] !text-sm font-bold relative overflow-hidden" disabled={busy || !canEdit || odoError || saveState !== 'idle'}>
               {saveState === 'saving' && <span className="absolute inset-0 flex items-center justify-center bg-primary-700"><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /></span>}
               {saveState === 'success' && <span className="absolute inset-0 flex items-center justify-center bg-emerald-600"><span className="text-white text-lg">✓</span></span>}
               <span className={saveState !== 'idle' ? 'opacity-0' : ''}>{editing ? 'Сохранить правку' : 'Сохранить'}</span>
             </button>
-            {!editing && (
-              <button type="button" onClick={handleSaveAndNew} className="btn-secondary w-full !min-h-[32px] !text-xs" disabled={busy || !canEdit || odoError || saveState !== 'idle'} title="Сохранить и сразу открыть форму для следующего выезда">
-                Сохранить и ещё +
-              </button>
-            )}
           </div>
         </div>
 
@@ -443,7 +425,7 @@ export default function TripForm({
           )}
           {odoError && <span className="flex items-center gap-1 text-sm font-semibold text-red-600"><AlertCircle size={14} /> Спидометр «конец» меньше «начала»</span>}
 
-          {/* Кнопка точности — залитая синяя */}
+          {/* Кнопка точности */}
           <button
             type="button"
             onClick={toggle}
