@@ -370,7 +370,7 @@ export default function TripEntryPage() {
           <VehicleTripsTable
             trips={trips}
             canEdit={canEditTrip}
-            canDelete={isAdmin}
+            canDelete={canEditTrip}
             onEdit={(trip) => {
               setEditingTrip(trip)
               window.scrollTo({ top: 0, behavior: 'smooth' })
