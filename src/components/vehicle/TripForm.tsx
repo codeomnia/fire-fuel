@@ -101,7 +101,6 @@ export default function TripForm({
   month,
   editing,
   canEdit,
-  busy,
   onSubmit,
   onCancelEdit,
   onOpenBatchShift,
