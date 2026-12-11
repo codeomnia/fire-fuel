@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Clock, Fuel, Save, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Season, Vehicle, VehicleCard, VehicleCardTrip } from '@/types/database'
-import { fetchPreviousState, fmtNum, monthLabel, seasonLabel, seasonOf } from '@/lib/vehicleCard'
+import { fetchPreviousState, monthLabel, seasonLabel, seasonOf } from '@/lib/vehicleCard'
+import { usePrecision } from '@/hooks/usePrecision'
 
 const WORK_PRESETS = ['Смена караула', 'Пожар', 'ПТУ', 'Занятия', 'ПТЗ', 'Прочее']
 
@@ -67,6 +68,12 @@ export default function TripForm({
   onSubmit,
   onCancelEdit,
 }: Props) {
+  const { decimals } = usePrecision()
+  const fmt = (v: number | null | undefined, d?: number) => {
+    const n = Number(v ?? 0)
+    return n.toLocaleString('ru-RU', { minimumFractionDigits: d ?? decimals, maximumFractionDigits: d ?? decimals })
+  }
+
   const [date, setDate] = useState(() => defaultDate(month))
   const [preset, setPreset] = useState('Смена караула')
   const [place, setPlace] = useState('')
@@ -88,12 +95,10 @@ export default function TripForm({
 
   const odoEndEditedRef = useRef(false)
 
-  // Дата всегда внутри выбранного отчётного месяца.
   useEffect(() => {
     setDate((cur) => (cur.startsWith(month) ? cur : defaultDate(month)))
   }, [month])
 
-  // Заполнение формы при редактировании существующего выезда.
   useEffect(() => {
     if (!editing) return
     const parts = splitDescription(editing.work_description || '')
@@ -116,7 +121,6 @@ export default function TripForm({
     odoEndEditedRef.current = true
   }, [editing])
 
-  // Начальные значения берём из базы: остаток топлива и спидометр перед выездом.
   useEffect(() => {
     if (editing) return
     let cancelled = false
@@ -134,7 +138,6 @@ export default function TripForm({
     }
   }, [vehicle.id, date, editing])
 
-  // Предпросмотр расхода по нормам.
   useEffect(() => {
     if (!date) {
       setPreview(null)
@@ -191,7 +194,6 @@ export default function TripForm({
   const totalKm = num(cityKm) + num(highwayKm)
   const usedVal = preview?.fuelUsed ?? 0
   const startVal = num(startFuel)
-  // Как в эксплуатационной карточке: расход точный, остаток — до сотых.
   const calcLeft = Math.round((startVal + num(filled) - usedVal) * 100) / 100
   const odoStartNum = parseFloat(odoStart)
   const odoEndNum = parseFloat(odometer)
@@ -275,8 +277,8 @@ export default function TripForm({
 
       {card && (
         <p className="text-xs text-gray-500 dark:text-[#b3a49e]">
-          За {monthLabel(month)} по этой машине: выездов {card.trips_count} · расход {fmtNum(card.used_total)} л ·
-          остаток в баке {fmtNum(card.closing_fuel)} л · пройдено {fmtNum(card.km_total, 0)} км
+          За {monthLabel(month)} по этой машине: выездов {card.trips_count} · расход {fmt(card.used_total)} л ·
+          остаток в баке {fmt(card.closing_fuel)} л · пройдено {fmt(card.km_total, 0)} км
         </p>
       )}
 
@@ -553,11 +555,11 @@ export default function TripForm({
           </div>
           <div className="rounded-lg bg-white p-2 dark:bg-[#1e1a18]">
             <div className="text-[11px] text-gray-500 dark:text-[#b3a49e]">Расход</div>
-            <div className="text-sm font-bold text-primary-700 dark:text-[#ffa294]">{fmtNum(usedVal)} л</div>
+            <div className="text-sm font-bold text-primary-700 dark:text-[#ffa294]">{fmt(usedVal)} л</div>
           </div>
           <div className="rounded-lg bg-white p-2 dark:bg-[#1e1a18]">
             <div className="text-[11px] text-gray-500 dark:text-[#b3a49e]">Заправлено</div>
-            <div className="text-sm font-bold text-gray-800 dark:text-[#f1e9e5]">{fmtNum(num(filled))} л</div>
+            <div className="text-sm font-bold text-gray-800 dark:text-[#f1e9e5]">{fmt(num(filled))} л</div>
           </div>
           <div
             className={`rounded-lg p-2 ${
@@ -570,7 +572,7 @@ export default function TripForm({
                 calcLeft < 0 ? 'text-red-700' : 'text-green-700 dark:text-[#86efac]'
               }`}
             >
-              {fmtNum(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft)} л
+              {fmt(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft)} л
             </div>
           </div>
         </div>
@@ -609,11 +611,11 @@ export default function TripForm({
             className="input"
             value={manualLeft}
             onChange={(e) => setManualLeft(e.target.value)}
-            placeholder={fmtNum(calcLeft)}
+            placeholder={fmt(calcLeft)}
             required
           />
           <p className="mt-1.5 text-sm text-gray-500 dark:text-[#b3a49e]">
-            По расчёту: {fmtNum(calcLeft)} л. Следующие выезды будут считаться от введённого остатка.
+            По расчёту: {fmt(calcLeft)} л. Следующие выезды будут считаться от введённого остатка.
           </p>
         </div>
       )}
