@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Fuel, X, Zap, Calendar, ChevronLeft, ChevronRight, Hash, MapPin, Gauge, Timer, Route } from 'lucide-react'
+import { AlertCircle, Fuel, X, Zap, Calendar, ChevronLeft, ChevronRight, Hash, MapPin, Gauge, Timer, Route, Check } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Season, Vehicle, VehicleCard, VehicleCardTrip } from '@/types/database'
 import { fetchPreviousState, monthLabel, shiftMonth } from '@/lib/vehicleCard'
@@ -76,22 +76,20 @@ function splitDescription(description: string): { preset: string; place: string 
   return { preset: 'other', place: description }
 }
 
-function Field({ icon: Icon, label, required, children, hint }: {
+function Field({ icon: Icon, label, required, children }: {
   icon?: any
   label: string
   required?: boolean
   children: React.ReactNode
-  hint?: string
 }) {
   return (
-    <div className="group">
+    <div>
       <label className="flex items-center gap-1 text-[10px] font-semibold text-gray-600 dark:text-[#b3a49e] mb-1 whitespace-nowrap">
         {Icon && <Icon size={11} className="text-gray-400 dark:text-[#9b8c86]" />}
         {label}
         {required && <span className="text-primary-600">*</span>}
       </label>
       {children}
-      {hint && <div className="mt-0.5 text-[9px] text-gray-400 dark:text-[#9b8c86]">{hint}</div>}
     </div>
   )
 }
@@ -101,6 +99,7 @@ export default function TripForm({
   month,
   editing,
   canEdit,
+  busy,
   onSubmit,
   onCancelEdit,
   onOpenBatchShift,
@@ -281,7 +280,7 @@ export default function TripForm({
         setFilled('')
         setManualLeftOn(false)
         setManualLeft('')
-      }, 400)
+      }, 500)
     } catch {
       setSaveState('idle')
     }
@@ -318,7 +317,7 @@ export default function TripForm({
               type="button"
               onClick={toggle}
               className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100 dark:border-blue-600 dark:bg-blue-900/30 dark:text-blue-300 transition-colors"
-              title="Переключить точность"
+              title="Переключить точность: сотые (0.00) или тысячные (0.000)"
             >
               <Hash size={12} />
               {decimals === 2 ? '0.00' : '0.000'} л
@@ -358,7 +357,7 @@ export default function TripForm({
           </div>
         </div>
 
-        {/* СТРОКА 1: Дата + Характер + Место */}
+        {/* Дата + Характер + Место */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
           <div className="sm:col-span-2">
             <Field icon={Calendar} label="Дата" required>
@@ -367,12 +366,12 @@ export default function TripForm({
           </div>
           <div className="sm:col-span-10">
             <Field label="Характер выезда" required>
-              <div className="flex flex-wrap gap-1">
+              <div className="flex flex-wrap gap-1.5">
                 {WORK_PRESETS.map((p) => (
-                  <button key={p.id} type="button" onClick={() => handlePresetChange(p.id)} className={`min-h-[36px] rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all ${preset === p.id ? 'bg-primary-700 text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>
+                  <button key={p.id} type="button" onClick={() => handlePresetChange(p.id)} className={`min-h-[36px] rounded-lg px-3 py-1.5 text-sm font-medium transition-all ${preset === p.id ? 'bg-primary-700 text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>
                     <span className="mr-1">{p.icon}</span>
                     {p.label}
-                    {p.autoFill && shiftNorm > 0 && !editing && <span className="ml-1 text-[9px] opacity-75">({shiftNorm})</span>}
+                    {p.autoFill && shiftNorm > 0 && !editing && <span className="ml-1 text-[10px] opacity-80">({shiftNorm})</span>}
                   </button>
                 ))}
               </div>
@@ -386,9 +385,7 @@ export default function TripForm({
           </div>
         </div>
 
-        {/* СТРОКА 2: ВСЕ ПОЛЯ В ОДНУ СТРОКУ (как в Excel) */}
-        {/* Десктоп: 12 колонок = 2+1+1+1+2+2+2+1 */}
-        {/* Мобильный: 2 поля в ряд */}
+        {/* ВСЕ ПОЛЯ ВВОДА В ОДНУ СТРОКУ (как в Excel) */}
         <div className="grid grid-cols-2 sm:grid-cols-12 gap-2">
           <div className="sm:col-span-2">
             <Field icon={Route} label="Пройдено, км">
@@ -406,7 +403,7 @@ export default function TripForm({
             </Field>
           </div>
           <div className="sm:col-span-1">
-            <Field icon={Timer} label="Смена, мин" hint={shiftNorm > 0 ? `${shiftNorm}` : undefined}>
+            <Field icon={Timer} label="Смена, мин">
               <input type="number" inputMode="decimal" min="0" step="0.001" className={`${inputCls} transition-all duration-500 ${autoFillFlash ? 'ring-2 ring-emerald-400 bg-emerald-50 dark:bg-emerald-900/20' : ''}`} placeholder="0" value={shiftMin} onChange={(e) => setShiftMin(e.target.value)} />
             </Field>
           </div>
@@ -425,18 +422,37 @@ export default function TripForm({
               <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={filled} onChange={(e) => setFilled(e.target.value)} />
             </Field>
           </div>
-          <div className="sm:col-span-1 flex items-end">
-            <button type="submit" className={`w-full !min-h-[38px] !text-xs font-bold relative overflow-hidden rounded-lg transition-all ${saveState === 'success' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-primary-700 hover:bg-primary-800 text-white'} disabled:opacity-50 disabled:cursor-not-allowed`}>
-              {saveState === 'saving' && <span className="absolute inset-0 flex items-center justify-center bg-primary-700"><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /></span>}
-              {saveState === 'success' && <span className="absolute inset-0 flex items-center justify-center bg-emerald-600"><span className="text-white text-sm">✓</span></span>}
-              <span className={`relative z-10 ${saveState !== 'idle' ? 'opacity-0' : ''}`}>
-                {editing ? '✏️' : '💾'}
-              </span>
-            </button>
-          </div>
+          <div className="sm:col-span-1" />
         </div>
 
-        {/* СТРОКА 3: Предпросмотр расхода */}
+        {/* КРУПНАЯ КНОПКА СОХРАНЕНИЯ С ПОДПИСЬЮ */}
+        <button
+          type="submit"
+          className={`w-full !min-h-[48px] text-base font-bold relative overflow-hidden rounded-xl transition-all flex items-center justify-center gap-2 ${
+            saveState === 'success'
+              ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-500/30'
+              : 'bg-primary-700 hover:bg-primary-800 text-white shadow-lg shadow-primary-500/30'
+          } disabled:opacity-50 disabled:cursor-not-allowed`}
+          disabled={busy || !canEdit || odoError || saveState !== 'idle'}
+        >
+          {saveState === 'saving' && (
+            <span className="absolute inset-0 flex items-center justify-center bg-primary-700">
+              <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+            </span>
+          )}
+          {saveState === 'success' ? (
+            <span className="relative z-10 flex items-center gap-2">
+              <Check size={20} /> Сохранено
+            </span>
+          ) : (
+            <span className={`relative z-10 flex items-center gap-2 ${saveState === 'saving' ? 'opacity-0' : ''}`}>
+              <Check size={20} />
+              {editing ? 'Сохранить правку' : 'Сохранить выезд'}
+            </span>
+          )}
+        </button>
+
+        {/* Предпросмотр расхода */}
         <div className={`rounded-lg border px-3 py-2 transition-colors ${calcLeft < 0 ? 'bg-red-50 border-red-200 dark:bg-red-900/20 dark:border-red-800' : 'bg-gradient-to-r from-emerald-50 to-green-50 border-emerald-200 dark:from-emerald-900/20 dark:to-green-900/20 dark:border-emerald-800'}`}>
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <div className="flex items-center gap-1.5">
