@@ -1,4 +1,5 @@
-import { Truck } from 'lucide-react'
+import { useState, useMemo } from 'react'
+import { Truck, Search } from 'lucide-react'
 import type { Vehicle, VehicleCard } from '@/types/database'
 import { normalizePlate, plural } from '@/lib/vehicleCard'
 
@@ -10,49 +11,119 @@ type Props = {
 }
 
 export default function VehicleTabs({ vehicles, cards, activeId, onSelect }: Props) {
+  const [query, setQuery] = useState('')
+
+  // Сортировка: сначала с выездами (по убыванию), потом без (по алфавиту)
+  const sorted = useMemo(() => {
+    return [...vehicles].sort((a, b) => {
+      const aCount = cards[a.id]?.trips_count ?? 0
+      const bCount = cards[b.id]?.trips_count ?? 0
+      const aHas = aCount > 0
+      const bHas = bCount > 0
+      if (aHas && !bHas) return -1
+      if (!aHas && bHas) return 1
+      if (aHas && bHas) return bCount - aCount
+      return a.plate.localeCompare(b.plate)
+    })
+  }, [vehicles, cards])
+
+  // Фильтрация по поиску
+  const filtered = useMemo(() => {
+    if (!query.trim()) return sorted
+    const q = query.trim().toLowerCase()
+    return sorted.filter((v) => {
+      const plate = normalizePlate(v.plate).toLowerCase()
+      const brand = (v.brand || '').toLowerCase()
+      const unit = (v.unit?.name || '').toLowerCase()
+      return plate.includes(q) || brand.includes(q) || unit.includes(q)
+    })
+  }, [sorted, query])
+
   if (vehicles.length === 0) return null
 
   return (
-    <div className="card p-3 sm:p-4">
-      <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-600 dark:text-[#c9bbb5]">
-        <Truck size={16} />
-        Автомобили ({vehicles.length})
+    <div className="card p-3 sm:p-4 space-y-3">
+      {/* Заголовок + поиск */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-sm font-semibold text-gray-600 dark:text-[#c9bbb5]">
+          <Truck size={16} />
+          Автомобили ({filtered.length}{filtered.length !== vehicles.length ? ` / ${vehicles.length}` : ''})
+        </div>
+        <div className="relative w-full sm:w-72">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            type="search"
+            placeholder="Поиск по номеру, марке, подразделению..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="input !pl-9 !min-h-[36px] !text-sm"
+          />
+        </div>
       </div>
-      <div className="flex snap-x gap-2 overflow-x-auto pb-1">
-        {vehicles.map((v) => {
+
+      {/* Десктоп: сетка 8 колонок */}
+      <div className="hidden md:grid md:grid-cols-8 gap-2">
+        {filtered.map((v) => {
           const active = v.id === activeId
-          const card = cards[v.id]
-          const count = card?.trips_count ?? 0
+          const count = cards[v.id]?.trips_count ?? 0
           return (
             <button
               key={v.id}
               type="button"
               onClick={() => onSelect(v.id)}
-              aria-current={active ? 'page' : undefined}
-              className={`w-[112px] shrink-0 snap-start rounded-xl border px-3 py-2 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+              className={`rounded-lg border px-2 py-2 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
                 active
-                  ? 'border-primary-500 bg-primary-50 shadow-soft dark:border-primary-400 dark:bg-[#351615]'
-                  : 'border-gray-200 bg-white hover:bg-gray-50 dark:border-[#332c29] dark:bg-[#1e1a18] dark:hover:bg-[#26211e]'
+                  ? 'border-primary-500 bg-primary-50 shadow-sm dark:border-primary-400 dark:bg-[#351615]'
+                  : 'border-gray-200 bg-white hover:bg-gray-50 hover:border-gray-300 dark:border-[#332c29] dark:bg-[#1e1a18] dark:hover:bg-[#26211e]'
               }`}
             >
-              <div
-                className={`text-sm font-extrabold leading-tight ${
-                  active ? 'text-primary-800 dark:text-[#ffd4cc]' : 'text-gray-800 dark:text-[#f1e9e5]'
-                }`}
-              >
+              <div className={`text-sm font-extrabold leading-tight truncate ${
+                active ? 'text-primary-800 dark:text-[#ffd4cc]' : 'text-gray-800 dark:text-[#f1e9e5]'
+              }`}>
+                {normalizePlate(v.plate)}
+              </div>
+              <div className={`mt-1 text-[10px] font-bold ${
+                count > 0
+                  ? 'text-primary-700 dark:text-[#ffa294]'
+                  : 'text-gray-400 dark:text-[#9b8c86]'
+              }`}>
+                {count > 0 ? `${count} ${plural(count, ['выезд', 'выезда', 'выездов'])}` : '—'}
+              </div>
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Мобильный: карусель */}
+      <div className="md:hidden flex snap-x gap-2 overflow-x-auto pb-1">
+        {filtered.map((v) => {
+          const active = v.id === activeId
+          const count = cards[v.id]?.trips_count ?? 0
+          return (
+            <button
+              key={v.id}
+              type="button"
+              onClick={() => onSelect(v.id)}
+              className={`w-[120px] shrink-0 snap-start rounded-xl border px-3 py-2 text-left transition ${
+                active
+                  ? 'border-primary-500 bg-primary-50 dark:border-primary-400 dark:bg-[#351615]'
+                  : 'border-gray-200 bg-white dark:border-[#332c29] dark:bg-[#1e1a18]'
+              }`}
+            >
+              <div className={`text-sm font-extrabold leading-tight truncate ${
+                active ? 'text-primary-800 dark:text-[#ffd4cc]' : 'text-gray-800 dark:text-[#f1e9e5]'
+              }`}>
                 {normalizePlate(v.plate)}
               </div>
               <div className="mt-0.5 truncate text-[11px] text-gray-500 dark:text-[#b3a49e]">
                 {v.brand}
               </div>
               <div className="mt-1.5">
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                    count > 0
-                      ? 'bg-primary-100 text-primary-800 dark:bg-[#431b19] dark:text-[#ffb8ad]'
-                      : 'bg-gray-100 text-gray-500 dark:bg-[#2b2521] dark:text-[#9b8c86]'
-                  }`}
-                >
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  count > 0
+                    ? 'bg-primary-100 text-primary-800 dark:bg-[#431b19] dark:text-[#ffb8ad]'
+                    : 'bg-gray-100 text-gray-500 dark:bg-[#2b2521] dark:text-[#9b8c86]'
+                }`}>
                   {count > 0 ? `${count} ${plural(count, ['выезд', 'выезда', 'выездов'])}` : 'нет выездов'}
                 </span>
               </div>
@@ -60,6 +131,12 @@ export default function VehicleTabs({ vehicles, cards, activeId, onSelect }: Pro
           )
         })}
       </div>
+
+      {filtered.length === 0 && (
+        <div className="text-center py-6 text-sm text-gray-500 dark:text-[#9b8c86]">
+          Ничего не найдено по запросу «{query}»
+        </div>
+      )}
     </div>
   )
 }
