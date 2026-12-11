@@ -76,7 +76,6 @@ function splitDescription(description: string): { preset: string; place: string 
   return { preset: 'other', place: description }
 }
 
-// Компонент поля с увеличенными подписями
 function Field({ icon: Icon, label, required, children }: {
   icon?: any
   label: string
@@ -84,8 +83,8 @@ function Field({ icon: Icon, label, required, children }: {
   children: React.ReactNode
 }) {
   return (
-    <div>
-      <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-[#c9bbb5] mb-1.5">
+    <div className="flex flex-col">
+      <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-[#c9bbb5] mb-1.5 whitespace-nowrap">
         {Icon && <Icon size={13} className="text-gray-500 dark:text-[#9b8c86]" />}
         {label}
         {required && <span className="text-primary-600">*</span>}
@@ -349,14 +348,14 @@ export default function TripForm({
           </div>
         </div>
 
-        {/* Дата + Характер + Место */}
+        {/* СТРОКА 1: Дата + Характер выезда */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-3">
             <Field icon={Calendar} label="Дата" required>
               <input type="date" className={inputCls} value={date} onChange={(e) => { setDate(e.target.value); odoEndEditedRef.current = false }} required />
             </Field>
           </div>
-          <div className="sm:col-span-10">
+          <div className="sm:col-span-9">
             <Field label="Характер выезда" required>
               <div className="flex flex-wrap gap-1.5">
                 {WORK_PRESETS.map((p) => (
@@ -368,16 +367,17 @@ export default function TripForm({
                 ))}
               </div>
             </Field>
-            <div className="mt-2">
-              <div className="relative">
-                <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                <input type="text" className="input !min-h-[40px] !pl-9 !text-sm" placeholder="Место работы / адрес (необязательно)" value={place} onChange={(e) => setPlace(e.target.value)} />
-              </div>
-            </div>
           </div>
         </div>
 
-        {/* ВСЕ ПОЛЯ В ОДНУ СТРОКУ */}
+        {/* СТРОКА 2: Место работы — НА ВСЮ ШИРИНУ */}
+        <div className="w-full">
+          <Field icon={MapPin} label="Место работы / адрес">
+            <input type="text" className={inputCls} placeholder="Место работы / адрес (необязательно)" value={place} onChange={(e) => setPlace(e.target.value)} />
+          </Field>
+        </div>
+
+        {/* СТРОКА 3: Все поля ввода в одну строку */}
         <div className="grid grid-cols-2 sm:grid-cols-12 gap-3">
           <div className="sm:col-span-2">
             <Field icon={Route} label="Пройдено, км">
@@ -417,7 +417,7 @@ export default function TripForm({
           <div className="sm:col-span-1" />
         </div>
 
-        {/* КРУПНАЯ КНОПКА СОХРАНЕНИЯ */}
+        {/* СТРОКА 4: Кнопка Сохранить — НА ВСЮ ШИРИНУ */}
         <button
           type="submit"
           className={`w-full !min-h-[48px] text-base font-bold relative overflow-hidden rounded-xl transition-all flex items-center justify-center gap-2 ${
@@ -444,36 +444,38 @@ export default function TripForm({
           )}
         </button>
 
-        {/* Предпросмотр расхода + КНОПКА ТОЧНОСТИ */}
+        {/* СТРОКА 5: Предпросмотр расхода + Кнопка точности */}
         <div className={`rounded-lg border px-4 py-3 transition-colors ${calcLeft < 0 ? 'bg-red-50 border-red-200 dark:bg-red-900/20 dark:border-red-800' : 'bg-gradient-to-r from-emerald-50 to-green-50 border-emerald-200 dark:from-emerald-900/20 dark:to-green-900/20 dark:border-emerald-800'}`}>
-          <div className="flex flex-wrap items-center gap-4 text-sm">
-            <div className="flex items-center gap-2">
-              <Fuel size={16} className={calcLeft < 0 ? 'text-red-600' : 'text-emerald-600'} />
-              <span className="text-gray-600 dark:text-[#c9bbb5]">Расход:</span>
-              <span className={`font-bold text-base ${calcLeft < 0 ? 'text-red-700' : 'text-emerald-700 dark:text-emerald-400'}`}>{fmt(usedVal)} л</span>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-4 text-sm">
+              <div className="flex items-center gap-2">
+                <Fuel size={16} className={calcLeft < 0 ? 'text-red-600' : 'text-emerald-600'} />
+                <span className="text-gray-600 dark:text-[#c9bbb5]">Расход:</span>
+                <span className={`font-bold text-base ${calcLeft < 0 ? 'text-red-700' : 'text-emerald-700 dark:text-emerald-400'}`}>{fmt(usedVal)} л</span>
+              </div>
+              <div className="text-gray-400">→</div>
+              <div className="flex items-center gap-2">
+                <span className="text-gray-600 dark:text-[#c9bbb5]">Остаток:</span>
+                <span className={`font-bold text-base ${calcLeft < 0 ? 'text-red-700' : 'text-emerald-700 dark:text-emerald-400'}`}>
+                  {fmt(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft)} л
+                </span>
+              </div>
+              {preview?.orderId && orderNumber && (
+                <span className="text-xs text-gray-500 dark:text-[#9b8c86]">
+                  📄 приказ {orderNumber}{showSeason ? `, ${seasonWord}` : ''}
+                </span>
+              )}
+              {odoError && (
+                <span className="flex items-center gap-1 text-sm font-semibold text-red-600">
+                  <AlertCircle size={14} /> Спидометр «конец» меньше «начала»
+                </span>
+              )}
             </div>
-            <div className="text-gray-400">→</div>
-            <div className="flex items-center gap-2">
-              <span className="text-gray-600 dark:text-[#c9bbb5]">Остаток:</span>
-              <span className={`font-bold text-base ${calcLeft < 0 ? 'text-red-700' : 'text-emerald-700 dark:text-emerald-400'}`}>
-                {fmt(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft)} л
-              </span>
-            </div>
-            {preview?.orderId && orderNumber && (
-              <span className="text-xs text-gray-500 dark:text-[#9b8c86] ml-auto">
-                📄 приказ {orderNumber}{showSeason ? `, ${seasonWord}` : ''}
-              </span>
-            )}
-            {odoError && (
-              <span className="flex items-center gap-1 text-sm font-semibold text-red-600">
-                <AlertCircle size={14} /> Спидометр «конец» меньше «начала»
-              </span>
-            )}
-            {/* КНОПКА ТОЧНОСТИ — крупная, синяя, заметная */}
+            {/* Кнопка точности — справа */}
             <button
               type="button"
               onClick={toggle}
-              className="ml-auto inline-flex items-center gap-2 rounded-lg bg-blue-600 text-white px-4 py-2 text-sm font-bold hover:bg-blue-700 active:scale-95 transition shadow-md"
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 text-white px-4 py-2 text-sm font-bold hover:bg-blue-700 active:scale-95 transition shadow-md whitespace-nowrap"
               title="Переключить точность: сотые (0.00) или тысячные (0.000)"
             >
               <Hash size={16} />
