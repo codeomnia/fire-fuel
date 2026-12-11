@@ -1,11 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Clock, Fuel, Save, X } from 'lucide-react'
+import { AlertCircle, Clock, Fuel, Save, X, Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Season, Vehicle, VehicleCard, VehicleCardTrip } from '@/types/database'
 import { fetchPreviousState, monthLabel, seasonLabel, seasonOf } from '@/lib/vehicleCard'
 import { usePrecision } from '@/hooks/usePrecision'
 
-const WORK_PRESETS = ['Смена караула', 'Пожар', 'ПТУ', 'Занятия', 'ПТЗ', 'Прочее']
+const WORK_PRESETS = [
+  { id: 'shift', label: 'Смена караула', autoFill: true },
+  { id: 'fire', label: 'Пожар', autoFill: false },
+  { id: 'ptu', label: 'ПТУ', autoFill: false },
+  { id: 'training', label: 'Занятия', autoFill: false },
+  { id: 'ptz', label: 'ПТЗ', autoFill: false },
+  { id: 'other', label: 'Прочее', autoFill: false },
+]
+
+const PRESET_LABELS: Record<string, string> = {
+  shift: 'Смена караула',
+  fire: 'Пожар',
+  ptu: 'ПТУ',
+  training: 'Занятия',
+  ptz: 'ПТЗ',
+  other: 'Прочее',
+}
 
 export type TripPayload = {
   trip_date: string
@@ -51,11 +67,11 @@ function defaultDate(month: string): string {
 }
 
 function splitDescription(description: string): { preset: string; place: string } {
-  for (const p of WORK_PRESETS) {
-    if (description === p) return { preset: p, place: '' }
-    if (description.startsWith(p + ': ')) return { preset: p, place: description.slice(p.length + 2) }
+  for (const [key, label] of Object.entries(PRESET_LABELS)) {
+    if (description === label) return { preset: key, place: '' }
+    if (description.startsWith(label + ': ')) return { preset: key, place: description.slice(label.length + 2) }
   }
-  return { preset: '', place: description }
+  return { preset: 'other', place: description }
 }
 
 export default function TripForm({
@@ -75,7 +91,7 @@ export default function TripForm({
   }
 
   const [date, setDate] = useState(() => defaultDate(month))
-  const [preset, setPreset] = useState('Смена караула')
+  const [preset, setPreset] = useState('shift')
   const [place, setPlace] = useState('')
   const [cityKm, setCityKm] = useState('')
   const [highwayKm, setHighwayKm] = useState('')
@@ -95,15 +111,28 @@ export default function TripForm({
 
   const odoEndEditedRef = useRef(false)
 
+  const shiftNorm = vehicle.shift_minutes ?? 0
+
   useEffect(() => {
     setDate((cur) => (cur.startsWith(month) ? cur : defaultDate(month)))
   }, [month])
+
+  // Автозаполнение при выборе "Смена караула"
+  const handlePresetChange = (newPreset: string) => {
+    setPreset(newPreset)
+    const presetInfo = WORK_PRESETS.find((p) => p.id === newPreset)
+    if (presetInfo?.autoFill && shiftNorm > 0 && !editing) {
+      setShiftMin(String(shiftNorm))
+    } else if (!editing) {
+      setShiftMin('')
+    }
+  }
 
   useEffect(() => {
     if (!editing) return
     const parts = splitDescription(editing.work_description || '')
     setDate(editing.trip_date)
-    setPreset(parts.preset || parts.place)
+    setPreset(parts.preset || 'other')
     setPlace(parts.preset ? parts.place : '')
     setCityKm(String(editing.city_km ?? 0))
     setHighwayKm(String(editing.highway_km ?? 0))
@@ -167,7 +196,7 @@ export default function TripForm({
         orderId: calc?.order_id ?? null,
         season: calc?.season ?? null,
       })
-    }, 400)
+    }, 300)
     return () => clearTimeout(timer)
   }, [vehicle.id, date, cityKm, highwayKm, pumpMin, noPumpMin, shiftMin, seasonOverride])
 
@@ -216,20 +245,7 @@ export default function TripForm({
     return w
   }, [odoError, distanceByOdo, pumpMin, noPumpMin, shiftMin, calcLeft, preview, totalKm, seasonOverride, date, manualLeftOn])
 
-  const shiftNorm = vehicle.shift_minutes ?? 0
-
-  const addShiftDuty = () => {
-    if (shiftNorm <= 0) return
-    setShiftMin(String(num(shiftMin) + shiftNorm))
-  }
-
-  const clearMinutes = () => {
-    setPumpMin('')
-    setNoPumpMin('')
-    setShiftMin('')
-  }
-
-  const workDescription = place ? `${preset}: ${place}` : preset
+  const workDescription = place ? `${PRESET_LABELS[preset] ?? preset}: ${place}` : PRESET_LABELS[preset] ?? preset
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -262,377 +278,303 @@ export default function TripForm({
     await onSubmit(payload)
   }
 
+  const inputCls = 'input !min-h-[40px] !py-1.5 !text-sm'
+  const labelCls = 'label !mb-1 !text-xs'
+
   return (
-    <form onSubmit={handleSubmit} className="card space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold text-gray-800 dark:text-[#f1e9e5]">
-          {editing ? 'Правка выезда' : 'Новый выезд'}
-        </h3>
-        {editing && (
-          <button type="button" className="btn-secondary !min-h-[40px] !py-1.5" onClick={onCancelEdit}>
-            <X size={16} /> Отмена правки
-          </button>
-        )}
-      </div>
-
-      {card && (
-        <p className="text-xs text-gray-500 dark:text-[#b3a49e]">
-          За {monthLabel(month)} по этой машине: выездов {card.trips_count} · расход {fmt(card.used_total)} л ·
-          остаток в баке {fmt(card.closing_fuel)} л · пройдено {fmt(card.km_total, 0)} км
-        </p>
-      )}
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div>
-          <label className="label">Дата выезда *</label>
-          <input
-            type="date"
-            className="input"
-            value={date}
-            onChange={(e) => {
-              setDate(e.target.value)
-              odoEndEditedRef.current = false
-            }}
-            required
-          />
+    <form onSubmit={handleSubmit} className="sticky top-0 z-10 bg-white dark:bg-[#1e1a18] border-b-2 border-primary-200 dark:border-primary-800 shadow-lg">
+      <div className="p-3 sm:p-4 space-y-3">
+        {/* Заголовок формы */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h3 className="font-bold text-gray-900 dark:text-[#faf6f4] text-base">
+              {editing ? '✏️ Правка выезда' : '➕ Новый выезд'}
+            </h3>
+            {editing && (
+              <span className="text-xs text-gray-500 dark:text-[#b3a49e]">
+                (кликните по другой строке или "Отмена" для нового выезда)
+              </span>
+            )}
+          </div>
+          {editing && (
+            <button type="button" className="btn-secondary !min-h-[36px] !py-1 !text-sm" onClick={onCancelEdit}>
+              <X size={14} /> Отмена
+            </button>
+          )}
         </div>
-        <div className="sm:col-span-2">
-          <label className="label">Характер выезда и место работы *</label>
-          <div className="flex flex-wrap gap-2">
-            {WORK_PRESETS.map((p) => (
+
+        {/* Строка 1: Дата, Характер, Место */}
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+          <div className="sm:col-span-2">
+            <label className={labelCls}>Дата *</label>
+            <input
+              type="date"
+              className={inputCls}
+              value={date}
+              onChange={(e) => {
+                setDate(e.target.value)
+                odoEndEditedRef.current = false
+              }}
+              required
+            />
+          </div>
+          <div className="sm:col-span-10">
+            <label className={labelCls}>Характер выезда *</label>
+            <div className="flex flex-wrap gap-1.5">
+              {WORK_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => handlePresetChange(p.id)}
+                  className={`min-h-[36px] rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                    preset === p.id
+                      ? 'bg-primary-700 text-white shadow-sm'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'
+                  }`}
+                >
+                  {p.autoFill && shiftNorm > 0 && !editing && (
+                    <span className="mr-1 text-[10px] opacity-75">({shiftNorm} мин)</span>
+                  )}
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              className="input mt-1.5 !min-h-[36px]"
+              placeholder="Место работы / адрес (необязательно)"
+              value={place}
+              onChange={(e) => setPlace(e.target.value)}
+            />
+          </div>
+        </div>
+
+        {/* Строка 2: Км, Минуты, Спидометр, Заправка, Кнопка */}
+        <div className="grid grid-cols-2 sm:grid-cols-12 gap-2">
+          <div className="sm:col-span-1">
+            <label className={labelCls}>Город, км</label>
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.001"
+              className={inputCls}
+              placeholder="0"
+              value={cityKm}
+              onChange={(e) => setCityKm(e.target.value)}
+            />
+          </div>
+          <div className="sm:col-span-1">
+            <label className={labelCls}>Загород, км</label>
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.001"
+              className={inputCls}
+              placeholder="0"
+              value={highwayKm}
+              onChange={(e) => setHighwayKm(e.target.value)}
+            />
+          </div>
+          <div className="sm:col-span-1">
+            <label className={labelCls}>Насос, мин</label>
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.001"
+              className={inputCls}
+              placeholder="0"
+              value={pumpMin}
+              onChange={(e) => setPumpMin(e.target.value)}
+            />
+          </div>
+          <div className="sm:col-span-1">
+            <label className={labelCls}>Без нас., мин</label>
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.001"
+              className={inputCls}
+              placeholder="0"
+              value={noPumpMin}
+              onChange={(e) => setNoPumpMin(e.target.value)}
+            />
+          </div>
+          <div className="sm:col-span-1">
+            <label className={labelCls}>Смена, мин</label>
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.001"
+              className={inputCls}
+              placeholder="0"
+              value={shiftMin}
+              onChange={(e) => setShiftMin(e.target.value)}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className={labelCls}>Спидометр *</label>
+            <div className="flex gap-1">
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.001"
+                className={`${inputCls} flex-1 ${odoError ? 'border-primary-500' : ''}`}
+                value={odoStart}
+                onChange={(e) => setOdoStart(e.target.value)}
+                placeholder="начало"
+              />
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.001"
+                className={`${inputCls} flex-1 ${odoError ? 'border-primary-500' : ''}`}
+                value={odometer}
+                onChange={(e) => {
+                  setOdometer(e.target.value)
+                  odoEndEditedRef.current = true
+                }}
+                placeholder="конец"
+                required
+              />
+            </div>
+          </div>
+          <div className="sm:col-span-2">
+            <label className={labelCls}>Заправлено, л</label>
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.001"
+              className={inputCls}
+              placeholder="0"
+              value={filled}
+              onChange={(e) => setFilled(e.target.value)}
+            />
+          </div>
+          <div className="sm:col-span-3 flex items-end">
+            <button
+              type="submit"
+              className="btn-primary w-full !min-h-[40px] !text-sm font-bold"
+              disabled={busy || !canEdit || odoError}
+            >
+              <Save size={16} className="mr-1.5" />
+              {busy ? 'Сохранение...' : editing ? 'Сохранить правку' : 'Сохранить выезд'}
+            </button>
+          </div>
+        </div>
+
+        {/* Предпросмотр расчёта */}
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <div className="flex items-center gap-1.5 text-gray-600 dark:text-[#c9bbb5]">
+            <Fuel size={14} />
+            <span>Расход:</span>
+            <span className="font-bold text-primary-700 dark:text-[#ffa294]">{fmt(usedVal)} л</span>
+          </div>
+          <div className="flex items-center gap-1.5 text-gray-600 dark:text-[#c9bbb5]">
+            <span>→ Остаток:</span>
+            <span className={`font-bold ${calcLeft < 0 ? 'text-red-600' : 'text-green-700 dark:text-[#86efac]'}`}>
+              {fmt(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft)} л
+            </span>
+          </div>
+          {preview?.orderId && orderNumber && (
+            <span className="text-xs text-gray-500 dark:text-[#9b8c86]">
+              (приказ {orderNumber}, {preview.season === 'winter' ? 'зима' : 'лето'})
+            </span>
+          )}
+          {odoError && (
+            <span className="flex items-center gap-1 text-sm font-semibold text-red-600">
+              <AlertCircle size={14} /> Спидометр «конец» меньше «начала»
+            </span>
+          )}
+        </div>
+
+        {/* Ручной замер остатка (сворачиваемый) */}
+        <details className="text-sm">
+          <summary className="cursor-pointer text-xs text-gray-500 hover:text-gray-700 dark:text-[#9b8c86] dark:hover:text-[#b3a49e]">
+            ⚙️ Дополнительные настройки (ручной замер остатка, сезон)
+          </summary>
+          <div className="mt-2 space-y-2 pt-2 border-t border-gray-200 dark:border-[#332c29]">
+            <div className="flex flex-wrap gap-2">
               <button
-                key={p}
                 type="button"
-                onClick={() => setPreset(p)}
-                className={`min-h-[40px] rounded-lg px-3 py-2 text-sm font-medium transition ${
-                  preset === p
+                onClick={() => setSeasonOverride(null)}
+                className={`min-h-[32px] rounded-lg px-3 py-1 text-xs font-medium ${
+                  seasonOverride === null
                     ? 'bg-primary-700 text-white'
                     : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'
                 }`}
               >
-                {p}
+                Сезон: авто
               </button>
-            ))}
-          </div>
-          <input
-            type="text"
-            className="input mt-2"
-            placeholder="Место работы / адрес (необязательно)"
-            value={place}
-            onChange={(e) => setPlace(e.target.value)}
-          />
-        </div>
-      </div>
-
-      <div>
-        <label className="label">Пройдено км.</label>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div>
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.001"
-              className="input"
-              placeholder="0"
-              value={cityKm}
-              onChange={(e) => setCityKm(e.target.value)}
-              aria-label="Километры по городу"
-            />
-            <div className="mt-1 text-[11px] text-gray-500 dark:text-[#b3a49e]">по городу</div>
-          </div>
-          <div>
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.001"
-              className="input"
-              placeholder="0"
-              value={highwayKm}
-              onChange={(e) => setHighwayKm(e.target.value)}
-              aria-label="Километры за городом"
-            />
-            <div className="mt-1 text-[11px] text-gray-500 dark:text-[#b3a49e]">за городом</div>
-          </div>
-          <div className="col-span-2">
-            <input
-              type="number"
-              readOnly
-              tabIndex={-1}
-              className="input bg-stone-100 font-bold"
-              value={totalKm || ''}
-              placeholder="0"
-              aria-label="Всего пройдено километров"
-            />
-            <div className="mt-1 text-[11px] text-gray-500 dark:text-[#b3a49e]">всего за выезд</div>
-          </div>
-        </div>
-      </div>
-
-      <div>
-        <label className="label">Работа пожарного автомобиля</label>
-        <div className="grid grid-cols-3 gap-3">
-          <div>
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.001"
-              className="input"
-              placeholder="0"
-              value={pumpMin}
-              onChange={(e) => setPumpMin(e.target.value)}
-              aria-label="Минуты с насосом"
-            />
-            <div className="mt-1 text-[11px] text-gray-500 dark:text-[#b3a49e]">с насосом, мин</div>
-          </div>
-          <div>
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.001"
-              className="input"
-              placeholder="0"
-              value={noPumpMin}
-              onChange={(e) => setNoPumpMin(e.target.value)}
-              aria-label="Минуты без насоса"
-            />
-            <div className="mt-1 text-[11px] text-gray-500 dark:text-[#b3a49e]">без насоса, мин</div>
-          </div>
-          <div>
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.001"
-              className="input"
-              placeholder="0"
-              value={shiftMin}
-              onChange={(e) => setShiftMin(e.target.value)}
-              aria-label="Минуты при смене караула"
-            />
-            <div className="mt-1 text-[11px] text-gray-500 dark:text-[#b3a49e]">смена караула, мин</div>
-          </div>
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          {shiftNorm > 0 && (
-            <button
-              type="button"
-              onClick={addShiftDuty}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-primary-700 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-800"
-            >
-              <Clock size={16} /> + Смена караула ({shiftNorm} мин)
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={clearMinutes}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-gray-100 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]"
-          >
-            Очистить минуты
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div>
-          <label className="label">Спидометр в начале</label>
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="0.001"
-            className={`input ${odoError ? 'border-primary-500' : ''}`}
-            value={odoStart}
-            onChange={(e) => setOdoStart(e.target.value)}
-          />
-        </div>
-        <div>
-          <label className="label">Спидометр в конце *</label>
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="0.001"
-            className={`input ${odoError ? 'border-primary-500' : ''}`}
-            value={odometer}
-            onChange={(e) => {
-              setOdometer(e.target.value)
-              odoEndEditedRef.current = true
-            }}
-            required
-          />
-        </div>
-        <div>
-          <label className="label">Остаток на начало, л</label>
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="0.001"
-            className="input"
-            value={startFuel}
-            onChange={(e) => {
-              setStartFuel(e.target.value)
-              setStartFuelEdited(true)
-            }}
-          />
-        </div>
-        <div>
-          <label className="label">Заправлено, л</label>
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="0.001"
-            className="input"
-            placeholder="0"
-            value={filled}
-            onChange={(e) => setFilled(e.target.value)}
-          />
-        </div>
-      </div>
-
-      {odoError && (
-        <p className="flex items-center gap-1 text-sm font-semibold text-primary-700">
-          <AlertCircle size={16} /> Конец не может быть меньше начала.
-        </p>
-      )}
-
-      <div>
-        <label className="label">Нормы расхода (сезон)</label>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setSeasonOverride(null)}
-            className={`min-h-[40px] rounded-lg px-3 py-2 text-sm font-medium ${
-              seasonOverride === null
-                ? 'bg-primary-700 text-white'
-                : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'
-            }`}
-          >
-            Авто по дате
-          </button>
-          <button
-            type="button"
-            onClick={() => setSeasonOverride('winter')}
-            className={`min-h-[40px] rounded-lg px-3 py-2 text-sm font-medium ${
-              seasonOverride === 'winter'
-                ? 'bg-sky-600 text-white'
-                : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'
-            }`}
-          >
-            Зима
-          </button>
-          <button
-            type="button"
-            onClick={() => setSeasonOverride('summer')}
-            className={`min-h-[40px] rounded-lg px-3 py-2 text-sm font-medium ${
-              seasonOverride === 'summer'
-                ? 'bg-amber-500 text-white'
-                : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'
-            }`}
-          >
-            Лето
-          </button>
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-primary-100 bg-primary-50 p-3 dark:border-[#5a2523] dark:bg-[#351615]">
-        <div className="flex items-center gap-2 text-sm font-semibold text-primary-900 dark:text-[#ffd4cc]">
-          <Fuel size={16} /> Расчёт по нормам
-        </div>
-        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <div className="rounded-lg bg-white p-2 dark:bg-[#1e1a18]">
-            <div className="text-[11px] text-gray-500 dark:text-[#b3a49e]">Норма</div>
-            <div className="text-sm font-bold text-gray-800 dark:text-[#f1e9e5]">
-              {preview?.orderId
-                ? `${preview.season === 'winter' ? 'зимняя' : 'летняя'}${orderNumber ? ` · приказ ${orderNumber}` : ''}`
-                : 'нет приказа'}
+              <button
+                type="button"
+                onClick={() => setSeasonOverride('winter')}
+                className={`min-h-[32px] rounded-lg px-3 py-1 text-xs font-medium ${
+                  seasonOverride === 'winter'
+                    ? 'bg-sky-600 text-white'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'
+                }`}
+              >
+                Зима
+              </button>
+              <button
+                type="button"
+                onClick={() => setSeasonOverride('summer')}
+                className={`min-h-[32px] rounded-lg px-3 py-1 text-xs font-medium ${
+                  seasonOverride === 'summer'
+                    ? 'bg-amber-500 text-white'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'
+                }`}
+              >
+                Лето
+              </button>
             </div>
+            <label className="flex cursor-pointer select-none items-center gap-2 text-xs text-gray-600 dark:text-[#c9bbb5]">
+              <input
+                type="checkbox"
+                className="w-4 h-4 accent-primary-600"
+                checked={manualLeftOn}
+                onChange={(e) => {
+                  setManualLeftOn(e.target.checked)
+                  if (!e.target.checked) setManualLeft('')
+                }}
+              />
+              Ручной замер остатка (по факту в баке)
+            </label>
+            {manualLeftOn && (
+              <div className="flex items-center gap-2">
+                <label className="text-xs">Фактический остаток, л:</label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="0.001"
+                  className="input !min-h-[32px] !py-1 w-32"
+                  value={manualLeft}
+                  onChange={(e) => setManualLeft(e.target.value)}
+                  placeholder={fmt(calcLeft)}
+                  required
+                />
+              </div>
+            )}
           </div>
-          <div className="rounded-lg bg-white p-2 dark:bg-[#1e1a18]">
-            <div className="text-[11px] text-gray-500 dark:text-[#b3a49e]">Расход</div>
-            <div className="text-sm font-bold text-primary-700 dark:text-[#ffa294]">{fmt(usedVal)} л</div>
-          </div>
-          <div className="rounded-lg bg-white p-2 dark:bg-[#1e1a18]">
-            <div className="text-[11px] text-gray-500 dark:text-[#b3a49e]">Заправлено</div>
-            <div className="text-sm font-bold text-gray-800 dark:text-[#f1e9e5]">{fmt(num(filled))} л</div>
-          </div>
-          <div
-            className={`rounded-lg p-2 ${
-              calcLeft < 0 ? 'bg-red-50 dark:bg-[#3a1515]' : 'bg-white dark:bg-[#1e1a18]'
-            }`}
-          >
-            <div className="text-[11px] text-gray-500 dark:text-[#b3a49e]">Остаток в баке</div>
-            <div
-              className={`text-sm font-bold ${
-                calcLeft < 0 ? 'text-red-700' : 'text-green-700 dark:text-[#86efac]'
-              }`}
-            >
-              {fmt(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft)} л
-            </div>
-          </div>
-        </div>
+        </details>
+
         {warnings.length > 0 && (
-          <div className="mt-2 space-y-1 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-[#3a2a12] dark:text-[#ffdb92]">
+          <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-[#3a2a12] dark:text-[#ffdb92]">
             {warnings.map((w, i) => (
-              <div key={i}>• {w}</div>
+              <div key={i}>⚠️ {w}</div>
             ))}
           </div>
         )}
       </div>
-
-      <label className="flex cursor-pointer select-none items-center gap-3 rounded-xl bg-stone-100 px-4 py-3 dark:bg-[#241f1c]">
-        <input
-          type="checkbox"
-          className="w-5 h-5 accent-primary-600"
-          checked={manualLeftOn}
-          onChange={(e) => {
-            setManualLeftOn(e.target.checked)
-            if (!e.target.checked) setManualLeft('')
-          }}
-        />
-        <span className="text-sm font-semibold">
-          Скорректировать «Остаток в баке автомобиля» вручную (по замеру)
-        </span>
-      </label>
-
-      {manualLeftOn && (
-        <div>
-          <label className="label">Фактический остаток в баке, л *</label>
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="0.001"
-            className="input"
-            value={manualLeft}
-            onChange={(e) => setManualLeft(e.target.value)}
-            placeholder={fmt(calcLeft)}
-            required
-          />
-          <p className="mt-1.5 text-sm text-gray-500 dark:text-[#b3a49e]">
-            По расчёту: {fmt(calcLeft)} л. Следующие выезды будут считаться от введённого остатка.
-          </p>
-        </div>
-      )}
-
-      {!canEdit && (
-        <p className="rounded-xl bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:bg-[#241f1c] dark:text-[#c9bbb5]">
-          Нет прав на запись по этому подразделению (режим просмотра).
-        </p>
-      )}
-
-      <button
-        type="submit"
-        className="btn-primary w-full sm:w-auto sm:min-w-[220px]"
-        disabled={busy || !canEdit || odoError}
-      >
-        <Save size={20} /> {busy ? 'Сохранение...' : editing ? 'Сохранить правку' : 'Сохранить в карточку'}
-      </button>
     </form>
   )
 }
