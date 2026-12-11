@@ -20,9 +20,14 @@ function errorText(message: string): string {
   return message
 }
 
+// Прокрутка к форме ввода (не к заголовку страницы)
 function scrollToForm() {
   const el = document.getElementById('trip-form-anchor')
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  } else {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 }
 
 export default function TripEntryPage() {
@@ -205,6 +210,7 @@ export default function TripEntryPage() {
 
   return (
     <div className="space-y-3">
+      {/* Чистый верх: только заголовок */}
       <div className="flex items-center justify-between">
         <div>
           <h2 className="page-title">Эксплуатационные карточки</h2>
@@ -227,6 +233,7 @@ export default function TripEntryPage() {
         <>
           <VehicleCardHeader vehicle={activeVehicle} card={activeCard} month={month} busy={saving} onSaveOpening={handleSaveOpening} />
 
+          {/* Якорь для прокрутки к форме */}
           <div id="trip-form-anchor" className="scroll-mt-2">
             <TripForm
               key={`${activeVehicle.id}-${formToken}`}
@@ -266,8 +273,8 @@ export default function TripEntryPage() {
         />
       )}
 
-      {/* Spacer под фиксированное мобильное нижнее меню, чтобы контент не уходил под него */}
-      <div aria-hidden className="h-20 md:hidden" />
+      {/* Spacer под фиксированное мобильное нижнее меню */}
+      <div aria-hidden className="h-24 md:hidden" />
     </div>
   )
 }
