@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Fuel, Pencil, X } from 'lucide-react'
+import { Check, Fuel, Pencil, X, Hash } from 'lucide-react'
 import type { MonthOpeningSave, Vehicle, VehicleCard } from '@/types/database'
 import { monthLabel, normalizePlate, shiftMonth } from '@/lib/vehicleCard'
 import { usePrecision } from '@/hooks/usePrecision'
@@ -123,7 +123,7 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
             {vehicle.unit?.name ? ` · ${vehicle.unit.name}` : ''}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           {vehicle.fuel_type && <Badge>{vehicle.fuel_type}</Badge>}
           {vehicle.tank_capacity != null && (
             <Badge>бак {fmt(Number(vehicle.tank_capacity), 0)} л</Badge>
@@ -132,10 +132,11 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
           <button
             type="button"
             onClick={toggle}
-            className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-600 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#9b8c86] dark:hover:bg-[#332c29]"
-            title="Переключить точность: сотые / тысячные"
+            className="inline-flex items-center gap-1.5 rounded-lg border-2 border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100 hover:border-blue-400 dark:border-blue-600 dark:bg-blue-900/30 dark:text-blue-300 dark:hover:bg-blue-900/50 transition-colors"
+            title="Переключить точность отображения литров: сотые (0.00) или тысячные (0.000)"
           >
-            {decimals === 2 ? '0.00' : '0.000'}
+            <Hash size={14} />
+            <span>Точность: {decimals === 2 ? '0.00' : '0.000'} л</span>
           </button>
         </div>
       </div>
