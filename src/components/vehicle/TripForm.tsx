@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Fuel, Save, X, Check, Zap } from 'lucide-react'
+import { AlertCircle, Fuel, X, Zap } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Season, Vehicle, VehicleCard, VehicleCardTrip } from '@/types/database'
-import { fetchPreviousState, seasonLabel, seasonOf } from '@/lib/vehicleCard'
+import { fetchPreviousState } from '@/lib/vehicleCard'
 import { usePrecision } from '@/hooks/usePrecision'
 
 const WORK_PRESETS = [
@@ -84,7 +84,6 @@ function splitDescription(description: string): { preset: string; place: string 
 
 export default function TripForm({
   vehicle,
-  card,
   month,
   editing,
   canEdit,
@@ -102,7 +101,7 @@ export default function TripForm({
   const [date, setDate] = useState(() => defaultDate(month))
   const [preset, setPreset] = useState('shift')
   const [place, setPlace] = useState('')
-  const [km, setKm] = useState('') // ОДНО поле вместо city/highway
+  const [km, setKm] = useState('')
   const [pumpMin, setPumpMin] = useState('')
   const [noPumpMin, setNoPumpMin] = useState('')
   const [shiftMin, setShiftMin] = useState('')
@@ -116,8 +115,6 @@ export default function TripForm({
   const [seasonOverride, setSeasonOverride] = useState<Season | null>(null)
   const [preview, setPreview] = useState<{ fuelUsed: number; orderId: string | null; season: Season | null } | null>(null)
   const [orderNumber, setOrderNumber] = useState<string | null>(null)
-
-  // Анимация G: состояние кнопки сохранения
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'success'>('idle')
 
   const odoEndEditedRef = useRef(false)
@@ -127,7 +124,6 @@ export default function TripForm({
     setDate((cur) => (cur.startsWith(month) ? cur : defaultDate(month)))
   }, [month])
 
-  // Сброс формы при смене машины/месяца
   useEffect(() => {
     if (!editing) {
       setSaveState('idle')
@@ -150,7 +146,6 @@ export default function TripForm({
     setDate(editing.trip_date)
     setPreset(parts.preset || 'other')
     setPlace(parts.preset ? parts.place : '')
-    // Вариант 1: объединяем город+загород в одно поле
     setKm(String((editing.city_km ?? 0) + (editing.highway_km ?? 0)))
     setPumpMin(String(editing.pump_min ?? 0))
     setNoPumpMin(String(editing.no_pump_min ?? 0))
@@ -192,7 +187,7 @@ export default function TripForm({
       const { data, error } = await supabase.rpc('calculate_fuel_used', {
         p_vehicle_id: vehicle.id,
         p_trip_date: date,
-        p_city_km: num(km), // вся дистанция идёт как city
+        p_city_km: num(km),
         p_highway_km: 0,
         p_pump_min: num(pumpMin),
         p_no_pump_min: num(noPumpMin),
@@ -301,7 +296,6 @@ export default function TripForm({
     try {
       await onSubmit(buildPayload(), true)
       setSaveState('success')
-      // Вариант 3: очищаем только поля выезда, подтягиваем следующую дату
       setTimeout(() => {
         setSaveState('idle')
         setPlace('')
@@ -324,9 +318,8 @@ export default function TripForm({
   const labelCls = 'label !mb-1 !text-xs'
 
   return (
-    <form onSubmit={handleSubmit} className="sticky top-0 z-10 bg-white/95 dark:bg-[#1e1a18]/95 backdrop-blur border-b-2 border-primary-200 dark:border-primary-800 shadow-lg transition-shadow duration-300">
+    <form onSubmit={handleSubmit} className="sticky top-0 z-10 bg-white/95 dark:bg-[#1e1a18]/95 backdrop-blur border-b-2 border-primary-200 dark:border-primary-800 shadow-lg">
       <div className="p-3 sm:p-4 space-y-3">
-        {/* Заголовок */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h3 className="font-bold text-gray-900 dark:text-[#faf6f4] text-base">
@@ -358,7 +351,6 @@ export default function TripForm({
           </div>
         </div>
 
-        {/* Строка 1: Дата + Характер + Место */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
           <div className="sm:col-span-2">
             <label className={labelCls}>Дата *</label>
@@ -404,9 +396,7 @@ export default function TripForm({
           </div>
         </div>
 
-        {/* Строка 2: Км + Минуты + Спидометр + Заправка */}
         <div className="grid grid-cols-2 sm:grid-cols-12 gap-2">
-          {/* Вариант 1: ОДНО поле км */}
           <div className="sm:col-span-2">
             <label className={labelCls}>Пройдено, км</label>
             <input
@@ -432,7 +422,6 @@ export default function TripForm({
             <label className={labelCls}>Смена, мин</label>
             <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={shiftMin} onChange={(e) => setShiftMin(e.target.value)} />
           </div>
-          {/* Вариант 2: подписи начало/конец внутри полей */}
           <div className="sm:col-span-3">
             <label className={labelCls}>Спидометр *</label>
             <div className="flex gap-1">
@@ -472,7 +461,6 @@ export default function TripForm({
             <label className={labelCls}>Заправлено, л</label>
             <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={filled} onChange={(e) => setFilled(e.target.value)} />
           </div>
-          {/* Вариант 3: две кнопки — «Сохранить» и «Сохранить и ещё» */}
           <div className="sm:col-span-2 flex flex-col gap-1">
             <button
               type="submit"
@@ -485,8 +473,8 @@ export default function TripForm({
                 </span>
               )}
               {saveState === 'success' && (
-                <span className="absolute inset-0 flex items-center justify-center bg-emerald-600 animate-in fade-in duration-200">
-                  <Check size={18} className="text-white" />
+                <span className="absolute inset-0 flex items-center justify-center bg-emerald-600">
+                  <span className="text-white text-lg">✓</span>
                 </span>
               )}
               <span className={saveState !== 'idle' ? 'opacity-0' : ''}>
@@ -507,7 +495,6 @@ export default function TripForm({
           </div>
         </div>
 
-        {/* Предпросмотр */}
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <div className="flex items-center gap-1.5 text-gray-600 dark:text-[#c9bbb5]">
             <Fuel size={14} />
@@ -532,7 +519,6 @@ export default function TripForm({
           )}
         </div>
 
-        {/* Доп. настройки */}
         <details className="text-sm">
           <summary className="cursor-pointer text-xs text-gray-500 hover:text-gray-700 dark:text-[#9b8c86] dark:hover:text-[#b3a49e]">
             ⚙️ Дополнительно (сезон, ручной замер)
