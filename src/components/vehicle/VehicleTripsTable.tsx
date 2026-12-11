@@ -12,7 +12,8 @@ type Props = {
   onDelete: (trip: VehicleCardTrip) => void
 }
 
-const th = 'px-2 py-2 text-left text-[11px] font-medium uppercase tracking-wide text-gray-500 dark:text-[#b3a49e] sticky top-0 bg-gray-50 dark:bg-[#241f1c] z-10'
+// ВАЖНО: без sticky/z-10 — иначе заголовок таблицы накладывается на sticky-форму сверху
+const th = 'px-2 py-2 text-left text-[11px] font-medium uppercase tracking-wide text-gray-500 dark:text-[#b3a49e]'
 const td = 'px-2 py-2 text-xs whitespace-nowrap'
 
 export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId, onEdit, onDelete }: Props) {
@@ -200,8 +201,8 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
             </table>
           </div>
 
-          {/* Sticky footer с итогами */}
-          <div className="sticky bottom-0 z-20 bg-gradient-to-t from-gray-100 to-gray-50 dark:from-[#1a1614] dark:to-[#241f1c] border-t-2 border-primary-300 dark:border-primary-700 shadow-[0_-4px_12px_rgba(0,0,0,0.1)]">
+          {/* Sticky footer с итогами — прилипает к НИЗУ экрана, не конфликтует с формой сверху */}
+          <div className="sticky bottom-0 z-10 bg-gradient-to-t from-gray-100 to-gray-50 dark:from-[#1a1614] dark:to-[#241f1c] border-t-2 border-primary-300 dark:border-primary-700 shadow-[0_-4px_12px_rgba(0,0,0,0.1)]">
             <div className="px-4 py-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
