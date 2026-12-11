@@ -80,7 +80,12 @@ ALTER TABLE public.trips
 -- 137,365 л дадут в расчёте 137,37 л и разойдутся с шапкой карточки.
 DO $$
 BEGIN
-    IF to_regclass('public.vehicle_monthly_balances') IS NOT NULL THEN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'vehicle_monthly_balances'
+          AND column_name = 'opening_fuel'
+    ) THEN
         EXECUTE 'ALTER TABLE public.vehicle_monthly_balances '
              || 'ALTER COLUMN opening_fuel TYPE NUMERIC(10,2)';
     END IF;
