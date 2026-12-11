@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Fuel, X, Zap, Calendar, ChevronLeft, ChevronRight } from 'lucide-react'
+import { AlertCircle, Fuel, X, Zap, Calendar, ChevronLeft, ChevronRight, Hash } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Season, Vehicle, VehicleCard, VehicleCardTrip } from '@/types/database'
 import { fetchPreviousState, monthLabel, shiftMonth } from '@/lib/vehicleCard'
@@ -100,13 +100,16 @@ export default function TripForm({
     return n.toLocaleString('ru-RU', { minimumFractionDigits: d ?? decimals, maximumFractionDigits: d ?? decimals })
   }
 
+  const shiftNorm = vehicle.shift_minutes ?? 0
+
   const [date, setDate] = useState(() => defaultDate(month))
   const [preset, setPreset] = useState('shift')
   const [place, setPlace] = useState('')
   const [km, setKm] = useState('')
   const [pumpMin, setPumpMin] = useState('')
   const [noPumpMin, setNoPumpMin] = useState('')
-  const [shiftMin, setShiftMin] = useState('')
+  // ФИКС 1: автозаполнение смены при ПЕРВОМ рендере (было '' → расход 0)
+  const [shiftMin, setShiftMin] = useState(() => (shiftNorm > 0 ? String(shiftNorm) : ''))
   const [odometer, setOdometer] = useState('')
   const [odoStart, setOdoStart] = useState('')
   const [filled, setFilled] = useState('')
@@ -120,7 +123,6 @@ export default function TripForm({
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'success'>('idle')
 
   const odoEndEditedRef = useRef(false)
-  const shiftNorm = vehicle.shift_minutes ?? 0
 
   useEffect(() => {
     setDate((cur) => (cur.startsWith(month) ? cur : defaultDate(month)))
@@ -287,9 +289,14 @@ export default function TripForm({
   const inputCls = 'input !min-h-[40px] !py-1.5 !text-sm'
   const labelCls = 'label !mb-1 !text-xs'
 
+  // ФИКС 2: не дублируем сезон, если он уже в номере приказа
+  const seasonWord = preview?.season === 'winter' ? 'зима' : 'лето'
+  const orderHasSeason = !!orderNumber && /зим|лет/i.test(orderNumber)
+  const showSeason = !orderHasSeason
+
   return (
     <form onSubmit={handleSubmit} className="sticky top-0 z-10 bg-white/95 dark:bg-[#1e1a18]/95 backdrop-blur border-b-2 border-primary-200 dark:border-primary-800 shadow-lg">
-      {/* STICKY BAR: контекст + месяц + точность */}
+      {/* STICKY BAR: контекст + месяц (кнопка точности убрана отсюда) */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-gradient-to-r from-primary-50 to-white dark:from-[#351615] dark:to-[#1e1a18] border-b border-primary-100 dark:border-primary-900">
         <div className="flex items-center gap-2 text-sm">
           <span className="text-lg">🚗</span>
@@ -297,30 +304,20 @@ export default function TripForm({
           <span className="text-gray-500 dark:text-[#9b8c86]">·</span>
           <span className="text-gray-600 dark:text-[#c9bbb5]">{date}</span>
         </div>
-        <div className="flex items-center gap-2">
-          {onChangeMonth && (
-            <>
-              <button type="button" className="btn-secondary !min-h-[32px] !py-1 !px-2" onClick={() => onChangeMonth(shiftMonth(month, -1))} title="Предыдущий месяц">
-                <ChevronLeft size={14} />
-              </button>
-              <button type="button" className="btn-secondary !min-h-[32px] !py-1 !px-3 text-xs font-semibold" onClick={() => onChangeMonth(month)}>
-                <Calendar size={12} className="mr-1" />
-                {monthLabel(month)}
-              </button>
-              <button type="button" className="btn-secondary !min-h-[32px] !py-1 !px-2" onClick={() => onChangeMonth(shiftMonth(month, 1))} title="Следующий месяц">
-                <ChevronRight size={14} />
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={toggle}
-            className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100 dark:border-blue-600 dark:bg-blue-900/30 dark:text-blue-300 transition-colors"
-            title="Переключить точность"
-          >
-            🔢 {decimals === 2 ? '0.00' : '0.000'}
-          </button>
-        </div>
+        {onChangeMonth && (
+          <div className="flex items-center gap-2">
+            <button type="button" className="btn-secondary !min-h-[32px] !py-1 !px-2" onClick={() => onChangeMonth(shiftMonth(month, -1))} title="Предыдущий месяц">
+              <ChevronLeft size={14} />
+            </button>
+            <button type="button" className="btn-secondary !min-h-[32px] !py-1 !px-3 text-xs font-semibold" onClick={() => onChangeMonth(month)}>
+              <Calendar size={12} className="mr-1" />
+              {monthLabel(month)}
+            </button>
+            <button type="button" className="btn-secondary !min-h-[32px] !py-1 !px-2" onClick={() => onChangeMonth(shiftMonth(month, 1))} title="Следующий месяц">
+              <ChevronRight size={14} />
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="p-3 sm:p-4 space-y-3">
@@ -428,7 +425,7 @@ export default function TripForm({
           </div>
         </div>
 
-        {/* Предпросмотр */}
+        {/* Предпросмотр + ПЕРЕМЕЩЁННАЯ кнопка точности */}
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <div className="flex items-center gap-1.5 text-gray-600 dark:text-[#c9bbb5]">
             <Fuel size={14} />
@@ -441,8 +438,23 @@ export default function TripForm({
               {fmt(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft)} л
             </span>
           </div>
-          {preview?.orderId && orderNumber && <span className="text-xs text-gray-500 dark:text-[#9b8c86]">(приказ {orderNumber}, {preview.season === 'winter' ? 'зима' : 'лето'})</span>}
+          {preview?.orderId && orderNumber && (
+            <span className="text-xs text-gray-500 dark:text-[#9b8c86]">
+              (приказ {orderNumber}{showSeason ? `, ${seasonWord}` : ''})
+            </span>
+          )}
           {odoError && <span className="flex items-center gap-1 text-sm font-semibold text-red-600"><AlertCircle size={14} /> Спидометр «конец» меньше «начала»</span>}
+
+          {/* Кнопка точности — теперь здесь, залитая и подписанная */}
+          <button
+            type="button"
+            onClick={toggle}
+            className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-blue-600 text-white px-3 py-1.5 text-xs font-bold hover:bg-blue-700 active:scale-95 transition shadow-sm"
+            title="Переключить точность отображения литров: сотые (0.00) или тысячные (0.000)"
+          >
+            <Hash size={14} />
+            Точность: {decimals === 2 ? '0.00' : '0.000'} л
+          </button>
         </div>
 
         {/* Доп. настройки — свёрнуты по умолчанию */}
