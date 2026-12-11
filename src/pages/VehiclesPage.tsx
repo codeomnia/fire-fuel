@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import type { Vehicle, Unit } from '@/types/database'
 import toast from 'react-hot-toast'
-import { Plus, Pencil, X, Search, Trash2 } from 'lucide-react'
+import { Plus, Pencil, X, Search, Trash2, Save } from 'lucide-react'
 
 export default function VehiclesPage() {
   const { isAdmin, isChief, profile, accessibleUnitIds } = useAuth()
@@ -21,7 +21,18 @@ export default function VehiclesPage() {
   const [fuelType, setFuelType] = useState('ДТ')
   const [shiftMinutes, setShiftMinutes] = useState('')
   const [tankCapacity, setTankCapacity] = useState('')
+  const [initialFuel, setInitialFuel] = useState('')
   const [isActive, setIsActive] = useState(true)
+
+  // Нормы расхода (только для админа)
+  const [cityNorm, setCityNorm] = useState('')
+  const [highwayNorm, setHighwayNorm] = useState('')
+  const [pumpNorm, setPumpNorm] = useState('')
+  const [noPumpNorm, setNoPumpNorm] = useState('')
+  const [loadingNorms, setLoadingNorms] = useState(false)
+
+  // Фильтр по подразделениям (только для админа)
+  const [filterUnitId, setFilterUnitId] = useState('')
 
   const canEdit = isAdmin || isChief
 
@@ -45,24 +56,45 @@ export default function VehiclesPage() {
     setEditing(null)
     setUnitId(accessibleUnitIds[0] || profile?.unit_id || units[0]?.id || '')
     setBrand(''); setVehicleType(''); setPlate('')
-    setFuelType('ДТ'); setShiftMinutes(''); setTankCapacity(''); setIsActive(true)
+    setFuelType('ДТ'); setShiftMinutes(''); setTankCapacity(''); setInitialFuel('0'); setIsActive(true)
+    setCityNorm(''); setHighwayNorm(''); setPumpNorm(''); setNoPumpNorm('')
     setModalOpen(true)
   }
 
-  const openEdit = (v: Vehicle) => {
+  const openEdit = async (v: Vehicle) => {
     setEditing(v)
     setUnitId(v.unit_id); setBrand(v.brand); setVehicleType(v.vehicle_type); setPlate(v.plate)
     setFuelType(v.fuel_type)
     setShiftMinutes(v.shift_minutes != null ? String(v.shift_minutes) : '')
     setTankCapacity(v.tank_capacity != null ? String(v.tank_capacity) : '')
+    setInitialFuel(v.initial_fuel != null ? String(v.initial_fuel) : '0')
     setIsActive(v.is_active)
     setModalOpen(true)
+
+    // Загрузка норм расхода для админа
+    if (isAdmin) {
+      setLoadingNorms(true)
+      const { data } = await supabase
+        .from('fuel_norms')
+        .select('work_type, norm')
+        .eq('vehicle_id', v.id)
+      setLoadingNorms(false)
+      if (data) {
+        const norms = data as { work_type: string; norm: number }[]
+        setCityNorm(String(norms.find((n) => n.work_type === 'city')?.norm ?? ''))
+        setHighwayNorm(String(norms.find((n) => n.work_type === 'highway')?.norm ?? ''))
+        setPumpNorm(String(norms.find((n) => n.work_type === 'pump')?.norm ?? ''))
+        setNoPumpNorm(String(norms.find((n) => n.work_type === 'no_pump')?.norm ?? ''))
+      }
+    }
   }
 
   const [q, setQ] = useState('')
-  const shown = vehicles.filter((v) =>
-    `${v.plate} ${v.brand} ${v.vehicle_type} ${v.unit?.name ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())
-  )
+  const shown = vehicles
+    .filter((v) => !filterUnitId || v.unit_id === filterUnitId)
+    .filter((v) =>
+      `${v.plate} ${v.brand} ${v.vehicle_type} ${v.unit?.name ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())
+    )
 
   const deleteVehicle = async (v: Vehicle) => {
     if (!window.confirm(`Удалить технику ${v.plate}? Действие необратимо.`)) return
@@ -87,11 +119,59 @@ export default function VehiclesPage() {
       plate: plate.trim().toUpperCase(), fuel_type: fuelType.trim(),
       shift_minutes: shiftMinutes ? parseInt(shiftMinutes, 10) : null,
       tank_capacity: tankCapacity ? parseFloat(tankCapacity) : null,
+      initial_fuel: initialFuel ? parseFloat(initialFuel) : 0,
       is_active: isActive,
     }
     let error
-    if (editing) ({ error } = await supabase.from('vehicles').update(payload).eq('id', editing.id))
-    else ({ error } = await supabase.from('vehicles').insert(payload))
+    if (editing) {
+      const { error: e1 } = await supabase.from('vehicles').update(payload).eq('id', editing.id)
+      error = e1
+      // Сохранение норм расхода (только для админа)
+      if (!error && isAdmin && editing) {
+        const norms = [
+          { work_type: 'city', norm: parseFloat(cityNorm) },
+          { work_type: 'highway', norm: parseFloat(highwayNorm) },
+          { work_type: 'pump', norm: parseFloat(pumpNorm) },
+          { work_type: 'no_pump', norm: parseFloat(noPumpNorm) },
+        ].filter((n) => !isNaN(n.norm) && n.norm > 0)
+
+        if (norms.length > 0) {
+          await supabase.from('fuel_norms').delete().eq('vehicle_id', editing.id)
+          const { error: e2 } = await supabase.from('fuel_norms').insert(
+            norms.map((n) => ({
+              vehicle_id: editing!.id,
+              work_type: n.work_type,
+              norm: n.norm,
+              unit: n.work_type === 'city' || n.work_type === 'highway' ? 'л/100км' : 'л/мин',
+            }))
+          )
+          if (e2) console.error('Ошибка сохранения норм:', e2)
+        }
+      }
+    } else {
+      const { data: inserted, error: e1 } = await supabase.from('vehicles').insert(payload).select('id').single()
+      error = e1
+      if (!error && isAdmin && inserted) {
+        const norms = [
+          { work_type: 'city', norm: parseFloat(cityNorm) },
+          { work_type: 'highway', norm: parseFloat(highwayNorm) },
+          { work_type: 'pump', norm: parseFloat(pumpNorm) },
+          { work_type: 'no_pump', norm: parseFloat(noPumpNorm) },
+        ].filter((n) => !isNaN(n.norm) && n.norm > 0)
+
+        if (norms.length > 0) {
+          const { error: e2 } = await supabase.from('fuel_norms').insert(
+            norms.map((n) => ({
+              vehicle_id: inserted.id,
+              work_type: n.work_type,
+              norm: n.norm,
+              unit: n.work_type === 'city' || n.work_type === 'highway' ? 'л/100км' : 'л/мин',
+            }))
+          )
+          if (e2) console.error('Ошибка сохранения норм:', e2)
+        }
+      }
+    }
     setSaving(false)
     if (error) {
       toast.error(error.message.includes('unique') ? 'Госномер уже существует' : error.message)
@@ -115,9 +195,23 @@ export default function VehiclesPage() {
           <button className="btn-primary" onClick={openCreate}><Plus size={20} /> Добавить</button>
         )}
       </div>
-      <div className="relative">
-        <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-        <input className="input pl-12" type="search" placeholder="Поиск: номер, марка, подразделение" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="relative flex-1">
+          <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input className="input pl-12 w-full" type="search" placeholder="Поиск: номер, марка, подразделение" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        {isAdmin && (
+          <select
+            className="input sm:max-w-xs"
+            value={filterUnitId}
+            onChange={(e) => setFilterUnitId(e.target.value)}
+          >
+            <option value="">Все подразделения</option>
+            {units.map((u) => (
+              <option key={u.id} value={u.id}>{u.name}</option>
+            ))}
+          </select>
+        )}
       </div>
       <div className="text-sm font-semibold text-gray-500 px-1">Найдено: {shown.length} из {vehicles.length}</div>
       <div className="card p-0 overflow-hidden">
@@ -247,13 +341,57 @@ export default function VehiclesPage() {
                     value={tankCapacity} onChange={(e) => setTankCapacity(e.target.value)}
                     placeholder="например, 300" />
                 </div>
+                <div>
+                  <label className="label">Начальный остаток, л</label>
+                  <input type="number" min="0" step="0.001" className="input"
+                    value={initialFuel} onChange={(e) => setInitialFuel(e.target.value)}
+                    placeholder="0" />
+                </div>
               </div>
+
+              {isAdmin && (
+                <div className="border-t border-gray-200 pt-4 dark:border-[#332c29]">
+                  <div className="text-sm font-semibold text-gray-700 dark:text-[#f1e9e5] mb-3">
+                    Нормы расхода (л/100км или л/мин)
+                    {loadingNorms && <span className="ml-2 text-xs text-gray-500">загрузка...</span>}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="label">Город, л/100км</label>
+                      <input type="number" min="0" step="0.0001" className="input"
+                        value={cityNorm} onChange={(e) => setCityNorm(e.target.value)}
+                        placeholder="например, 28.12" />
+                    </div>
+                    <div>
+                      <label className="label">Загород, л/100км</label>
+                      <input type="number" min="0" step="0.0001" className="input"
+                        value={highwayNorm} onChange={(e) => setHighwayNorm(e.target.value)}
+                        placeholder="например, 20.00" />
+                    </div>
+                    <div>
+                      <label className="label">С насосом, л/мин</label>
+                      <input type="number" min="0" step="0.0001" className="input"
+                        value={pumpNorm} onChange={(e) => setPumpNorm(e.target.value)}
+                        placeholder="например, 0.20" />
+                    </div>
+                    <div>
+                      <label className="label">Без насоса, л/мин</label>
+                      <input type="number" min="0" step="0.0001" className="input"
+                        value={noPumpNorm} onChange={(e) => setNoPumpNorm(e.target.value)}
+                        placeholder="например, 0.11" />
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <label className="flex items-center gap-3 cursor-pointer">
                 <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} className="w-5 h-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
                 <span className="text-sm font-medium">Активна (не списана)</span>
               </label>
               <div className="flex gap-3 pt-2">
-                <button type="submit" className="btn-primary flex-1" disabled={saving}>{saving ? 'Сохранение...' : 'Сохранить'}</button>
+                <button type="submit" className="btn-primary flex-1" disabled={saving}>
+                  <Save size={18} /> {saving ? 'Сохранение...' : 'Сохранить'}
+                </button>
                 <button type="button" className="btn-secondary" onClick={() => setModalOpen(false)}>Отмена</button>
               </div>
             </form>
