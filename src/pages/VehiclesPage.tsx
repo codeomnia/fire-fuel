@@ -29,6 +29,7 @@ export default function VehiclesPage() {
   const [highwayNorm, setHighwayNorm] = useState('')
   const [pumpNorm, setPumpNorm] = useState('')
   const [noPumpNorm, setNoPumpNorm] = useState('')
+  const [shiftNorm, setShiftNorm] = useState('')
   const [loadingNorms, setLoadingNorms] = useState(false)
 
   // Фильтр по подразделениям (только для админа)
@@ -57,7 +58,7 @@ export default function VehiclesPage() {
     setUnitId(accessibleUnitIds[0] || profile?.unit_id || units[0]?.id || '')
     setBrand(''); setVehicleType(''); setPlate('')
     setFuelType('ДТ'); setShiftMinutes(''); setTankCapacity(''); setInitialFuel('0'); setIsActive(true)
-    setCityNorm(''); setHighwayNorm(''); setPumpNorm(''); setNoPumpNorm('')
+    setCityNorm(''); setHighwayNorm(''); setPumpNorm(''); setNoPumpNorm(''); setShiftNorm('')
     setModalOpen(true)
   }
 
@@ -85,6 +86,7 @@ export default function VehiclesPage() {
         setHighwayNorm(String(norms.find((n) => n.work_type === 'highway')?.norm ?? ''))
         setPumpNorm(String(norms.find((n) => n.work_type === 'pump')?.norm ?? ''))
         setNoPumpNorm(String(norms.find((n) => n.work_type === 'no_pump')?.norm ?? ''))
+        setShiftNorm(String(norms.find((n) => n.work_type === 'shift')?.norm ?? ''))
       }
     }
   }
@@ -133,6 +135,7 @@ export default function VehiclesPage() {
           { work_type: 'highway', norm: parseFloat(highwayNorm) },
           { work_type: 'pump', norm: parseFloat(pumpNorm) },
           { work_type: 'no_pump', norm: parseFloat(noPumpNorm) },
+          { work_type: 'shift', norm: parseFloat(shiftNorm) },
         ].filter((n) => !isNaN(n.norm) && n.norm > 0)
 
         if (norms.length > 0) {
@@ -157,6 +160,7 @@ export default function VehiclesPage() {
           { work_type: 'highway', norm: parseFloat(highwayNorm) },
           { work_type: 'pump', norm: parseFloat(pumpNorm) },
           { work_type: 'no_pump', norm: parseFloat(noPumpNorm) },
+          { work_type: 'shift', norm: parseFloat(shiftNorm) },
         ].filter((n) => !isNaN(n.norm) && n.norm > 0)
 
         if (norms.length > 0) {
@@ -378,6 +382,12 @@ export default function VehiclesPage() {
                       <label className="label">Без насоса, л/мин</label>
                       <input type="number" min="0" step="0.0001" className="input"
                         value={noPumpNorm} onChange={(e) => setNoPumpNorm(e.target.value)}
+                        placeholder="например, 0.11" />
+                    </div>
+                    <div>
+                      <label className="label">Смена караула, л/мин</label>
+                      <input type="number" min="0" step="0.0001" className="input"
+                        value={shiftNorm} onChange={(e) => setShiftNorm(e.target.value)}
                         placeholder="например, 0.11" />
                     </div>
                   </div>
