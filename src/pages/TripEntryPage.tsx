@@ -371,6 +371,7 @@ export default function TripEntryPage() {
             trips={trips}
             canEdit={canEditTrip}
             canDelete={canEditTrip}
+            editingId={editingTrip?.id ?? null}
             onEdit={(trip) => {
               setEditingTrip(trip)
               window.scrollTo({ top: 0, behavior: 'smooth' })
