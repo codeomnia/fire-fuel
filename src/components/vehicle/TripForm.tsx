@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Fuel, X, Zap } from 'lucide-react'
+import { AlertCircle, Fuel, X, Zap, Calendar, ChevronLeft, ChevronRight } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Season, Vehicle, VehicleCard, VehicleCardTrip } from '@/types/database'
-import { fetchPreviousState } from '@/lib/vehicleCard'
+import { fetchPreviousState, shiftMonth } from '@/lib/vehicleCard'
 import { usePrecision } from '@/hooks/usePrecision'
 
 const WORK_PRESETS = [
@@ -51,6 +51,7 @@ type Props = {
   onSubmit: (payload: TripPayload, saveAndNew?: boolean) => Promise<void>
   onCancelEdit: () => void
   onOpenBatchShift?: () => void
+  onChangeMonth?: (month: string) => void
 }
 
 const num = (v: string) => {
@@ -91,8 +92,9 @@ export default function TripForm({
   onSubmit,
   onCancelEdit,
   onOpenBatchShift,
+  onChangeMonth,
 }: Props) {
-  const { decimals } = usePrecision()
+  const { decimals, toggle } = usePrecision()
   const fmt = (v: number | null | undefined, d?: number) => {
     const n = Number(v ?? 0)
     return n.toLocaleString('ru-RU', { minimumFractionDigits: d ?? decimals, maximumFractionDigits: d ?? decimals })
@@ -125,9 +127,7 @@ export default function TripForm({
   }, [month])
 
   useEffect(() => {
-    if (!editing) {
-      setSaveState('idle')
-    }
+    if (!editing) setSaveState('idle')
   }, [vehicle.id, month, editing])
 
   const handlePresetChange = (newPreset: string) => {
@@ -173,16 +173,11 @@ export default function TripForm({
       setStartFuelEdited(false)
     }
     load()
-    return () => {
-      cancelled = true
-    }
+    return () => { cancelled = true }
   }, [vehicle.id, date, editing])
 
   useEffect(() => {
-    if (!date) {
-      setPreview(null)
-      return
-    }
+    if (!date) { setPreview(null); return }
     const timer = setTimeout(async () => {
       const { data, error } = await supabase.rpc('calculate_fuel_used', {
         p_vehicle_id: vehicle.id,
@@ -194,41 +189,21 @@ export default function TripForm({
         p_shift_min: num(shiftMin),
         p_season: seasonOverride,
       })
-      if (error) {
-        console.warn('calculate_fuel_used:', error)
-        setPreview(null)
-        return
-      }
-      const calc = (Array.isArray(data) ? data[0] : data) as
-        | { fuel_used: number; order_id: string | null; season: Season | null }
-        | null
-      setPreview({
-        fuelUsed: Number(calc?.fuel_used ?? 0),
-        orderId: calc?.order_id ?? null,
-        season: calc?.season ?? null,
-      })
+      if (error) { console.warn('calculate_fuel_used:', error); setPreview(null); return }
+      const calc = (Array.isArray(data) ? data[0] : data) as { fuel_used: number; order_id: string | null; season: Season | null } | null
+      setPreview({ fuelUsed: Number(calc?.fuel_used ?? 0), orderId: calc?.order_id ?? null, season: calc?.season ?? null })
     }, 300)
     return () => clearTimeout(timer)
   }, [vehicle.id, date, km, pumpMin, noPumpMin, shiftMin, seasonOverride])
 
   useEffect(() => {
     const id = preview?.orderId
-    if (!id) {
-      setOrderNumber(null)
-      return
-    }
+    if (!id) { setOrderNumber(null); return }
     let cancelled = false
-    supabase
-      .from('fuel_orders')
-      .select('order_number')
-      .eq('id', id)
-      .single()
-      .then(({ data }) => {
-        if (!cancelled) setOrderNumber((data as { order_number: string } | null)?.order_number ?? null)
-      })
-    return () => {
-      cancelled = true
-    }
+    supabase.from('fuel_orders').select('order_number').eq('id', id).single().then(({ data }) => {
+      if (!cancelled) setOrderNumber((data as { order_number: string } | null)?.order_number ?? null)
+    })
+    return () => { cancelled = true }
   }, [preview?.orderId])
 
   const usedVal = preview?.fuelUsed ?? 0
@@ -245,8 +220,7 @@ export default function TripForm({
     const mins = num(pumpMin) + num(noPumpMin) + num(shiftMin)
     if (mins > 600) w.push(`Слишком много минут (${mins})`)
     if (calcLeft < 0) w.push(`Остаток уйдёт в минус (${calcLeft.toFixed(2)} л)`)
-    if (preview && !preview.orderId && (num(km) > 0 || mins > 0))
-      w.push('Нет приказа/нормы — расход может быть 0')
+    if (preview && !preview.orderId && (num(km) > 0 || mins > 0)) w.push('Нет приказа/нормы — расход может быть 0')
     if (manualLeftOn) w.push('Ручной замер: следующие выезды пойдут от него')
     return w
   }, [odoError, km, pumpMin, noPumpMin, shiftMin, calcLeft, preview, manualLeftOn])
@@ -282,9 +256,7 @@ export default function TripForm({
       await onSubmit(buildPayload(), false)
       setSaveState('success')
       setTimeout(() => setSaveState('idle'), 1200)
-    } catch {
-      setSaveState('idle')
-    }
+    } catch { setSaveState('idle') }
   }
 
   const handleSaveAndNew = async () => {
@@ -309,9 +281,7 @@ export default function TripForm({
         setDate(nextDate(date, month))
         odoEndEditedRef.current = false
       }, 400)
-    } catch {
-      setSaveState('idle')
-    }
+    } catch { setSaveState('idle') }
   }
 
   const inputCls = 'input !min-h-[40px] !py-1.5 !text-sm'
@@ -319,17 +289,55 @@ export default function TripForm({
 
   return (
     <form onSubmit={handleSubmit} className="sticky top-0 z-10 bg-white/95 dark:bg-[#1e1a18]/95 backdrop-blur border-b-2 border-primary-200 dark:border-primary-800 shadow-lg">
+      {/* STICKY BAR: контекст + месяц + точность */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-gradient-to-r from-primary-50 to-white dark:from-[#351615] dark:to-[#1e1a18] border-b border-primary-100 dark:border-primary-900">
+        <div className="flex items-center gap-2 text-sm">
+          <span className="text-lg">🚗</span>
+          <span className="font-bold text-gray-900 dark:text-[#faf6f4]">{vehicle.plate}</span>
+          <span className="text-gray-500 dark:text-[#9b8c86]">·</span>
+          <span className="text-gray-600 dark:text-[#c9bbb5]">{date}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          {onChangeMonth && (
+            <>
+              <button type="button" className="btn-secondary !min-h-[32px] !py-1 !px-2" onClick={() => onChangeMonth(shiftMonth(month, -1))} title="Предыдущий месяц">
+                <ChevronLeft size={14} />
+              </button>
+              <button type="button" className="btn-secondary !min-h-[32px] !py-1 !px-3 text-xs font-semibold" onClick={() => onChangeMonth(month)}>
+                <Calendar size={12} className="mr-1" />
+                {monthLabel(month)}
+              </button>
+              <button type="button" className="btn-secondary !min-h-[32px] !py-1 !px-2" onClick={() => onChangeMonth(shiftMonth(month, 1))} title="Следующий месяц">
+                <ChevronRight size={14} />
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={toggle}
+            className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100 dark:border-blue-600 dark:bg-blue-900/30 dark:text-blue-300 transition-colors"
+            title="Переключить точность"
+          >
+            🔢 {decimals === 2 ? '0.00' : '0.000'}
+          </button>
+        </div>
+      </div>
+
       <div className="p-3 sm:p-4 space-y-3">
+        {/* Акцентный заголовок */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h3 className="font-bold text-gray-900 dark:text-[#faf6f4] text-base">
-              {editing ? '✏️ Правка выезда' : '➕ Новый выезд'}
-            </h3>
-            {editing && (
-              <span className="text-xs text-gray-500 dark:text-[#b3a49e]">
-                (клик по другой строке или «Отмена» — для нового)
-              </span>
-            )}
+          <div className="flex items-center gap-3">
+            <div className={`w-10 h-10 rounded-xl grid place-items-center ${editing ? 'bg-amber-100 dark:bg-amber-900/30' : 'bg-primary-100 dark:bg-primary-900/30'}`}>
+              {editing ? <span className="text-xl">✏️</span> : <span className="text-xl">➕</span>}
+            </div>
+            <div>
+              <h3 className="font-bold text-gray-900 dark:text-[#faf6f4] text-base">
+                {editing ? 'Правка выезда' : 'Новый выезд'}
+              </h3>
+              <p className="text-xs text-gray-500 dark:text-[#b3a49e]">
+                {editing ? 'Измените данные и сохраните' : 'Заполните поля и сохраните в карточку'}
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             {onOpenBatchShift && !editing && (
@@ -351,64 +359,31 @@ export default function TripForm({
           </div>
         </div>
 
+        {/* Дата + Характер + Место */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
           <div className="sm:col-span-2">
             <label className={labelCls}>Дата *</label>
-            <input
-              type="date"
-              className={inputCls}
-              value={date}
-              onChange={(e) => {
-                setDate(e.target.value)
-                odoEndEditedRef.current = false
-              }}
-              required
-            />
+            <input type="date" className={inputCls} value={date} onChange={(e) => { setDate(e.target.value); odoEndEditedRef.current = false }} required />
           </div>
           <div className="sm:col-span-10">
             <label className={labelCls}>Характер выезда *</label>
             <div className="flex flex-wrap gap-1.5">
               {WORK_PRESETS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => handlePresetChange(p.id)}
-                  className={`min-h-[36px] rounded-lg px-3 py-1.5 text-sm font-medium transition ${
-                    preset === p.id
-                      ? 'bg-primary-700 text-white shadow-sm'
-                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'
-                  }`}
-                >
-                  {p.autoFill && shiftNorm > 0 && !editing && (
-                    <span className="mr-1 text-[10px] opacity-75">({shiftNorm} мин)</span>
-                  )}
+                <button key={p.id} type="button" onClick={() => handlePresetChange(p.id)} className={`min-h-[36px] rounded-lg px-3 py-1.5 text-sm font-medium transition ${preset === p.id ? 'bg-primary-700 text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>
+                  {p.autoFill && shiftNorm > 0 && !editing && <span className="mr-1 text-[10px] opacity-75">({shiftNorm} мин)</span>}
                   {p.label}
                 </button>
               ))}
             </div>
-            <input
-              type="text"
-              className="input mt-1.5 !min-h-[36px]"
-              placeholder="Место работы / адрес (необязательно)"
-              value={place}
-              onChange={(e) => setPlace(e.target.value)}
-            />
+            <input type="text" className="input mt-1.5 !min-h-[36px]" placeholder="Место работы / адрес (необязательно)" value={place} onChange={(e) => setPlace(e.target.value)} />
           </div>
         </div>
 
+        {/* Км + Минуты + Спидометр + Заправка + Кнопки */}
         <div className="grid grid-cols-2 sm:grid-cols-12 gap-2">
           <div className="sm:col-span-2">
             <label className={labelCls}>Пройдено, км</label>
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.001"
-              className={inputCls}
-              placeholder="0"
-              value={km}
-              onChange={(e) => setKm(e.target.value)}
-            />
+            <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={km} onChange={(e) => setKm(e.target.value)} />
           </div>
           <div className="sm:col-span-1">
             <label className={labelCls}>Насос, мин</label>
@@ -426,33 +401,11 @@ export default function TripForm({
             <label className={labelCls}>Спидометр *</label>
             <div className="flex gap-1">
               <div className="relative flex-1">
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="0.001"
-                  className={`${inputCls} w-full ${odoError ? 'border-primary-500' : ''}`}
-                  value={odoStart}
-                  onChange={(e) => setOdoStart(e.target.value)}
-                  placeholder="начало"
-                />
+                <input type="number" inputMode="decimal" min="0" step="0.001" className={`${inputCls} w-full ${odoError ? 'border-primary-500' : ''}`} value={odoStart} onChange={(e) => setOdoStart(e.target.value)} placeholder="начало" />
                 <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-gray-400 pointer-events-none">нач.</span>
               </div>
               <div className="relative flex-1">
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="0.001"
-                  className={`${inputCls} w-full ${odoError ? 'border-primary-500' : ''}`}
-                  value={odometer}
-                  onChange={(e) => {
-                    setOdometer(e.target.value)
-                    odoEndEditedRef.current = true
-                  }}
-                  placeholder="конец"
-                  required
-                />
+                <input type="number" inputMode="decimal" min="0" step="0.001" className={`${inputCls} w-full ${odoError ? 'border-primary-500' : ''}`} value={odometer} onChange={(e) => { setOdometer(e.target.value); odoEndEditedRef.current = true }} placeholder="конец" required />
                 <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-gray-400 pointer-events-none">кон.</span>
               </div>
             </div>
@@ -462,39 +415,20 @@ export default function TripForm({
             <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={filled} onChange={(e) => setFilled(e.target.value)} />
           </div>
           <div className="sm:col-span-2 flex flex-col gap-1">
-            <button
-              type="submit"
-              className="btn-primary w-full !min-h-[40px] !text-sm font-bold relative overflow-hidden"
-              disabled={busy || !canEdit || odoError || saveState !== 'idle'}
-            >
-              {saveState === 'saving' && (
-                <span className="absolute inset-0 flex items-center justify-center bg-primary-700">
-                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                </span>
-              )}
-              {saveState === 'success' && (
-                <span className="absolute inset-0 flex items-center justify-center bg-emerald-600">
-                  <span className="text-white text-lg">✓</span>
-                </span>
-              )}
-              <span className={saveState !== 'idle' ? 'opacity-0' : ''}>
-                {editing ? 'Сохранить правку' : 'Сохранить'}
-              </span>
+            <button type="submit" className="btn-primary w-full !min-h-[40px] !text-sm font-bold relative overflow-hidden" disabled={busy || !canEdit || odoError || saveState !== 'idle'}>
+              {saveState === 'saving' && <span className="absolute inset-0 flex items-center justify-center bg-primary-700"><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /></span>}
+              {saveState === 'success' && <span className="absolute inset-0 flex items-center justify-center bg-emerald-600"><span className="text-white text-lg">✓</span></span>}
+              <span className={saveState !== 'idle' ? 'opacity-0' : ''}>{editing ? 'Сохранить правку' : 'Сохранить'}</span>
             </button>
             {!editing && (
-              <button
-                type="button"
-                onClick={handleSaveAndNew}
-                className="btn-secondary w-full !min-h-[32px] !text-xs"
-                disabled={busy || !canEdit || odoError || saveState !== 'idle'}
-                title="Сохранить и сразу открыть форму для следующего выезда"
-              >
+              <button type="button" onClick={handleSaveAndNew} className="btn-secondary w-full !min-h-[32px] !text-xs" disabled={busy || !canEdit || odoError || saveState !== 'idle'} title="Сохранить и сразу открыть форму для следующего выезда">
                 Сохранить и ещё +
               </button>
             )}
           </div>
         </div>
 
+        {/* Предпросмотр */}
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <div className="flex items-center gap-1.5 text-gray-600 dark:text-[#c9bbb5]">
             <Fuel size={14} />
@@ -507,18 +441,11 @@ export default function TripForm({
               {fmt(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft)} л
             </span>
           </div>
-          {preview?.orderId && orderNumber && (
-            <span className="text-xs text-gray-500 dark:text-[#9b8c86]">
-              (приказ {orderNumber}, {preview.season === 'winter' ? 'зима' : 'лето'})
-            </span>
-          )}
-          {odoError && (
-            <span className="flex items-center gap-1 text-sm font-semibold text-red-600">
-              <AlertCircle size={14} /> Спидометр «конец» меньше «начала»
-            </span>
-          )}
+          {preview?.orderId && orderNumber && <span className="text-xs text-gray-500 dark:text-[#9b8c86]">(приказ {orderNumber}, {preview.season === 'winter' ? 'зима' : 'лето'})</span>}
+          {odoError && <span className="flex items-center gap-1 text-sm font-semibold text-red-600"><AlertCircle size={14} /> Спидометр «конец» меньше «начала»</span>}
         </div>
 
+        {/* Доп. настройки — свёрнуты по умолчанию */}
         <details className="text-sm">
           <summary className="cursor-pointer text-xs text-gray-500 hover:text-gray-700 dark:text-[#9b8c86] dark:hover:text-[#b3a49e]">
             ⚙️ Дополнительно (сезон, ручной замер)
