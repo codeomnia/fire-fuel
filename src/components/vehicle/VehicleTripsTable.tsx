@@ -9,7 +9,7 @@ type Props = {
   canEdit: (trip: VehicleCardTrip) => boolean
   canDelete: (trip: VehicleCardTrip) => boolean
   editingId: string | null
-  justSavedId: string | null // для анимации B
+  justSavedId: string | null
   onEdit: (trip: VehicleCardTrip) => void
   onDelete: (trip: VehicleCardTrip) => void
 }
@@ -58,7 +58,6 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
         </div>
       ) : (
         <>
-          {/* Мобильная версия */}
           <div className="divide-y divide-gray-100 md:hidden dark:divide-[#332c29]">
             {trips.map((t, i) => {
               const isFlash = flashId === t.id
@@ -112,7 +111,6 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
             })}
           </div>
 
-          {/* Десктоп */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full table-fixed text-sm">
               <thead className="bg-gray-50 dark:bg-[#241f1c]">
@@ -178,7 +176,6 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
             </table>
           </div>
 
-          {/* Sticky footer с итогами */}
           <div className="sticky bottom-0 z-10 bg-gradient-to-t from-gray-100 to-gray-50 dark:from-[#1a1614] dark:to-[#241f1c] border-t-2 border-primary-300 dark:border-primary-700 shadow-[0_-4px_12px_rgba(0,0,0,0.1)]">
             <div className="px-4 py-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
