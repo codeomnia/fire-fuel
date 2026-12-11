@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Fuel, Pencil, X, ChevronDown, ChevronUp } from 'lucide-react'
+import { Check, Fuel, Pencil, X, ChevronDown, ChevronUp, Hash } from 'lucide-react'
 import type { MonthOpeningSave, Vehicle, VehicleCard } from '@/types/database'
 import { monthLabel, normalizePlate, shiftMonth } from '@/lib/vehicleCard'
 import { usePrecision } from '@/hooks/usePrecision'
@@ -73,7 +73,7 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
 
   return (
     <div className="card overflow-hidden">
-      {/* STRIP — всегда виден, свёрнутый вид */}
+      {/* STRIP — всегда виден */}
       <div
         className="cursor-pointer select-none bg-gradient-to-r from-gray-50 to-white dark:from-[#241f1c] dark:to-[#1e1a18] px-4 py-3 transition-colors hover:from-gray-100 hover:to-gray-50 dark:hover:from-[#2b2521] dark:hover:to-[#241f1c]"
         onClick={() => setExpanded(!expanded)}
@@ -95,7 +95,7 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
             </div>
           </div>
 
-          {/* Производные показатели — read-only в strip */}
+          {/* Производные показатели */}
           <div className="flex flex-wrap items-center gap-4 text-sm">
             <div className="text-center">
               <div className="text-[10px] uppercase text-gray-500 dark:text-[#9b8c86]">Остаток 1-го</div>
@@ -121,21 +121,22 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
         </div>
       </div>
 
-      {/* РАСКРЫТАЯ ЧАСТЬ — 4 плитки для правки границ месяца */}
+      {/* РАСКРЫТАЯ ЧАСТЬ */}
       {expanded && (
-        <div className="border-t border-gray-100 dark:border-[#332c29] p-4 space-y-4 animate-in fade-in slide-in-from-top-1 duration-200">
+        <div className="border-t border-gray-100 dark:border-[#332c29] p-4 space-y-4">
           <div className="flex items-center justify-between">
             <div className="text-sm font-semibold text-gray-700 dark:text-[#f1e9e5]">
               Границы месяца — редактирование якорей
             </div>
+            {/* КНОПКА ТОЧНОСТИ — такая же, как в TripForm */}
             <button
               type="button"
-              onClick={toggle}
-              className="inline-flex items-center gap-1.5 rounded-lg border-2 border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100 hover:border-blue-400 dark:border-blue-600 dark:bg-blue-900/30 dark:text-blue-300 dark:hover:bg-blue-900/50 transition-colors"
-              title="Переключить точность: сотые (0.00) или тысячные (0.000)"
+              onClick={(e) => { e.stopPropagation(); toggle() }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 text-white px-3 py-1.5 text-xs font-bold hover:bg-blue-700 active:scale-95 transition shadow-sm"
+              title="Переключить точность отображения литров: сотые (0.00) или тысячные (0.000)"
             >
-              <span className="text-[10px]">🔢</span>
-              <span>Точность: {decimals === 2 ? '0.00' : '0.000'} л</span>
+              <Hash size={14} />
+              Точность: {decimals === 2 ? '0.00' : '0.000'} л
             </button>
           </div>
 
