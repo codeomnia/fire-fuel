@@ -212,7 +212,9 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, onEdit, o
                   <td className={`${td} text-center`}>{fmtNum(totals.shift, 0)}</td>
                   <td className={`${td} text-right`}>{fmtNum(last?.odometer ?? 0, 0)}</td>
                   <td className={`${td} text-right`}>{fmtNum(totals.filled)}</td>
-                  <td className={`${td} text-right`}>{fmtNum(totals.used)}</td>
+                  <td className={`${td} text-right`} title={`Точное значение: ${totals.used.toFixed(3)} л`}>
+                    {fmtNum(totals.used)}
+                  </td>
                   <td className={`${td} text-right`}>{fmtNum(last?.fuel_left ?? 0)}</td>
                   <td className={td} />
                 </tr>

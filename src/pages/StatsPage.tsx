@@ -75,7 +75,7 @@ const PETROL_COLOR = '#f59e0b'
 const PETROL_FILL_COLOR = '#10b981'
 const ACTIVE_COLOR = '#10b981'
 
-const num = (v: number) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 3 })
+const num = (v: number) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 2 })
 
 const TABS: { id: Gran; label: string }[] = [
   { id: 'day', label: 'Сутки' },

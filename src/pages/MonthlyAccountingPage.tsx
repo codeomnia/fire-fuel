@@ -268,7 +268,7 @@ export default function MonthlyBalance() {
     </div>
 
     <div className="card flex items-center justify-between gap-3">
-      <div><div className="text-xs uppercase tracking-wide text-gray-500">Остаток топлива по последним выездам</div><div className="text-2xl font-extrabold text-gray-900">{totalClosing.toFixed(3)} л</div></div>
+      <div><div className="text-xs uppercase tracking-wide text-gray-500">Остаток топлива по последним выездам</div><div className="text-2xl font-extrabold text-gray-900">{totalClosing.toFixed(2)} л</div></div>
       <div className="text-right"><div className="text-xs text-gray-500">Отчётный период</div><div className="font-bold capitalize">{monthLabel(month)}</div></div>
     </div>
 
@@ -290,8 +290,8 @@ export default function MonthlyBalance() {
           </div>
           <label className="block"><span className="label">Примечание</span><input className="input" value={draft.notes} disabled={!canEditVehicle(vehicle)} onChange={e => updateNotes(vehicle.id, e.target.value)} placeholder="Например: контрольный замер на 1-е число" /></label>
           <div className="grid grid-cols-2 gap-3 rounded-xl bg-gray-50 p-3">
-            <div><div className="text-xs text-gray-500">Остаток на конец месяца</div><div className="font-bold text-gray-900">{closingFuel.toFixed(3)} л</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Выездов пока нет'}</div></div>
-            <div><div className="text-xs text-gray-500">Спидометр на конец месяца</div><div className="font-bold text-gray-900">{closingOdometer.toFixed(3)} км</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Пока без изменений'}</div></div>
+            <div><div className="text-xs text-gray-500">Остаток на конец месяца</div><div className="font-bold text-gray-900">{closingFuel.toFixed(2)} л</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Выездов пока нет'}</div></div>
+            <div><div className="text-xs text-gray-500">Спидометр на конец месяца</div><div className="font-bold text-gray-900">{closingOdometer.toFixed(0)} км</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Пока без изменений'}</div></div>
           </div>
           {canEditVehicle(vehicle) && <div className="flex justify-end"><button type="button" className="btn-primary flex items-center gap-2" onClick={() => save(vehicle)} disabled={savingId === vehicle.id || !canEditVehicle(vehicle)}><Save size={16} />{savingId === vehicle.id ? 'Сохранение…' : 'Сохранить и пересчитать'}</button></div>}
         </section>

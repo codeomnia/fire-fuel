@@ -191,7 +191,8 @@ export default function TripForm({
   const totalKm = num(cityKm) + num(highwayKm)
   const usedVal = preview?.fuelUsed ?? 0
   const startVal = num(startFuel)
-  const calcLeft = Math.round((startVal + num(filled) - usedVal) * 1000) / 1000
+  // Как в эксплуатационной карточке: расход точный, остаток — до сотых.
+  const calcLeft = Math.round((startVal + num(filled) - usedVal) * 100) / 100
   const odoStartNum = parseFloat(odoStart)
   const odoEndNum = parseFloat(odometer)
   const odoError = !Number.isNaN(odoStartNum) && !Number.isNaN(odoEndNum) && odoEndNum < odoStartNum

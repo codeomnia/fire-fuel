@@ -43,7 +43,12 @@ export function plural(n: number, forms: [string, string, string]): string {
   return forms[2]
 }
 
-export function fmtNum(value: number | null | undefined, digits = 3): string {
+/**
+ * Формат чисел как в эксплуатационной карточке: литры и километры —
+ * два знака после запятой. Округление только для показа; в базе расход
+ * хранится точным, остаток — до сотых.
+ */
+export function fmtNum(value: number | null | undefined, digits = 2): string {
   if (value == null || Number.isNaN(value)) return '—'
   return value.toLocaleString('ru-RU', {
     minimumFractionDigits: digits,

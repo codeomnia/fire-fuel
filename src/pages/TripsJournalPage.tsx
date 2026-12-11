@@ -179,7 +179,9 @@ export default function TripsJournalPage() {
     }
 
     toast.success(
-      `Сохранено. Расход: ${data.fuel_used ?? '—'} л, остаток: ${data.fuel_left ?? '—'} л`
+      `Сохранено. Расход: ${
+        data.fuel_used != null ? Number(data.fuel_used).toFixed(2) : '—'
+      } л, остаток: ${data.fuel_left != null ? Number(data.fuel_left).toFixed(2) : '—'} л`
     )
     closeEdit()
     loadTrips()
@@ -348,18 +350,18 @@ export default function TripsJournalPage() {
                     <Stat label="Пройдено, км" value={String(t.distance)} />
                     <Stat
                       label="Расход, л"
-                      value={t.fuel_used != null ? Number(t.fuel_used).toFixed(3) : '—'}
+                      value={t.fuel_used != null ? Number(t.fuel_used).toFixed(2) : '—'}
                       tone="red"
                     />
                     <Stat
                       label="Остаток, л"
-                      value={t.fuel_left != null ? Number(t.fuel_left).toFixed(3) : '—'}
+                      value={t.fuel_left != null ? Number(t.fuel_left).toFixed(2) : '—'}
                       tone="dark"
                     />
                   </div>
                   {t.fuel_filled > 0 && (
                     <div className="inline-flex rounded-full bg-emerald-50 text-emerald-700 text-sm font-bold px-3 py-1">
-                      Заправлено +{Number(t.fuel_filled).toFixed(3)} л
+                      Заправлено +{Number(t.fuel_filled).toFixed(2)} л
                     </div>
                   )}
                 </div>
@@ -391,13 +393,13 @@ export default function TripsJournalPage() {
                       </td>
                       <td className="px-4 py-3 text-right">{t.distance}</td>
                       <td className="px-4 py-3 text-right">
-                        {t.fuel_used != null ? Number(t.fuel_used).toFixed(3) : '—'}
+                        {t.fuel_used != null ? Number(t.fuel_used).toFixed(2) : '—'}
                       </td>
                       <td className="px-4 py-3 text-right font-medium">
-                        {t.fuel_left != null ? Number(t.fuel_left).toFixed(3) : '—'}
+                        {t.fuel_left != null ? Number(t.fuel_left).toFixed(2) : '—'}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        {t.fuel_filled > 0 ? Number(t.fuel_filled).toFixed(3) : '—'}
+                        {t.fuel_filled > 0 ? Number(t.fuel_filled).toFixed(2) : '—'}
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         {canEditTrip(t) && (

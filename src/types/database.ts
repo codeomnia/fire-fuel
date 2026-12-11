@@ -1,5 +1,5 @@
 export type UserRole = 'admin' | 'upo_chief' | 'chief' | 'deputy' | 'driver'
-export type WorkType = 'city' | 'highway' | 'pump' | 'no_pump'
+export type WorkType = 'city' | 'highway' | 'pump' | 'no_pump' | 'shift' | 'mileage'
 export type Season = 'summer' | 'winter'
 export type FuelUnit = 'л/смена' | 'л/мин' | 'л/100км'
 
