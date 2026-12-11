@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Fuel, X, Zap, Calendar, ChevronLeft, ChevronRight, Hash } from 'lucide-react'
+import { AlertCircle, Fuel, X, Zap, Calendar, ChevronLeft, ChevronRight, Hash, MapPin, Gauge, Timer, Route } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Season, Vehicle, VehicleCard, VehicleCardTrip } from '@/types/database'
 import { fetchPreviousState, monthLabel, shiftMonth } from '@/lib/vehicleCard'
 import { usePrecision } from '@/hooks/usePrecision'
 
 const WORK_PRESETS = [
-  { id: 'shift', label: 'Смена караула', autoFill: true },
-  { id: 'fire', label: 'Пожар', autoFill: false },
-  { id: 'ptu', label: 'ПТУ', autoFill: false },
-  { id: 'training', label: 'Занятия', autoFill: false },
-  { id: 'ptz', label: 'ПТЗ', autoFill: false },
-  { id: 'other', label: 'Прочее', autoFill: false },
+  { id: 'shift', label: 'Смена караула', autoFill: true, icon: '🔄' },
+  { id: 'fire', label: 'Пожар', autoFill: false, icon: '🔥' },
+  { id: 'ptu', label: 'ПТУ', autoFill: false, icon: '📋' },
+  { id: 'training', label: 'Занятия', autoFill: false, icon: '🎓' },
+  { id: 'ptz', label: 'ПТЗ', autoFill: false, icon: '🧯' },
+  { id: 'other', label: 'Прочее', autoFill: false, icon: '📌' },
 ]
 
 const PRESET_LABELS: Record<string, string> = {
@@ -76,6 +76,26 @@ function splitDescription(description: string): { preset: string; place: string 
   return { preset: 'other', place: description }
 }
 
+function Field({ icon: Icon, label, required, children, hint }: {
+  icon?: any
+  label: string
+  required?: boolean
+  children: React.ReactNode
+  hint?: string
+}) {
+  return (
+    <div className="group">
+      <label className="flex items-center gap-1 text-[10px] font-semibold text-gray-600 dark:text-[#b3a49e] mb-1 whitespace-nowrap">
+        {Icon && <Icon size={11} className="text-gray-400 dark:text-[#9b8c86]" />}
+        {label}
+        {required && <span className="text-primary-600">*</span>}
+      </label>
+      {children}
+      {hint && <div className="mt-0.5 text-[9px] text-gray-400 dark:text-[#9b8c86]">{hint}</div>}
+    </div>
+  )
+}
+
 export default function TripForm({
   vehicle,
   month,
@@ -113,6 +133,7 @@ export default function TripForm({
   const [preview, setPreview] = useState<{ fuelUsed: number; orderId: string | null; season: Season | null } | null>(null)
   const [orderNumber, setOrderNumber] = useState<string | null>(null)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'success'>('idle')
+  const [autoFillFlash, setAutoFillFlash] = useState(false)
 
   const odoEndEditedRef = useRef(false)
 
@@ -129,6 +150,8 @@ export default function TripForm({
     const presetInfo = WORK_PRESETS.find((p) => p.id === newPreset)
     if (presetInfo?.autoFill && shiftNorm > 0 && !editing) {
       setShiftMin(String(shiftNorm))
+      setAutoFillFlash(true)
+      setTimeout(() => setAutoFillFlash(false), 800)
     } else if (!editing) {
       setShiftMin('')
     }
@@ -238,19 +261,6 @@ export default function TripForm({
     ...(manualLeftOn ? { fuel_left_manual: true, fuel_left: parseFloat(manualLeft) } : {}),
   })
 
-  const clearForm = () => {
-    // Очищаем поля, но НЕ меняем дату — за смену может быть много выездов
-    setPlace('')
-    setKm('')
-    setPumpMin('')
-    setNoPumpMin('')
-    setShiftMin(preset === 'shift' ? String(shiftNorm) : '')
-    setFilled('')
-    setManualLeftOn(false)
-    setManualLeft('')
-    odoEndEditedRef.current = false
-  }
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!canEdit || !date || !workDescription.trim()) return
@@ -262,19 +272,23 @@ export default function TripForm({
     try {
       await onSubmit(buildPayload())
       setSaveState('success')
-      // После сохранения: очищаем поля, но оставляем ту же дату
       setTimeout(() => {
         setSaveState('idle')
-        clearForm()
+        setPlace('')
+        setKm('')
+        setPumpMin('')
+        setNoPumpMin('')
+        setShiftMin(preset === 'shift' ? String(shiftNorm) : '')
+        setFilled('')
+        setManualLeftOn(false)
+        setManualLeft('')
       }, 400)
     } catch {
       setSaveState('idle')
     }
   }
 
-  const inputCls = 'input !min-h-[40px] !py-1.5 !text-sm'
-  const labelCls = 'label !mb-1 !text-xs'
-
+  const inputCls = 'input !min-h-[38px] !py-1.5 !text-sm !font-medium'
   const seasonWord = preview?.season === 'winter' ? 'зима' : 'лето'
   const orderHasSeason = !!orderNumber && /зим|лет/i.test(orderNumber)
   const showSeason = !orderHasSeason
@@ -301,15 +315,24 @@ export default function TripForm({
             <button type="button" className="btn-secondary !min-h-[32px] !py-1 !px-2" onClick={() => onChangeMonth(shiftMonth(month, 1))} title="Следующий месяц">
               <ChevronRight size={14} />
             </button>
+            <button
+              type="button"
+              onClick={toggle}
+              className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100 dark:border-blue-600 dark:bg-blue-900/30 dark:text-blue-300 transition-colors"
+              title="Переключить точность"
+            >
+              <Hash size={12} />
+              {decimals === 2 ? '0.00' : '0.000'} л
+            </button>
           </div>
         )}
       </div>
 
       <div className="p-3 sm:p-4 space-y-3">
-        {/* Акцентный заголовок */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Заголовок */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-xl grid place-items-center ${editing ? 'bg-amber-100 dark:bg-amber-900/30' : 'bg-primary-100 dark:bg-primary-900/30'}`}>
+            <div className={`w-10 h-10 rounded-xl grid place-items-center shadow-sm ${editing ? 'bg-amber-100 dark:bg-amber-900/30' : 'bg-primary-100 dark:bg-primary-900/30'}`}>
               {editing ? <span className="text-xl">✏️</span> : <span className="text-xl">➕</span>}
             </div>
             <div>
@@ -323,147 +346,163 @@ export default function TripForm({
           </div>
           <div className="flex items-center gap-2">
             {onOpenBatchShift && !editing && (
-              <button
-                type="button"
-                onClick={onOpenBatchShift}
-                className="inline-flex items-center gap-1.5 min-h-[36px] rounded-lg bg-amber-100 dark:bg-amber-900/30 px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/50 transition"
-                title="Создать несколько смен караула сразу"
-              >
+              <button type="button" onClick={onOpenBatchShift} className="inline-flex items-center gap-1.5 min-h-[36px] rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition">
                 <Zap size={14} />
                 Смены на месяц
               </button>
             )}
             {editing && (
-              <button type="button" className="btn-secondary !min-h-[36px] !py-1 !text-sm" onClick={onCancelEdit}>
+              <button type="button" className="btn-secondary !min-h-[36px] !py-1.5 !text-sm" onClick={onCancelEdit}>
                 <X size={14} /> Отмена
               </button>
             )}
           </div>
         </div>
 
-        {/* Дата + Характер + Место */}
+        {/* СТРОКА 1: Дата + Характер + Место */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
           <div className="sm:col-span-2">
-            <label className={labelCls}>Дата *</label>
-            <input type="date" className={inputCls} value={date} onChange={(e) => { setDate(e.target.value); odoEndEditedRef.current = false }} required />
+            <Field icon={Calendar} label="Дата" required>
+              <input type="date" className={inputCls} value={date} onChange={(e) => { setDate(e.target.value); odoEndEditedRef.current = false }} required />
+            </Field>
           </div>
           <div className="sm:col-span-10">
-            <label className={labelCls}>Характер выезда *</label>
-            <div className="flex flex-wrap gap-1.5">
-              {WORK_PRESETS.map((p) => (
-                <button key={p.id} type="button" onClick={() => handlePresetChange(p.id)} className={`min-h-[36px] rounded-lg px-3 py-1.5 text-sm font-medium transition ${preset === p.id ? 'bg-primary-700 text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>
-                  {p.autoFill && shiftNorm > 0 && !editing && <span className="mr-1 text-[10px] opacity-75">({shiftNorm} мин)</span>}
-                  {p.label}
-                </button>
-              ))}
+            <Field label="Характер выезда" required>
+              <div className="flex flex-wrap gap-1">
+                {WORK_PRESETS.map((p) => (
+                  <button key={p.id} type="button" onClick={() => handlePresetChange(p.id)} className={`min-h-[36px] rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all ${preset === p.id ? 'bg-primary-700 text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>
+                    <span className="mr-1">{p.icon}</span>
+                    {p.label}
+                    {p.autoFill && shiftNorm > 0 && !editing && <span className="ml-1 text-[9px] opacity-75">({shiftNorm})</span>}
+                  </button>
+                ))}
+              </div>
+            </Field>
+            <div className="mt-1.5">
+              <div className="relative">
+                <MapPin size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                <input type="text" className="input !min-h-[36px] !pl-8 !text-sm" placeholder="Место работы / адрес (необязательно)" value={place} onChange={(e) => setPlace(e.target.value)} />
+              </div>
             </div>
-            <input type="text" className="input mt-1.5 !min-h-[36px]" placeholder="Место работы / адрес (необязательно)" value={place} onChange={(e) => setPlace(e.target.value)} />
           </div>
         </div>
 
-        {/* Км + Минуты + Спидометр + Заправка + Кнопки */}
+        {/* СТРОКА 2: ВСЕ ПОЛЯ В ОДНУ СТРОКУ (как в Excel) */}
+        {/* Десктоп: 12 колонок = 2+1+1+1+2+2+2+1 */}
+        {/* Мобильный: 2 поля в ряд */}
         <div className="grid grid-cols-2 sm:grid-cols-12 gap-2">
           <div className="sm:col-span-2">
-            <label className={labelCls}>Пройдено, км</label>
-            <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={km} onChange={(e) => setKm(e.target.value)} />
+            <Field icon={Route} label="Пройдено, км">
+              <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={km} onChange={(e) => setKm(e.target.value)} />
+            </Field>
           </div>
           <div className="sm:col-span-1">
-            <label className={labelCls}>Насос, мин</label>
-            <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={pumpMin} onChange={(e) => setPumpMin(e.target.value)} />
+            <Field icon={Timer} label="Насос, мин">
+              <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={pumpMin} onChange={(e) => setPumpMin(e.target.value)} />
+            </Field>
           </div>
           <div className="sm:col-span-1">
-            <label className={labelCls}>Без нас., мин</label>
-            <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={noPumpMin} onChange={(e) => setNoPumpMin(e.target.value)} />
+            <Field icon={Timer} label="Без нас., мин">
+              <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={noPumpMin} onChange={(e) => setNoPumpMin(e.target.value)} />
+            </Field>
           </div>
           <div className="sm:col-span-1">
-            <label className={labelCls}>Смена, мин</label>
-            <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={shiftMin} onChange={(e) => setShiftMin(e.target.value)} />
-          </div>
-          <div className="sm:col-span-3">
-            <label className={labelCls}>Спидометр *</label>
-            <div className="flex gap-1">
-              <div className="relative flex-1">
-                <input type="number" inputMode="decimal" min="0" step="0.001" className={`${inputCls} w-full ${odoError ? 'border-primary-500' : ''}`} value={odoStart} onChange={(e) => setOdoStart(e.target.value)} placeholder="начало" />
-                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-gray-400 pointer-events-none">нач.</span>
-              </div>
-              <div className="relative flex-1">
-                <input type="number" inputMode="decimal" min="0" step="0.001" className={`${inputCls} w-full ${odoError ? 'border-primary-500' : ''}`} value={odometer} onChange={(e) => { setOdometer(e.target.value); odoEndEditedRef.current = true }} placeholder="конец" required />
-                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-gray-400 pointer-events-none">кон.</span>
-              </div>
-            </div>
+            <Field icon={Timer} label="Смена, мин" hint={shiftNorm > 0 ? `${shiftNorm}` : undefined}>
+              <input type="number" inputMode="decimal" min="0" step="0.001" className={`${inputCls} transition-all duration-500 ${autoFillFlash ? 'ring-2 ring-emerald-400 bg-emerald-50 dark:bg-emerald-900/20' : ''}`} placeholder="0" value={shiftMin} onChange={(e) => setShiftMin(e.target.value)} />
+            </Field>
           </div>
           <div className="sm:col-span-2">
-            <label className={labelCls}>Заправлено, л</label>
-            <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={filled} onChange={(e) => setFilled(e.target.value)} />
+            <Field icon={Gauge} label="Спидометр нач." required>
+              <input type="number" inputMode="decimal" min="0" step="0.001" className={`${inputCls} ${odoError ? '!border-red-500' : ''}`} placeholder="начало" value={odoStart} onChange={(e) => setOdoStart(e.target.value)} />
+            </Field>
           </div>
-          <div className="sm:col-span-2 flex items-end">
-            <button type="submit" className="btn-primary w-full !min-h-[40px] !text-sm font-bold relative overflow-hidden" disabled={busy || !canEdit || odoError || saveState !== 'idle'}>
-              {saveState === 'saving' && <span className="absolute inset-0 flex items-center justify-center bg-primary-700"><span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /></span>}
-              {saveState === 'success' && <span className="absolute inset-0 flex items-center justify-center bg-emerald-600"><span className="text-white text-lg">✓</span></span>}
-              <span className={saveState !== 'idle' ? 'opacity-0' : ''}>{editing ? 'Сохранить правку' : 'Сохранить'}</span>
+          <div className="sm:col-span-2">
+            <Field icon={Gauge} label="Спидометр кон." required>
+              <input type="number" inputMode="decimal" min="0" step="0.001" className={`${inputCls} ${odoError ? '!border-red-500' : ''}`} placeholder="конец" value={odometer} onChange={(e) => { setOdometer(e.target.value); odoEndEditedRef.current = true }} required />
+            </Field>
+          </div>
+          <div className="sm:col-span-2">
+            <Field icon={Fuel} label="Заправлено, л">
+              <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={filled} onChange={(e) => setFilled(e.target.value)} />
+            </Field>
+          </div>
+          <div className="sm:col-span-1 flex items-end">
+            <button type="submit" className={`w-full !min-h-[38px] !text-xs font-bold relative overflow-hidden rounded-lg transition-all ${saveState === 'success' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-primary-700 hover:bg-primary-800 text-white'} disabled:opacity-50 disabled:cursor-not-allowed`}>
+              {saveState === 'saving' && <span className="absolute inset-0 flex items-center justify-center bg-primary-700"><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /></span>}
+              {saveState === 'success' && <span className="absolute inset-0 flex items-center justify-center bg-emerald-600"><span className="text-white text-sm">✓</span></span>}
+              <span className={`relative z-10 ${saveState !== 'idle' ? 'opacity-0' : ''}`}>
+                {editing ? '✏️' : '💾'}
+              </span>
             </button>
           </div>
         </div>
 
-        {/* Предпросмотр + кнопка точности */}
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <div className="flex items-center gap-1.5 text-gray-600 dark:text-[#c9bbb5]">
-            <Fuel size={14} />
-            <span>Расход:</span>
-            <span className="font-bold text-primary-700 dark:text-[#ffa294]">{fmt(usedVal)} л</span>
+        {/* СТРОКА 3: Предпросмотр расхода */}
+        <div className={`rounded-lg border px-3 py-2 transition-colors ${calcLeft < 0 ? 'bg-red-50 border-red-200 dark:bg-red-900/20 dark:border-red-800' : 'bg-gradient-to-r from-emerald-50 to-green-50 border-emerald-200 dark:from-emerald-900/20 dark:to-green-900/20 dark:border-emerald-800'}`}>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <div className="flex items-center gap-1.5">
+              <Fuel size={14} className={calcLeft < 0 ? 'text-red-600' : 'text-emerald-600'} />
+              <span className="text-gray-600 dark:text-[#c9bbb5]">Расход:</span>
+              <span className={`font-bold ${calcLeft < 0 ? 'text-red-700' : 'text-emerald-700 dark:text-emerald-400'}`}>{fmt(usedVal)} л</span>
+            </div>
+            <div className="text-gray-400">→</div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-gray-600 dark:text-[#c9bbb5]">Остаток:</span>
+              <span className={`font-bold ${calcLeft < 0 ? 'text-red-700' : 'text-emerald-700 dark:text-emerald-400'}`}>
+                {fmt(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft)} л
+              </span>
+            </div>
+            {preview?.orderId && orderNumber && (
+              <span className="text-xs text-gray-500 dark:text-[#9b8c86] ml-auto">
+                📄 приказ {orderNumber}{showSeason ? `, ${seasonWord}` : ''}
+              </span>
+            )}
+            {odoError && (
+              <span className="flex items-center gap-1 text-sm font-semibold text-red-600">
+                <AlertCircle size={14} /> Спидометр «конец» меньше «начала»
+              </span>
+            )}
           </div>
-          <div className="flex items-center gap-1.5 text-gray-600 dark:text-[#c9bbb5]">
-            <span>→ Остаток:</span>
-            <span className={`font-bold ${calcLeft < 0 ? 'text-red-600' : 'text-emerald-700 dark:text-[#86efac]'}`}>
-              {fmt(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft)} л
-            </span>
-          </div>
-          {preview?.orderId && orderNumber && (
-            <span className="text-xs text-gray-500 dark:text-[#9b8c86]">
-              (приказ {orderNumber}{showSeason ? `, ${seasonWord}` : ''})
-            </span>
-          )}
-          {odoError && <span className="flex items-center gap-1 text-sm font-semibold text-red-600"><AlertCircle size={14} /> Спидометр «конец» меньше «начала»</span>}
-
-          {/* Кнопка точности */}
-          <button
-            type="button"
-            onClick={toggle}
-            className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-blue-600 text-white px-3 py-1.5 text-xs font-bold hover:bg-blue-700 active:scale-95 transition shadow-sm"
-            title="Переключить точность отображения литров: сотые (0.00) или тысячные (0.000)"
-          >
-            <Hash size={14} />
-            Точность: {decimals === 2 ? '0.00' : '0.000'} л
-          </button>
         </div>
 
         {/* Доп. настройки */}
         <details className="text-sm">
-          <summary className="cursor-pointer text-xs text-gray-500 hover:text-gray-700 dark:text-[#9b8c86] dark:hover:text-[#b3a49e]">
+          <summary className="cursor-pointer text-xs text-gray-500 hover:text-gray-700 dark:text-[#9b8c86] dark:hover:text-[#b3a49e] py-1">
             ⚙️ Дополнительно (сезон, ручной замер)
           </summary>
-          <div className="mt-2 space-y-2 pt-2 border-t border-gray-200 dark:border-[#332c29]">
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => setSeasonOverride(null)} className={`min-h-[32px] rounded-lg px-3 py-1 text-xs font-medium ${seasonOverride === null ? 'bg-primary-700 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>Сезон: авто</button>
-              <button type="button" onClick={() => setSeasonOverride('winter')} className={`min-h-[32px] rounded-lg px-3 py-1 text-xs font-medium ${seasonOverride === 'winter' ? 'bg-sky-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>Зима</button>
-              <button type="button" onClick={() => setSeasonOverride('summer')} className={`min-h-[32px] rounded-lg px-3 py-1 text-xs font-medium ${seasonOverride === 'summer' ? 'bg-amber-500 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>Лето</button>
+          <div className="mt-2 space-y-3 pt-3 border-t border-gray-200 dark:border-[#332c29]">
+            <div>
+              <div className="text-xs font-semibold text-gray-600 dark:text-[#b3a49e] mb-2">Сезон</div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setSeasonOverride(null)} className={`min-h-[32px] rounded-lg px-3 py-1 text-xs font-medium transition ${seasonOverride === null ? 'bg-primary-700 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>🌤 Авто</button>
+                <button type="button" onClick={() => setSeasonOverride('winter')} className={`min-h-[32px] rounded-lg px-3 py-1 text-xs font-medium transition ${seasonOverride === 'winter' ? 'bg-sky-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>❄️ Зима</button>
+                <button type="button" onClick={() => setSeasonOverride('summer')} className={`min-h-[32px] rounded-lg px-3 py-1 text-xs font-medium transition ${seasonOverride === 'summer' ? 'bg-amber-500 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>☀️ Лето</button>
+              </div>
             </div>
-            <label className="flex cursor-pointer select-none items-center gap-2 text-xs text-gray-600 dark:text-[#c9bbb5]">
+            <label className="flex cursor-pointer select-none items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-[#2b2521] hover:bg-gray-100 dark:hover:bg-[#332c29] transition">
               <input type="checkbox" className="w-4 h-4 accent-primary-600" checked={manualLeftOn} onChange={(e) => { setManualLeftOn(e.target.checked); if (!e.target.checked) setManualLeft('') }} />
-              Ручной замер остатка (по факту в баке)
+              <div>
+                <div className="text-xs font-semibold text-gray-700 dark:text-[#ded2cc]">Ручной замер остатка</div>
+                <div className="text-[10px] text-gray-500 dark:text-[#9b8c86]">По фактическому уровню в баке</div>
+              </div>
             </label>
             {manualLeftOn && (
-              <div className="flex items-center gap-2">
-                <label className="text-xs">Факт. остаток, л:</label>
-                <input type="number" inputMode="decimal" min="0" step="0.001" className="input !min-h-[32px] !py-1 w-32" value={manualLeft} onChange={(e) => setManualLeft(e.target.value)} placeholder={fmt(calcLeft)} required />
+              <div className="flex items-center gap-2 pl-3">
+                <label className="text-xs font-semibold text-gray-600 dark:text-[#b3a49e]">Факт. остаток, л:</label>
+                <input type="number" inputMode="decimal" min="0" step="0.001" className="input !min-h-[32px] !py-1 w-28" value={manualLeft} onChange={(e) => setManualLeft(e.target.value)} placeholder={fmt(calcLeft)} required />
               </div>
             )}
           </div>
         </details>
 
         {warnings.length > 0 && (
-          <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-[#3a2a12] dark:text-[#ffdb92]">
-            {warnings.map((w, i) => <div key={i}>⚠️ {w}</div>)}
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300 space-y-1">
+            {warnings.map((w, i) => (
+              <div key={i} className="flex items-start gap-2">
+                <AlertCircle size={12} className="shrink-0 mt-0.5" />
+                <span>{w}</span>
+              </div>
+            ))}
           </div>
         )}
       </div>
