@@ -1,11 +1,12 @@
 import { Pencil, Trash2 } from 'lucide-react'
 import type { VehicleCardTrip } from '@/types/database'
-import { fmtDate, fmtNum } from '@/lib/vehicleCard'
+import { fmtDate } from '@/lib/vehicleCard'
+import { usePrecision } from '@/hooks/usePrecision'
 
 type Props = {
   trips: VehicleCardTrip[]
   canEdit: (trip: VehicleCardTrip) => boolean
-  canDelete: boolean
+  canDelete: (trip: VehicleCardTrip) => boolean
   onEdit: (trip: VehicleCardTrip) => void
   onDelete: (trip: VehicleCardTrip) => void
 }
@@ -14,6 +15,12 @@ const th = 'px-2 py-2 text-left text-[11px] font-medium uppercase tracking-wide 
 const td = 'px-2 py-2.5 text-xs whitespace-nowrap'
 
 export default function VehicleTripsTable({ trips, canEdit, canDelete, onEdit, onDelete }: Props) {
+  const { decimals } = usePrecision()
+  const fmt = (v: number | null | undefined, d?: number) => {
+    const n = Number(v ?? 0)
+    return n.toLocaleString('ru-RU', { minimumFractionDigits: d ?? decimals, maximumFractionDigits: d ?? decimals })
+  }
+
   const totals = trips.reduce(
     (acc, t) => {
       acc.km += Number(t.distance ?? 0)
@@ -64,7 +71,7 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, onEdit, o
                         <Pencil size={16} />
                       </button>
                     )}
-                    {canDelete && (
+                    {canDelete(t) && (
                       <button
                         type="button"
                         onClick={() => onDelete(t)}
@@ -82,18 +89,18 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, onEdit, o
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div className="rounded-xl bg-gray-100 px-2 py-2 dark:bg-[#2b2521]">
                     <div className="text-sm font-extrabold text-gray-800 dark:text-[#f1e9e5]">
-                      {fmtNum(t.distance, 0)}
+                      {fmt(t.distance, 0)}
                     </div>
                     <div className="text-[10px] font-semibold uppercase text-gray-500 dark:text-[#9b8c86]">км</div>
                   </div>
                   <div className="rounded-xl bg-primary-50 px-2 py-2 dark:bg-[#3a1918]">
                     <div className="text-sm font-extrabold text-primary-700 dark:text-[#ffa294]">
-                      {fmtNum(t.fuel_used)}
+                      {fmt(t.fuel_used)}
                     </div>
                     <div className="text-[10px] font-semibold uppercase text-gray-500 dark:text-[#9b8c86]">расход</div>
                   </div>
                   <div className="rounded-xl bg-[#8a1c2b] px-2 py-2">
-                    <div className="text-sm font-extrabold text-white">{fmtNum(t.fuel_left)}</div>
+                    <div className="text-sm font-extrabold text-white">{fmt(t.fuel_left)}</div>
                     <div className="text-[10px] font-semibold uppercase text-white/80">остаток</div>
                   </div>
                 </div>
@@ -164,18 +171,18 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, onEdit, o
                     <td className="truncate px-2 py-2.5 text-xs" title={t.work_description}>
                       {t.work_description}
                     </td>
-                    <td className={`${td} text-right`}>{fmtNum(t.distance, 0)}</td>
-                    <td className={`${td} text-center`}>{t.pump_min ? fmtNum(t.pump_min, 0) : '—'}</td>
-                    <td className={`${td} text-center`}>{t.no_pump_min ? fmtNum(t.no_pump_min, 0) : '—'}</td>
-                    <td className={`${td} text-center`}>{t.shift_duty_min ? fmtNum(t.shift_duty_min, 0) : '—'}</td>
-                    <td className={`${td} text-right`}>{fmtNum(t.odometer, 0)}</td>
-                    <td className={`${td} text-right`}>{t.fuel_filled ? fmtNum(t.fuel_filled) : '—'}</td>
+                    <td className={`${td} text-right`}>{fmt(t.distance, 0)}</td>
+                    <td className={`${td} text-center`}>{t.pump_min ? fmt(t.pump_min, 0) : '—'}</td>
+                    <td className={`${td} text-center`}>{t.no_pump_min ? fmt(t.no_pump_min, 0) : '—'}</td>
+                    <td className={`${td} text-center`}>{t.shift_duty_min ? fmt(t.shift_duty_min, 0) : '—'}</td>
+                    <td className={`${td} text-right`}>{fmt(t.odometer, 0)}</td>
+                    <td className={`${td} text-right`}>{t.fuel_filled ? fmt(t.fuel_filled) : '—'}</td>
                     <td
                       className={`${td} text-right font-semibold text-primary-700 dark:text-[#ffa294]`}
                     >
-                      {fmtNum(t.fuel_used)}
+                      {fmt(t.fuel_used)}
                     </td>
-                    <td className={`${td} text-right font-semibold`}>{fmtNum(t.fuel_left)}</td>
+                    <td className={`${td} text-right font-semibold`}>{fmt(t.fuel_left)}</td>
                     <td className={`${td} text-right`}>
                       {canEdit(t) && (
                         <button
@@ -187,7 +194,7 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, onEdit, o
                           <Pencil size={15} />
                         </button>
                       )}
-                      {canDelete && (
+                      {canDelete(t) && (
                         <button
                           type="button"
                           onClick={() => onDelete(t)}
@@ -206,16 +213,16 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, onEdit, o
                   <td className={td}>Итого</td>
                   <td className={td} />
                   <td className={`${td} text-xs`}>{trips.length} выездов</td>
-                  <td className={`${td} text-right`}>{fmtNum(totals.km, 0)}</td>
-                  <td className={`${td} text-center`}>{fmtNum(totals.pump, 0)}</td>
-                  <td className={`${td} text-center`}>{fmtNum(totals.noPump, 0)}</td>
-                  <td className={`${td} text-center`}>{fmtNum(totals.shift, 0)}</td>
-                  <td className={`${td} text-right`}>{fmtNum(last?.odometer ?? 0, 0)}</td>
-                  <td className={`${td} text-right`}>{fmtNum(totals.filled)}</td>
+                  <td className={`${td} text-right`}>{fmt(totals.km, 0)}</td>
+                  <td className={`${td} text-center`}>{fmt(totals.pump, 0)}</td>
+                  <td className={`${td} text-center`}>{fmt(totals.noPump, 0)}</td>
+                  <td className={`${td} text-center`}>{fmt(totals.shift, 0)}</td>
+                  <td className={`${td} text-right`}>{fmt(last?.odometer ?? 0, 0)}</td>
+                  <td className={`${td} text-right`}>{fmt(totals.filled)}</td>
                   <td className={`${td} text-right`} title={`Точное значение: ${totals.used.toFixed(3)} л`}>
-                    {fmtNum(totals.used)}
+                    {fmt(totals.used)}
                   </td>
-                  <td className={`${td} text-right`}>{fmtNum(last?.fuel_left ?? 0)}</td>
+                  <td className={`${td} text-right`}>{fmt(last?.fuel_left ?? 0)}</td>
                   <td className={td} />
                 </tr>
               </tfoot>
