@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Fuel, X, Zap, Calendar, ChevronLeft, ChevronRight } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Season, Vehicle, VehicleCard, VehicleCardTrip } from '@/types/database'
-import { fetchPreviousState, shiftMonth } from '@/lib/vehicleCard'
+import { fetchPreviousState, monthLabel, shiftMonth } from '@/lib/vehicleCard'
 import { usePrecision } from '@/hooks/usePrecision'
 
 const WORK_PRESETS = [
