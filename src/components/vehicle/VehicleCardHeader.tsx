@@ -72,7 +72,7 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
   )
 
   return (
-    <div className="card space-y-3 animate-in fade-in slide-in-from-top-2 duration-300">
+    <div className="card space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="text-lg font-extrabold leading-tight text-gray-900 dark:text-[#faf6f4]">{normalizePlate(vehicle.plate)}</div>
