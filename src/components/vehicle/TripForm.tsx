@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Clock, Fuel, Save, X, Plus } from 'lucide-react'
+import { AlertCircle, Fuel, Save, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Season, Vehicle, VehicleCard, VehicleCardTrip } from '@/types/database'
-import { fetchPreviousState, monthLabel, seasonLabel, seasonOf } from '@/lib/vehicleCard'
+import { fetchPreviousState, seasonLabel, seasonOf } from '@/lib/vehicleCard'
 import { usePrecision } from '@/hooks/usePrecision'
 
 const WORK_PRESETS = [
@@ -117,7 +117,6 @@ export default function TripForm({
     setDate((cur) => (cur.startsWith(month) ? cur : defaultDate(month)))
   }, [month])
 
-  // Автозаполнение при выборе "Смена караула"
   const handlePresetChange = (newPreset: string) => {
     setPreset(newPreset)
     const presetInfo = WORK_PRESETS.find((p) => p.id === newPreset)
@@ -284,7 +283,6 @@ export default function TripForm({
   return (
     <form onSubmit={handleSubmit} className="sticky top-0 z-10 bg-white dark:bg-[#1e1a18] border-b-2 border-primary-200 dark:border-primary-800 shadow-lg">
       <div className="p-3 sm:p-4 space-y-3">
-        {/* Заголовок формы */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h3 className="font-bold text-gray-900 dark:text-[#faf6f4] text-base">
@@ -303,7 +301,12 @@ export default function TripForm({
           )}
         </div>
 
-        {/* Строка 1: Дата, Характер, Место */}
+        {card && (
+          <p className="text-xs text-gray-500 dark:text-[#b3a49e]">
+            Выездов: {card.trips_count} · Расход: {fmt(card.used_total)} л · Остаток: {fmt(card.closing_fuel)} л
+          </p>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
           <div className="sm:col-span-2">
             <label className={labelCls}>Дата *</label>
@@ -349,7 +352,6 @@ export default function TripForm({
           </div>
         </div>
 
-        {/* Строка 2: Км, Минуты, Спидометр, Заправка, Кнопка */}
         <div className="grid grid-cols-2 sm:grid-cols-12 gap-2">
           <div className="sm:col-span-1">
             <label className={labelCls}>Город, км</label>
@@ -470,7 +472,6 @@ export default function TripForm({
           </div>
         </div>
 
-        {/* Предпросмотр расчёта */}
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <div className="flex items-center gap-1.5 text-gray-600 dark:text-[#c9bbb5]">
             <Fuel size={14} />
@@ -495,7 +496,6 @@ export default function TripForm({
           )}
         </div>
 
-        {/* Ручной замер остатка (сворачиваемый) */}
         <details className="text-sm">
           <summary className="cursor-pointer text-xs text-gray-500 hover:text-gray-700 dark:text-[#9b8c86] dark:hover:text-[#b3a49e]">
             ⚙️ Дополнительные настройки (ручной замер остатка, сезон)
