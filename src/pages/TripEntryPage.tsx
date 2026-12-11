@@ -20,6 +20,11 @@ function errorText(message: string): string {
   return message
 }
 
+function scrollToForm() {
+  const el = document.getElementById('trip-form-anchor')
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
 export default function TripEntryPage() {
   const { profile, isAdmin, isChief, user, accessibleUnitIds } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -200,7 +205,6 @@ export default function TripEntryPage() {
 
   return (
     <div className="space-y-3">
-      {/* Чистый верх: только заголовок */}
       <div className="flex items-center justify-between">
         <div>
           <h2 className="page-title">Эксплуатационные карточки</h2>
@@ -223,19 +227,21 @@ export default function TripEntryPage() {
         <>
           <VehicleCardHeader vehicle={activeVehicle} card={activeCard} month={month} busy={saving} onSaveOpening={handleSaveOpening} />
 
-          <TripForm
-            key={`${activeVehicle.id}-${formToken}`}
-            vehicle={activeVehicle}
-            card={activeCard}
-            month={month}
-            editing={editingTrip}
-            canEdit={canEditVehicle}
-            busy={saving}
-            onSubmit={handleSubmit}
-            onCancelEdit={() => setEditingTrip(null)}
-            onOpenBatchShift={() => setBatchShiftOpen(true)}
-            onChangeMonth={changeMonth}
-          />
+          <div id="trip-form-anchor" className="scroll-mt-2">
+            <TripForm
+              key={`${activeVehicle.id}-${formToken}`}
+              vehicle={activeVehicle}
+              card={activeCard}
+              month={month}
+              editing={editingTrip}
+              canEdit={canEditVehicle}
+              busy={saving}
+              onSubmit={handleSubmit}
+              onCancelEdit={() => setEditingTrip(null)}
+              onOpenBatchShift={() => setBatchShiftOpen(true)}
+              onChangeMonth={changeMonth}
+            />
+          </div>
 
           <VehicleTripsTable
             trips={trips}
@@ -243,7 +249,7 @@ export default function TripEntryPage() {
             canDelete={canEditTrip}
             editingId={editingTrip?.id ?? null}
             justSavedId={justSavedId}
-            onEdit={(trip) => { setEditingTrip(trip); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
+            onEdit={(trip) => { setEditingTrip(trip); scrollToForm() }}
             onDelete={handleDelete}
           />
         </>
@@ -259,6 +265,9 @@ export default function TripEntryPage() {
           busy={saving}
         />
       )}
+
+      {/* Spacer под фиксированное мобильное нижнее меню, чтобы контент не уходил под него */}
+      <div aria-hidden className="h-20 md:hidden" />
     </div>
   )
 }
