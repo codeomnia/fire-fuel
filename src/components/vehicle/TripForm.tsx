@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Fuel, X, Zap, Calendar, ChevronLeft, ChevronRight, Hash, MapPin, Gauge, Timer, Route, Check } from 'lucide-react'
+import { AlertCircle, Fuel, X, Zap, Calendar, ChevronLeft, ChevronRight, Hash, MapPin, Gauge, Timer, Route } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Season, Vehicle, VehicleCard, VehicleCardTrip } from '@/types/database'
 import { fetchPreviousState, monthLabel, shiftMonth } from '@/lib/vehicleCard'
@@ -76,6 +76,7 @@ function splitDescription(description: string): { preset: string; place: string 
   return { preset: 'other', place: description }
 }
 
+// Компонент поля с увеличенными подписями
 function Field({ icon: Icon, label, required, children }: {
   icon?: any
   label: string
@@ -84,8 +85,8 @@ function Field({ icon: Icon, label, required, children }: {
 }) {
   return (
     <div>
-      <label className="flex items-center gap-1 text-[10px] font-semibold text-gray-600 dark:text-[#b3a49e] mb-1 whitespace-nowrap">
-        {Icon && <Icon size={11} className="text-gray-400 dark:text-[#9b8c86]" />}
+      <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-[#c9bbb5] mb-1.5">
+        {Icon && <Icon size={13} className="text-gray-500 dark:text-[#9b8c86]" />}
         {label}
         {required && <span className="text-primary-600">*</span>}
       </label>
@@ -286,7 +287,7 @@ export default function TripForm({
     }
   }
 
-  const inputCls = 'input !min-h-[38px] !py-1.5 !text-sm !font-medium'
+  const inputCls = 'input !min-h-[40px] !py-2 !text-sm !font-medium'
   const seasonWord = preview?.season === 'winter' ? 'зима' : 'лето'
   const orderHasSeason = !!orderNumber && /зим|лет/i.test(orderNumber)
   const showSeason = !orderHasSeason
@@ -313,24 +314,15 @@ export default function TripForm({
             <button type="button" className="btn-secondary !min-h-[32px] !py-1 !px-2" onClick={() => onChangeMonth(shiftMonth(month, 1))} title="Следующий месяц">
               <ChevronRight size={14} />
             </button>
-            <button
-              type="button"
-              onClick={toggle}
-              className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100 dark:border-blue-600 dark:bg-blue-900/30 dark:text-blue-300 transition-colors"
-              title="Переключить точность: сотые (0.00) или тысячные (0.000)"
-            >
-              <Hash size={12} />
-              {decimals === 2 ? '0.00' : '0.000'} л
-            </button>
           </div>
         )}
       </div>
 
-      <div className="p-3 sm:p-4 space-y-3">
+      <div className="p-4 sm:p-5 space-y-4">
         {/* Заголовок */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-xl grid place-items-center shadow-sm ${editing ? 'bg-amber-100 dark:bg-amber-900/30' : 'bg-primary-100 dark:bg-primary-900/30'}`}>
+            <div className={`w-11 h-11 rounded-xl grid place-items-center shadow-sm ${editing ? 'bg-amber-100 dark:bg-amber-900/30' : 'bg-primary-100 dark:bg-primary-900/30'}`}>
               {editing ? <span className="text-xl">✏️</span> : <span className="text-xl">➕</span>}
             </div>
             <div>
@@ -344,13 +336,13 @@ export default function TripForm({
           </div>
           <div className="flex items-center gap-2">
             {onOpenBatchShift && !editing && (
-              <button type="button" onClick={onOpenBatchShift} className="inline-flex items-center gap-1.5 min-h-[36px] rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition">
+              <button type="button" onClick={onOpenBatchShift} className="inline-flex items-center gap-1.5 min-h-[38px] rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition">
                 <Zap size={14} />
                 Смены на месяц
               </button>
             )}
             {editing && (
-              <button type="button" className="btn-secondary !min-h-[36px] !py-1.5 !text-sm" onClick={onCancelEdit}>
+              <button type="button" className="btn-secondary !min-h-[38px] !py-1.5 !text-sm" onClick={onCancelEdit}>
                 <X size={14} /> Отмена
               </button>
             )}
@@ -358,7 +350,7 @@ export default function TripForm({
         </div>
 
         {/* Дата + Характер + Место */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
           <div className="sm:col-span-2">
             <Field icon={Calendar} label="Дата" required>
               <input type="date" className={inputCls} value={date} onChange={(e) => { setDate(e.target.value); odoEndEditedRef.current = false }} required />
@@ -368,25 +360,25 @@ export default function TripForm({
             <Field label="Характер выезда" required>
               <div className="flex flex-wrap gap-1.5">
                 {WORK_PRESETS.map((p) => (
-                  <button key={p.id} type="button" onClick={() => handlePresetChange(p.id)} className={`min-h-[36px] rounded-lg px-3 py-1.5 text-sm font-medium transition-all ${preset === p.id ? 'bg-primary-700 text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>
+                  <button key={p.id} type="button" onClick={() => handlePresetChange(p.id)} className={`min-h-[40px] rounded-lg px-3 py-2 text-sm font-medium transition-all ${preset === p.id ? 'bg-primary-700 text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>
                     <span className="mr-1">{p.icon}</span>
                     {p.label}
-                    {p.autoFill && shiftNorm > 0 && !editing && <span className="ml-1 text-[10px] opacity-80">({shiftNorm})</span>}
+                    {p.autoFill && shiftNorm > 0 && !editing && <span className="ml-1 text-[10px] opacity-75">({shiftNorm} мин)</span>}
                   </button>
                 ))}
               </div>
             </Field>
-            <div className="mt-1.5">
+            <div className="mt-2">
               <div className="relative">
-                <MapPin size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                <input type="text" className="input !min-h-[36px] !pl-8 !text-sm" placeholder="Место работы / адрес (необязательно)" value={place} onChange={(e) => setPlace(e.target.value)} />
+                <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                <input type="text" className="input !min-h-[40px] !pl-9 !text-sm" placeholder="Место работы / адрес (необязательно)" value={place} onChange={(e) => setPlace(e.target.value)} />
               </div>
             </div>
           </div>
         </div>
 
-        {/* ВСЕ ПОЛЯ ВВОДА В ОДНУ СТРОКУ (как в Excel) */}
-        <div className="grid grid-cols-2 sm:grid-cols-12 gap-2">
+        {/* ВСЕ ПОЛЯ В ОДНУ СТРОКУ */}
+        <div className="grid grid-cols-2 sm:grid-cols-12 gap-3">
           <div className="sm:col-span-2">
             <Field icon={Route} label="Пройдено, км">
               <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={km} onChange={(e) => setKm(e.target.value)} />
@@ -425,7 +417,7 @@ export default function TripForm({
           <div className="sm:col-span-1" />
         </div>
 
-        {/* КРУПНАЯ КНОПКА СОХРАНЕНИЯ С ПОДПИСЬЮ */}
+        {/* КРУПНАЯ КНОПКА СОХРАНЕНИЯ */}
         <button
           type="submit"
           className={`w-full !min-h-[48px] text-base font-bold relative overflow-hidden rounded-xl transition-all flex items-center justify-center gap-2 ${
@@ -442,28 +434,28 @@ export default function TripForm({
           )}
           {saveState === 'success' ? (
             <span className="relative z-10 flex items-center gap-2">
-              <Check size={20} /> Сохранено
+              <span className="text-xl">✓</span> Сохранено
             </span>
           ) : (
             <span className={`relative z-10 flex items-center gap-2 ${saveState === 'saving' ? 'opacity-0' : ''}`}>
-              <Check size={20} />
+              <span className="text-xl">✓</span>
               {editing ? 'Сохранить правку' : 'Сохранить выезд'}
             </span>
           )}
         </button>
 
-        {/* Предпросмотр расхода */}
-        <div className={`rounded-lg border px-3 py-2 transition-colors ${calcLeft < 0 ? 'bg-red-50 border-red-200 dark:bg-red-900/20 dark:border-red-800' : 'bg-gradient-to-r from-emerald-50 to-green-50 border-emerald-200 dark:from-emerald-900/20 dark:to-green-900/20 dark:border-emerald-800'}`}>
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <div className="flex items-center gap-1.5">
-              <Fuel size={14} className={calcLeft < 0 ? 'text-red-600' : 'text-emerald-600'} />
+        {/* Предпросмотр расхода + КНОПКА ТОЧНОСТИ */}
+        <div className={`rounded-lg border px-4 py-3 transition-colors ${calcLeft < 0 ? 'bg-red-50 border-red-200 dark:bg-red-900/20 dark:border-red-800' : 'bg-gradient-to-r from-emerald-50 to-green-50 border-emerald-200 dark:from-emerald-900/20 dark:to-green-900/20 dark:border-emerald-800'}`}>
+          <div className="flex flex-wrap items-center gap-4 text-sm">
+            <div className="flex items-center gap-2">
+              <Fuel size={16} className={calcLeft < 0 ? 'text-red-600' : 'text-emerald-600'} />
               <span className="text-gray-600 dark:text-[#c9bbb5]">Расход:</span>
-              <span className={`font-bold ${calcLeft < 0 ? 'text-red-700' : 'text-emerald-700 dark:text-emerald-400'}`}>{fmt(usedVal)} л</span>
+              <span className={`font-bold text-base ${calcLeft < 0 ? 'text-red-700' : 'text-emerald-700 dark:text-emerald-400'}`}>{fmt(usedVal)} л</span>
             </div>
             <div className="text-gray-400">→</div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <span className="text-gray-600 dark:text-[#c9bbb5]">Остаток:</span>
-              <span className={`font-bold ${calcLeft < 0 ? 'text-red-700' : 'text-emerald-700 dark:text-emerald-400'}`}>
+              <span className={`font-bold text-base ${calcLeft < 0 ? 'text-red-700' : 'text-emerald-700 dark:text-emerald-400'}`}>
                 {fmt(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft)} л
               </span>
             </div>
@@ -477,6 +469,16 @@ export default function TripForm({
                 <AlertCircle size={14} /> Спидометр «конец» меньше «начала»
               </span>
             )}
+            {/* КНОПКА ТОЧНОСТИ — крупная, синяя, заметная */}
+            <button
+              type="button"
+              onClick={toggle}
+              className="ml-auto inline-flex items-center gap-2 rounded-lg bg-blue-600 text-white px-4 py-2 text-sm font-bold hover:bg-blue-700 active:scale-95 transition shadow-md"
+              title="Переключить точность: сотые (0.00) или тысячные (0.000)"
+            >
+              <Hash size={16} />
+              Точность: {decimals === 2 ? '0.00' : '0.000'} л
+            </button>
           </div>
         </div>
 
@@ -489,32 +491,32 @@ export default function TripForm({
             <div>
               <div className="text-xs font-semibold text-gray-600 dark:text-[#b3a49e] mb-2">Сезон</div>
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => setSeasonOverride(null)} className={`min-h-[32px] rounded-lg px-3 py-1 text-xs font-medium transition ${seasonOverride === null ? 'bg-primary-700 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>🌤 Авто</button>
-                <button type="button" onClick={() => setSeasonOverride('winter')} className={`min-h-[32px] rounded-lg px-3 py-1 text-xs font-medium transition ${seasonOverride === 'winter' ? 'bg-sky-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>❄️ Зима</button>
-                <button type="button" onClick={() => setSeasonOverride('summer')} className={`min-h-[32px] rounded-lg px-3 py-1 text-xs font-medium transition ${seasonOverride === 'summer' ? 'bg-amber-500 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>☀️ Лето</button>
+                <button type="button" onClick={() => setSeasonOverride(null)} className={`min-h-[36px] rounded-lg px-4 py-1.5 text-xs font-medium transition ${seasonOverride === null ? 'bg-primary-700 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>🌤 Авто</button>
+                <button type="button" onClick={() => setSeasonOverride('winter')} className={`min-h-[36px] rounded-lg px-4 py-1.5 text-xs font-medium transition ${seasonOverride === 'winter' ? 'bg-sky-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>❄️ Зима</button>
+                <button type="button" onClick={() => setSeasonOverride('summer')} className={`min-h-[36px] rounded-lg px-4 py-1.5 text-xs font-medium transition ${seasonOverride === 'summer' ? 'bg-amber-500 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>☀️ Лето</button>
               </div>
             </div>
-            <label className="flex cursor-pointer select-none items-center gap-2.5 p-2.5 rounded-lg bg-gray-50 dark:bg-[#2b2521] hover:bg-gray-100 dark:hover:bg-[#332c29] transition">
+            <label className="flex cursor-pointer select-none items-center gap-2.5 p-3 rounded-lg bg-gray-50 dark:bg-[#2b2521] hover:bg-gray-100 dark:hover:bg-[#332c29] transition">
               <input type="checkbox" className="w-4 h-4 accent-primary-600" checked={manualLeftOn} onChange={(e) => { setManualLeftOn(e.target.checked); if (!e.target.checked) setManualLeft('') }} />
               <div>
                 <div className="text-xs font-semibold text-gray-700 dark:text-[#ded2cc]">Ручной замер остатка</div>
-                <div className="text-[10px] text-gray-500 dark:text-[#9b8c86]">По фактическому уровню в баке</div>
+                <div className="text-[11px] text-gray-500 dark:text-[#9b8c86]">По фактическому уровню в баке</div>
               </div>
             </label>
             {manualLeftOn && (
               <div className="flex items-center gap-2 pl-3">
                 <label className="text-xs font-semibold text-gray-600 dark:text-[#b3a49e]">Факт. остаток, л:</label>
-                <input type="number" inputMode="decimal" min="0" step="0.001" className="input !min-h-[32px] !py-1 w-28" value={manualLeft} onChange={(e) => setManualLeft(e.target.value)} placeholder={fmt(calcLeft)} required />
+                <input type="number" inputMode="decimal" min="0" step="0.001" className="input !min-h-[36px] !py-1.5 w-32" value={manualLeft} onChange={(e) => setManualLeft(e.target.value)} placeholder={fmt(calcLeft)} required />
               </div>
             )}
           </div>
         </details>
 
         {warnings.length > 0 && (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300 space-y-1">
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300 space-y-1">
             {warnings.map((w, i) => (
               <div key={i} className="flex items-start gap-2">
-                <AlertCircle size={12} className="shrink-0 mt-0.5" />
+                <AlertCircle size={14} className="shrink-0 mt-0.5" />
                 <span>{w}</span>
               </div>
             ))}
