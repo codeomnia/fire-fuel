@@ -119,10 +119,10 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
               <div className="text-[10px] uppercase text-gray-500 dark:text-[#9b8c86]">Остаток след.</div>
               <div className="font-bold text-emerald-700 dark:text-[#86efac]"><CountUp value={closingFuel} decimals={decimals} suffix=" л" /></div>
             </div>
-            {/* ФАКТИЧЕСКИЙ СПИДОМЕТР — крупно, авто */}
+            {/* ПОКАЗАНИЯ СПИДОМЕТРА — фактические, авто-расчёт */}
             <div className="text-center px-3 py-1 rounded-lg bg-sky-50 dark:bg-[#16303a] border border-sky-200 dark:border-sky-900">
               <div className="flex items-center justify-center gap-1 text-[10px] uppercase text-sky-600 dark:text-sky-300">
-                <Gauge size={11} /> Спидометр (факт.)
+                <Gauge size={11} /> Показания спидометра
               </div>
               <div className="font-extrabold text-sky-700 dark:text-[#7dd3fc]"><CountUp value={currentOdo} decimals={0} /></div>
               <div className="text-[9px] text-sky-500/80 dark:text-sky-400/70">начало: {fmt(openingOdometer, 0)}</div>
