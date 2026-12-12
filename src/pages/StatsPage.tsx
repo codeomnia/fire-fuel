@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
-import { differenceInCalendarDays, format, parseISO, startOfDay, startOfMonth, subDays, subMonths, subYears, startOfYear } from 'date-fns'
+import { differenceInCalendarDays, format, parseISO, startOfDay, startOfMonth, subDays, subMonths, startOfYear } from 'date-fns'
 import { ru } from 'date-fns/locale'
 import {
   Fuel,
