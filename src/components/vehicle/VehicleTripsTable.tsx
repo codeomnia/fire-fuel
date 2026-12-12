@@ -14,7 +14,6 @@ type Props = {
   onDelete: (trip: VehicleCardTrip) => void
 }
 
-// Цветной бейдж по характеру выезда
 function tripKind(description: string): { label: string; cls: string } {
   const d = (description || '').toLowerCase()
   if (d.startsWith('смена')) return { label: 'Смена', cls: 'bg-sky-100 text-sky-700 dark:bg-[#16303a] dark:text-[#7dd3fc]' }
@@ -25,10 +24,8 @@ function tripKind(description: string): { label: string; cls: string } {
   return { label: 'Прочее', cls: 'bg-gray-100 text-gray-600 dark:bg-[#2b2521] dark:text-[#b3a49e]' }
 }
 
-const th = 'px-2 py-2.5 text-left text-[11px] font-bold uppercase tracking-wide text-gray-500 dark:text-[#b3a49e]'
-const td = 'px-2 py-2.5 text-xs whitespace-nowrap tabular-nums'
-// вертикальный разделитель между группами колонок
-const sep = 'border-l border-gray-200/80 dark:border-[#332c29]'
+const th = 'px-2 py-2.5 text-left text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-[#d6cbc6] border-b-2 border-gray-300 dark:border-gray-600'
+const td = 'px-2 py-2.5 text-xs whitespace-nowrap tabular-nums border-b border-gray-200 dark:border-gray-700'
 
 export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId, justSavedId, onEdit, onDelete }: Props) {
   const { decimals } = usePrecision()
@@ -66,7 +63,6 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
 
   return (
     <div className="card p-0 overflow-hidden">
-      {/* локальные keyframes — не зависят от index.css */}
       <style>{`
         @keyframes tripRowIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes tripFlash { 0% { background: rgba(16,185,129,.28); } 60% { background: rgba(16,185,129,.14); } 100% { background: transparent; } }
@@ -74,12 +70,18 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
         .trip-row-in { animation: tripRowIn .45s cubic-bezier(.22,1,.36,1) both; }
         .trip-flash { animation: tripFlash 1.6s ease-out both; }
         .trip-editing { animation: tripEditGlow 1.4s ease-in-out infinite; background: rgba(138,28,43,.06); }
-        .trip-hoverable { transition: background .18s ease, box-shadow .18s ease; }
-        .trip-hoverable:hover { background: rgba(138,28,43,.05); box-shadow: inset 3px 0 0 0 #8a1c2b; }
+        .trip-hoverable { transition: background .18s ease; }
+        .trip-hoverable:hover { background: rgba(138,28,43,.05); }
         @media (prefers-color-scheme: dark) { .trip-hoverable:hover { background: rgba(184,39,47,.10); } }
+        .table-bordered { border-collapse: collapse; }
+        .table-bordered th, .table-bordered td { border: 1px solid #d1d5db; }
+        .table-bordered th { border-bottom-width: 2px; }
+        @media (prefers-color-scheme: dark) {
+          .table-bordered th, .table-bordered td { border-color: #4b5563; }
+        }
       `}</style>
 
-      <div className="border-b border-gray-100 px-4 py-3 dark:border-[#332c29]">
+      <div className="border-b-2 border-gray-300 dark:border-gray-600 px-4 py-3">
         <h3 className="font-semibold text-gray-800 dark:text-[#f1e9e5]">Выезды за месяц ({trips.length})</h3>
         <p className="text-xs text-gray-500 dark:text-[#b3a49e]">Клик по строке — редактирование. Итоги закреплены внизу.</p>
       </div>
@@ -91,7 +93,7 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
       ) : (
         <>
           {/* МОБИЛЬНЫЕ КАРТОЧКИ */}
-          <div className="divide-y divide-gray-100 md:hidden dark:divide-[#332c29]">
+          <div className="divide-y divide-gray-200 dark:divide-gray-700 md:hidden">
             {trips.map((t, i) => {
               const kind = tripKind(t.work_description)
               return (
@@ -144,27 +146,27 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
             })}
           </div>
 
-          {/* ДЕСКТОПНАЯ ТАБЛИЦА */}
+          {/* ДЕСКТОПНАЯ ТАБЛИЦА С ЧЁТКИМИ ГРАНИЦАМИ */}
           <div className="hidden md:block overflow-x-auto">
-            <table className="w-full table-fixed text-sm">
-              <thead className="bg-gray-50 dark:bg-[#241f1c]">
-                <tr className="border-b border-gray-200 dark:border-[#332c29]">
+            <table className="table-bordered w-full table-fixed text-sm">
+              <thead className="bg-gray-100 dark:bg-[#2a2421]">
+                <tr>
                   <th className={`${th} w-[44px]`}>№</th>
                   <th className={`${th} w-[92px]`}>Дата</th>
                   <th className={`${th} w-[110px]`}>Характер</th>
                   <th className={th}>Место работы / описание</th>
-                  <th className={`${th} w-[64px] text-right ${sep}`}>Км</th>
+                  <th className={`${th} w-[64px] text-right`}>Км</th>
                   <th className={`${th} w-[58px] text-center`}>Насос</th>
                   <th className={`${th} w-[66px] text-center`}>Без нас.</th>
                   <th className={`${th} w-[62px] text-center`}>Смена</th>
-                  <th className={`${th} w-[92px] text-right ${sep}`}>Спидометр</th>
-                  <th className={`${th} w-[80px] text-right ${sep}`}>Заправл.</th>
+                  <th className={`${th} w-[92px] text-right`}>Спидометр</th>
+                  <th className={`${th} w-[80px] text-right`}>Заправл.</th>
                   <th className={`${th} w-[78px] text-right`}>Расход</th>
                   <th className={`${th} w-[92px] text-right`}>Остаток</th>
-                  <th className={`${th} w-[72px] ${sep}`}>Действия</th>
+                  <th className={`${th} w-[72px]`}>Действия</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-[#332c29]">
+              <tbody>
                 {trips.map((t, i) => {
                   const kind = tripKind(t.work_description)
                   const zebra = i % 2 === 1 ? 'bg-gray-50/60 dark:bg-[#221d1a]' : 'bg-white dark:bg-transparent'
@@ -185,16 +187,16 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
                       <td className="truncate px-2 py-2.5 text-xs text-gray-700 dark:text-[#ded2cc]" title={t.work_description}>
                         {kind.label === 'Прочее' ? t.work_description : (t.work_description.includes(': ') ? t.work_description.split(': ').slice(1).join(': ') : '—')}
                       </td>
-                      <td className={`${td} text-right font-semibold ${sep}`}>{t.distance ? fmt(t.distance, 0) : '—'}</td>
+                      <td className={`${td} text-right font-semibold`}>{t.distance ? fmt(t.distance, 0) : '—'}</td>
                       <td className={`${td} text-center`}>{t.pump_min ? fmt(t.pump_min, 0) : '—'}</td>
                       <td className={`${td} text-center`}>{t.no_pump_min ? fmt(t.no_pump_min, 0) : '—'}</td>
                       <td className={`${td} text-center`}>{t.shift_duty_min ? fmt(t.shift_duty_min, 0) : '—'}</td>
-                      <td className={`${td} text-right ${sep}`}>{fmt(t.odometer, 0)}</td>
-                      <td className={`${td} text-right font-semibold ${t.fuel_filled ? 'text-sky-700 dark:text-[#7dd3fc]' : 'text-gray-400'} ${sep}`}>{t.fuel_filled ? fmt(t.fuel_filled) : '—'}</td>
+                      <td className={`${td} text-right`}>{fmt(t.odometer, 0)}</td>
+                      <td className={`${td} text-right font-semibold ${t.fuel_filled ? 'text-sky-700 dark:text-[#7dd3fc]' : 'text-gray-400'}`}>{t.fuel_filled ? fmt(t.fuel_filled) : '—'}</td>
                       <td className={`${td} text-right font-bold text-primary-700 dark:text-[#ffa294]`}>{fmt(t.fuel_used)}</td>
                       <td className={`${td} text-right font-bold ${leftNeg ? 'text-red-600 dark:text-[#fca5a5]' : 'text-emerald-700 dark:text-[#86efac]'}`}>{fmt(t.fuel_left)}</td>
-                      <td className={`${td} ${sep}`} onClick={(e) => e.stopPropagation()}>
-                        <div className="flex justify-end gap-1 opacity-70 transition group-hover:opacity-100">
+                      <td className={td}>
+                        <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                           {canEdit(t) && (
                             <button type="button" onClick={() => onEdit(t)} className="rounded-lg p-1.5 text-gray-600 hover:bg-gray-100 dark:text-[#ded2cc] dark:hover:bg-[#2b2521]">
                               <Pencil size={14} />
@@ -215,7 +217,7 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
           </div>
 
           {/* ИТОГИ */}
-          <div className="trip-row-in md:sticky md:bottom-0 z-10 bg-gradient-to-t from-gray-100 to-gray-50 dark:from-[#1a1614] dark:to-[#241f1c] border-t-2 border-primary-300 dark:border-primary-700 md:shadow-[0_-4px_12px_rgba(0,0,0,0.1)]">
+          <div className="trip-row-in md:sticky md:bottom-0 z-10 bg-gradient-to-t from-gray-100 to-gray-50 dark:from-[#1a1614] dark:to-[#241f1c] border-t-2 border-gray-400 dark:border-gray-500 md:shadow-[0_-4px_12px_rgba(0,0,0,0.1)]">
             <div className="px-4 py-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
