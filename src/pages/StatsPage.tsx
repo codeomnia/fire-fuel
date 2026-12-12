@@ -737,8 +737,6 @@ export default function StatsPage() {
 
   const aDieselUsed = useCountUp(fuelSplit.diesel.used)
   const aPetrolUsed = useCountUp(fuelSplit.petrol.used)
-  const aDieselFilled = useCountUp(fuelSplit.diesel.filled)
-  const aPetrolFilled = useCountUp(fuelSplit.petrol.filled)
   const aDieselLeft = useCountUp(totalDiesel)
   const aPetrolLeft = useCountUp(totalPetrol)
   const aActiveVehicles = useCountUp(activeVehicles, 500)
