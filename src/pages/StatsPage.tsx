@@ -391,22 +391,6 @@ function FuelCellLarge({ diesel, petrol }: { diesel: number; petrol: number }) {
   )
 }
 
-function FillCell({ pct }: { pct: number | null }) {
-  if (pct === null) return <span className="text-xs text-gray-400">—</span>
-  const shown = Math.max(0, Math.min(100, pct))
-  return (
-    <div className="flex items-center justify-end gap-2">
-      <div className="h-1.5 w-full max-w-[70px] overflow-hidden rounded-full bg-gray-100 dark:bg-[#332c29]">
-        <div
-          className="soft-bar h-full rounded-full"
-          style={{ width: `${shown}%`, background: shown < 15 ? PETROL_COLOR : FILLED_COLOR }}
-        />
-      </div>
-      <span className="w-9 text-right text-xs font-bold tabular-nums text-gray-600">{Math.round(shown)}%</span>
-    </div>
-  )
-}
-
 function Skeleton({ className = '', style }: { className?: string; style?: CSSProperties }) {
   return <div className={`skeleton ${className}`} style={style} aria-hidden="true" />
 }
