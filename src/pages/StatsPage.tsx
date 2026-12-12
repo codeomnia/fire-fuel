@@ -621,7 +621,23 @@ export default function StatsPage() {
     }
     return { diesel: d, petrol: p }
   }, [vehRows])
+  const capacityByUnitDiesel = useMemo(() => {
+    const m: Record<string, number> = {}
+    for (const r of vehRows) {
+      if (!r.is_active || normalizeFuelType(r.fuel_type) !== 'diesel') continue
+      m[r.unit_id] = (m[r.unit_id] ?? 0) + Number(r.tank_capacity || 0)
+    }
+    return m
+  }, [vehRows])
 
+  const capacityByUnitPetrol = useMemo(() => {
+    const m: Record<string, number> = {}
+    for (const r of vehRows) {
+      if (!r.is_active || normalizeFuelType(r.fuel_type) !== 'petrol') continue
+      m[r.unit_id] = (m[r.unit_id] ?? 0) + Number(r.tank_capacity || 0)
+    }
+    return m
+  }, [vehRows])
   const capacityFor = (id: string) =>
     byUnitMode ? (capacityByUnit[id] ?? 0) : (capacityByVehicle[id] ?? 0)
 
@@ -683,7 +699,7 @@ export default function StatsPage() {
     return sortDir === 'asc' ? <ArrowUp size={10} /> : <ArrowDown size={10} />
   }
 
-  const balanceItems = useMemo(() => {
+    const balanceItems = useMemo(() => {
     const usedFor = (id: string) => {
       const p = partById[id]
       return {
@@ -699,21 +715,29 @@ export default function StatsPage() {
           info: leftByUnit[f.id] ?? EMPTY_INFO,
           used: usedFor(f.id),
           capacity: capacityByUnit[f.id] ?? 0,
+          capacityDiesel: capacityByUnitDiesel[f.id] ?? 0,
+          capacityPetrol: capacityByUnitPetrol[f.id] ?? 0,
         }))
       : vehRows
           .filter((r) => r.is_active)
-          .map((r) => ({
-            id: r.vehicle_id,
-            label: r.plate,
-            sub: r.brand,
-            info: leftByVehicle[r.vehicle_id] ?? EMPTY_INFO,
-            used: usedFor(r.vehicle_id),
-            capacity: Number(r.tank_capacity || 0),
-          }))
+          .map((r) => {
+            const kind = normalizeFuelType(r.fuel_type)
+            const cap = Number(r.tank_capacity || 0)
+            return {
+              id: r.vehicle_id,
+              label: r.plate,
+              sub: r.brand,
+              info: leftByVehicle[r.vehicle_id] ?? EMPTY_INFO,
+              used: usedFor(r.vehicle_id),
+              capacity: cap,
+              capacityDiesel: kind === 'diesel' ? cap : 0,
+              capacityPetrol: kind === 'petrol' ? cap : 0,
+            }
+          })
     return items.sort(
       (a, b) => Math.max(b.info.diesel, b.info.petrol) - Math.max(a.info.diesel, a.info.petrol)
     )
-  }, [byUnitMode, fleet, vehRows, leftByUnit, leftByVehicle, capacityByUnit, partById])
+  }, [byUnitMode, fleet, vehRows, leftByUnit, leftByVehicle, capacityByUnit, capacityByUnitDiesel, capacityByUnitPetrol, partById]), [byUnitMode, fleet, vehRows, leftByUnit, leftByVehicle, capacityByUnit, partById])
 
   const aDieselUsed = useCountUp(fuelSplit.diesel.used)
   const aPetrolUsed = useCountUp(fuelSplit.petrol.used)
@@ -1192,8 +1216,8 @@ export default function StatsPage() {
               const total = b.info.diesel + b.info.petrol
               const pct = b.capacity > 0 ? fillOf(total, b.capacity) : null
               const low = pct !== null && pct < 15
-              const dieselPct = b.capacity > 0 ? fillOf(b.info.diesel, b.capacity / 2) : null
-              const petrolPct = b.capacity > 0 ? fillOf(b.info.petrol, b.capacity / 2) : null
+              const dieselPct = b.capacityDiesel > 0 ? fillOf(b.info.diesel, b.capacityDiesel) : null
+              const petrolPct = b.capacityPetrol > 0 ? fillOf(b.info.petrol, b.capacityPetrol) : null
 
               return (
                 <div
