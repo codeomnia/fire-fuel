@@ -72,7 +72,6 @@ export default function VehiclesPage() {
 
     if (isAdmin) {
       setLoadingNorms(true)
-      // Читаем ПЕРСОНАЛЬНЫЕ нормы (order_id IS NULL) из справочника
       const { data } = await supabase
         .from('fuel_norms')
         .select('work_type, norm')
@@ -109,7 +108,6 @@ export default function VehiclesPage() {
     loadData()
   }
 
-  // Сохранение персональных норм: удаляем ТОЛЬКО order_id IS NULL, вставляем новые
   const savePersonalNorms = async (vehicleId: string) => {
     const norms = [
       { work_type: 'city', norm: parseFloat(cityNorm), unit: 'л/100км' },
@@ -119,7 +117,6 @@ export default function VehiclesPage() {
       { work_type: 'shift', norm: parseFloat(shiftNorm), unit: 'л/мин' },
     ].filter((n) => !isNaN(n.norm) && n.norm > 0)
 
-    // Удаляем только персональные нормы (order_id IS NULL) — нормы приказа не трогаем
     await supabase
       .from('fuel_norms')
       .delete()
@@ -140,6 +137,23 @@ export default function VehiclesPage() {
     }
   }
 
+  // Автоматический пересчёт выездов с начала текущего месяца
+  const recalculateTrips = async (vehicleId: string): Promise<boolean> => {
+    const now = new Date()
+    const currentMonthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
+
+    const { error } = await supabase.rpc('recalculate_trips_for_vehicle', {
+      p_vehicle_id: vehicleId,
+      p_from_date: currentMonthStart,
+    })
+
+    if (error) {
+      console.error('Ошибка пересчёта выездов:', error)
+      return false
+    }
+    return true
+  }
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!unitId || !brand.trim() || !plate.trim()) {
@@ -158,18 +172,31 @@ export default function VehiclesPage() {
     if (editing) {
       const { error: e1 } = await supabase.from('vehicles').update(payload).eq('id', editing.id)
       error = e1
-      if (!error && isAdmin) await savePersonalNorms(editing.id)
+      if (!error && isAdmin) {
+        await savePersonalNorms(editing.id)
+        // Автоматический пересчёт выездов с начала текущего месяца
+        const recalcOk = await recalculateTrips(editing.id)
+        if (recalcOk) {
+          toast.success('Машина обновлена, выезды пересчитаны по новым нормам')
+        } else {
+          toast.success('Машина обновлена, но пересчёт выездов не удался')
+        }
+      } else if (!error) {
+        toast.success('Машина обновлена')
+      }
     } else {
       const { data: inserted, error: e1 } = await supabase.from('vehicles').insert(payload).select('id').single()
       error = e1
-      if (!error && isAdmin && inserted) await savePersonalNorms(inserted.id)
+      if (!error && isAdmin && inserted) {
+        await savePersonalNorms(inserted.id)
+      }
+      if (!error) toast.success('Машина добавлена')
     }
     setSaving(false)
     if (error) {
       toast.error(error.message.includes('unique') ? 'Госномер уже существует' : error.message)
       return
     }
-    toast.success(editing ? 'Машина обновлена' : 'Машина добавлена')
     setModalOpen(false); loadData()
   }
 
@@ -349,6 +376,8 @@ export default function VehiclesPage() {
                   </div>
                   <p className="text-[11px] text-gray-500 mb-3">
                     Если заполнены — переопределяют нормы приказа для этой машины. Пустые поля = берётся из приказа.
+                    <br />
+                    <span className="text-blue-600 dark:text-blue-400 font-semibold">При сохранении все выезды с начала месяца будут пересчитаны.</span>
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
