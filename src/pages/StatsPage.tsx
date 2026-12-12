@@ -1320,38 +1320,38 @@ export default function StatsPage() {
           </div>
 
           <div className="mt-3 rounded-xl border border-gray-100 bg-stone-50/80 p-3 dark:border-[#332c29] dark:bg-[#241f1c]">
-            <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
-              Расход за период
-            </div>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <div className="rounded-lg border border-gray-100 bg-white/80 p-2.5 dark:border-[#3a322d] dark:bg-[#2a2421]">
-                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-gray-500">
-                  <i className="h-1.5 w-1.5 rounded-full" style={{ background: DIESEL_COLOR }} />
-                  ДТ
-                </div>
-                <div className="mt-0.5 text-xl font-extrabold leading-tight tabular-nums" style={{ color: DIESEL_COLOR }}>
-                  {num(aDieselUsed)}
-                  <span className="ml-0.5 text-[10px] font-semibold text-gray-400">л</span>
-                </div>
-                <div className="mt-0.5 text-[9px] font-semibold text-gray-400">
-                  остаток {num(aDieselLeft)} л
-                </div>
-              </div>
-              <div className="rounded-lg border border-gray-100 bg-white/80 p-2.5 dark:border-[#3a322d] dark:bg-[#2a2421]">
-                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-gray-500">
-                  <i className="h-1.5 w-1.5 rounded-full" style={{ background: PETROL_COLOR }} />
-                  Бензин
-                </div>
-                <div className="mt-0.5 text-xl font-extrabold leading-tight tabular-nums" style={{ color: PETROL_COLOR }}>
-                  {num(aPetrolUsed)}
-                  <span className="ml-0.5 text-[10px] font-semibold text-gray-400">л</span>
-                </div>
-                <div className="mt-0.5 text-[9px] font-semibold text-gray-400">
-                  остаток {num(aPetrolLeft)} л
-                </div>
-              </div>
-            </div>
-          </div>
+  <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
+    Остаток в баках
+  </div>
+  <div className="mt-2 grid grid-cols-2 gap-2">
+    <div className="rounded-lg border border-gray-100 bg-white/80 p-2.5 dark:border-[#3a322d] dark:bg-[#2a2421]">
+      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-gray-500">
+        <i className="h-1.5 w-1.5 rounded-full" style={{ background: DIESEL_COLOR }} />
+        ДТ
+      </div>
+      <div className="mt-0.5 text-xl font-extrabold leading-tight tabular-nums" style={{ color: DIESEL_COLOR }}>
+        {num(aDieselLeft)}
+        <span className="ml-0.5 text-[10px] font-semibold text-gray-400">л</span>
+      </div>
+      <div className="mt-0.5 text-[9px] font-semibold text-gray-400">
+        расход {num(aDieselUsed)} л
+      </div>
+    </div>
+    <div className="rounded-lg border border-gray-100 bg-white/80 p-2.5 dark:border-[#3a322d] dark:bg-[#2a2421]">
+      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-gray-500">
+        <i className="h-1.5 w-1.5 rounded-full" style={{ background: PETROL_COLOR }} />
+        Бензин
+      </div>
+      <div className="mt-0.5 text-xl font-extrabold leading-tight tabular-nums" style={{ color: PETROL_COLOR }}>
+        {num(aPetrolLeft)}
+        <span className="ml-0.5 text-[10px] font-semibold text-gray-400">л</span>
+      </div>
+      <div className="mt-0.5 text-[9px] font-semibold text-gray-400">
+        расход {num(aPetrolUsed)} л
+      </div>
+    </div>
+  </div>
+</div>
         </div>
       </div>
 
