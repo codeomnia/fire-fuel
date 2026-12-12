@@ -24,7 +24,6 @@ export default function VehiclesPage() {
   const [initialFuel, setInitialFuel] = useState('')
   const [isActive, setIsActive] = useState(true)
 
-  // Нормы расхода (только для админа)
   const [cityNorm, setCityNorm] = useState('')
   const [highwayNorm, setHighwayNorm] = useState('')
   const [pumpNorm, setPumpNorm] = useState('')
@@ -32,7 +31,6 @@ export default function VehiclesPage() {
   const [shiftNorm, setShiftNorm] = useState('')
   const [loadingNorms, setLoadingNorms] = useState(false)
 
-  // Фильтр по подразделениям (только для админа)
   const [filterUnitId, setFilterUnitId] = useState('')
 
   const canEdit = isAdmin || isChief
@@ -72,13 +70,14 @@ export default function VehiclesPage() {
     setIsActive(v.is_active)
     setModalOpen(true)
 
-    // Загрузка норм расхода для админа
     if (isAdmin) {
       setLoadingNorms(true)
+      // Читаем ПЕРСОНАЛЬНЫЕ нормы (order_id IS NULL) из справочника
       const { data } = await supabase
         .from('fuel_norms')
         .select('work_type, norm')
         .eq('vehicle_id', v.id)
+        .is('order_id', null)
       setLoadingNorms(false)
       if (data) {
         const norms = data as { work_type: string; norm: number }[]
@@ -110,6 +109,37 @@ export default function VehiclesPage() {
     loadData()
   }
 
+  // Сохранение персональных норм: удаляем ТОЛЬКО order_id IS NULL, вставляем новые
+  const savePersonalNorms = async (vehicleId: string) => {
+    const norms = [
+      { work_type: 'city', norm: parseFloat(cityNorm), unit: 'л/100км' },
+      { work_type: 'highway', norm: parseFloat(highwayNorm), unit: 'л/100км' },
+      { work_type: 'pump', norm: parseFloat(pumpNorm), unit: 'л/мин' },
+      { work_type: 'no_pump', norm: parseFloat(noPumpNorm), unit: 'л/мин' },
+      { work_type: 'shift', norm: parseFloat(shiftNorm), unit: 'л/мин' },
+    ].filter((n) => !isNaN(n.norm) && n.norm > 0)
+
+    // Удаляем только персональные нормы (order_id IS NULL) — нормы приказа не трогаем
+    await supabase
+      .from('fuel_norms')
+      .delete()
+      .eq('vehicle_id', vehicleId)
+      .is('order_id', null)
+
+    if (norms.length > 0) {
+      const { error } = await supabase.from('fuel_norms').insert(
+        norms.map((n) => ({
+          vehicle_id: vehicleId,
+          work_type: n.work_type,
+          norm: n.norm,
+          unit: n.unit,
+          order_id: null,
+        }))
+      )
+      if (error) console.error('Ошибка сохранения норм:', error)
+    }
+  }
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!unitId || !brand.trim() || !plate.trim()) {
@@ -128,53 +158,11 @@ export default function VehiclesPage() {
     if (editing) {
       const { error: e1 } = await supabase.from('vehicles').update(payload).eq('id', editing.id)
       error = e1
-      // Сохранение норм расхода (только для админа)
-      if (!error && isAdmin && editing) {
-        const norms = [
-          { work_type: 'city', norm: parseFloat(cityNorm) },
-          { work_type: 'highway', norm: parseFloat(highwayNorm) },
-          { work_type: 'pump', norm: parseFloat(pumpNorm) },
-          { work_type: 'no_pump', norm: parseFloat(noPumpNorm) },
-          { work_type: 'shift', norm: parseFloat(shiftNorm) },
-        ].filter((n) => !isNaN(n.norm) && n.norm > 0)
-
-        if (norms.length > 0) {
-          await supabase.from('fuel_norms').delete().eq('vehicle_id', editing.id)
-          const { error: e2 } = await supabase.from('fuel_norms').insert(
-            norms.map((n) => ({
-              vehicle_id: editing!.id,
-              work_type: n.work_type,
-              norm: n.norm,
-              unit: n.work_type === 'city' || n.work_type === 'highway' ? 'л/100км' : 'л/мин',
-            }))
-          )
-          if (e2) console.error('Ошибка сохранения норм:', e2)
-        }
-      }
+      if (!error && isAdmin) await savePersonalNorms(editing.id)
     } else {
       const { data: inserted, error: e1 } = await supabase.from('vehicles').insert(payload).select('id').single()
       error = e1
-      if (!error && isAdmin && inserted) {
-        const norms = [
-          { work_type: 'city', norm: parseFloat(cityNorm) },
-          { work_type: 'highway', norm: parseFloat(highwayNorm) },
-          { work_type: 'pump', norm: parseFloat(pumpNorm) },
-          { work_type: 'no_pump', norm: parseFloat(noPumpNorm) },
-          { work_type: 'shift', norm: parseFloat(shiftNorm) },
-        ].filter((n) => !isNaN(n.norm) && n.norm > 0)
-
-        if (norms.length > 0) {
-          const { error: e2 } = await supabase.from('fuel_norms').insert(
-            norms.map((n) => ({
-              vehicle_id: inserted.id,
-              work_type: n.work_type,
-              norm: n.norm,
-              unit: n.work_type === 'city' || n.work_type === 'highway' ? 'л/100км' : 'л/мин',
-            }))
-          )
-          if (e2) console.error('Ошибка сохранения норм:', e2)
-        }
-      }
+      if (!error && isAdmin && inserted) await savePersonalNorms(inserted.id)
     }
     setSaving(false)
     if (error) {
@@ -264,7 +252,7 @@ export default function VehiclesPage() {
             ))}
           </div>
           <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="table-bordered table-hoverable w-full text-sm">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Госномер</th>
@@ -283,7 +271,7 @@ export default function VehiclesPage() {
                     <td className="px-4 py-3"><div>{v.brand}</div>{v.vehicle_type && <div className="text-gray-500 text-xs">{v.vehicle_type}</div>}</td>
                     <td className="px-4 py-3">{v.unit?.name || '—'}</td>
                     <td className="px-4 py-3">{v.fuel_type}</td>
-                    <td className="px-4 py-3 text-center">{v.shift_minutes ?? '—'}</td>
+                    <td className="px-4 py-3 text-center tabular-nums">{v.shift_minutes ?? '—'}</td>
                     <td className="px-4 py-3 text-center">
                       <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${
                         v.is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>{v.is_active ? 'Активна' : 'Списана'}</span>
@@ -355,10 +343,13 @@ export default function VehiclesPage() {
 
               {isAdmin && (
                 <div className="border-t border-gray-200 pt-4 dark:border-[#332c29]">
-                  <div className="text-sm font-semibold text-gray-700 dark:text-[#f1e9e5] mb-3">
-                    Нормы расхода (л/100км или л/мин)
+                  <div className="text-sm font-semibold text-gray-700 dark:text-[#f1e9e5] mb-1">
+                    Персональные нормы расхода
                     {loadingNorms && <span className="ml-2 text-xs text-gray-500">загрузка...</span>}
                   </div>
+                  <p className="text-[11px] text-gray-500 mb-3">
+                    Если заполнены — переопределяют нормы приказа для этой машины. Пустые поля = берётся из приказа.
+                  </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="label">Город, л/100км</label>
@@ -385,10 +376,10 @@ export default function VehiclesPage() {
                         placeholder="например, 0.11" />
                     </div>
                     <div>
-                      <label className="label">Смена караула, л/мин</label>
+                      <label className="label">Смена, л/мин</label>
                       <input type="number" min="0" step="0.0001" className="input"
                         value={shiftNorm} onChange={(e) => setShiftNorm(e.target.value)}
-                        placeholder="например, 0.11" />
+                        placeholder="например, 0.15" />
                     </div>
                   </div>
                 </div>
