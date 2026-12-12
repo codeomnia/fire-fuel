@@ -542,3 +542,120 @@
     animation: none;
   }
 }
+/* ============================================
+   УНИВЕРСАЛЬНЫЕ СТИЛИ ДЛЯ ТАБЛИЦ
+   ============================================ */
+
+/* Чёткие границы таблиц */
+.table-bordered {
+  border-collapse: collapse !important;
+  width: 100%;
+}
+
+.table-bordered th,
+.table-bordered td {
+  border: 1px solid #d1d5db !important;
+  padding: 0.5rem 0.75rem;
+}
+
+.table-bordered th {
+  border-bottom-width: 2px !important;
+  background-color: #f3f4f6;
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+}
+
+@media (prefers-color-scheme: dark) {
+  .table-bordered th,
+  .table-bordered td {
+    border-color: #4b5563 !important;
+  }
+  .table-bordered th {
+    background-color: #2a2421;
+    color: #d6cbc6;
+  }
+}
+
+/* Zebra-строки */
+.zebra-row:nth-child(even) {
+  background-color: rgba(249, 250, 251, 0.6) !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  .zebra-row:nth-child(even) {
+    background-color: rgba(34, 29, 26, 0.6) !important;
+  }
+}
+
+/* Анимация появления строк */
+@keyframes rowFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.row-animate,
+.stats-row-in {
+  animation: rowFadeIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Hover-эффект */
+.table-hoverable tr {
+  transition: background-color 0.18s ease;
+}
+
+.table-hoverable tr:hover {
+  background-color: rgba(138, 28, 43, 0.05) !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  .table-hoverable tr:hover {
+    background-color: rgba(184, 39, 47, 0.10) !important;
+  }
+}
+
+/* Цветные бейджи характера выезда */
+.badge {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.badge-shift { background-color: #e0f2fe; color: #0369a1; }
+.badge-fire { background-color: #fee2e2; color: #b91c1c; }
+.badge-ptu { background-color: #ede9fe; color: #6d28d9; }
+.badge-training { background-color: #fef3c7; color: #b45309; }
+.badge-ptz { background-color: #d1fae5; color: #047857; }
+.badge-other { background-color: #f3f4f6; color: #4b5563; }
+
+@media (prefers-color-scheme: dark) {
+  .badge-shift { background-color: #16303a; color: #7dd3fc; }
+  .badge-fire { background-color: #3a1515; color: #fca5a5; }
+  .badge-ptu { background-color: #2a2340; color: #c4b5fd; }
+  .badge-training { background-color: #3a2a12; color: #fcd34d; }
+  .badge-ptz { background-color: #123328; color: #6ee7b7; }
+  .badge-other { background-color: #2b2521; color: #b3a49e; }
+}
+
+/* Цветовое кодирование значений */
+.value-used { color: #b91c1c !important; font-weight: 700; }
+.value-filled { color: #0369a1 !important; font-weight: 600; }
+.value-left-positive { color: #047857 !important; font-weight: 700; }
+.value-left-negative { color: #b91c1c !important; font-weight: 700; }
+
+@media (prefers-color-scheme: dark) {
+  .value-used { color: #ffa294 !important; }
+  .value-filled { color: #7dd3fc !important; }
+  .value-left-positive { color: #86efac !important; }
+  .value-left-negative { color: #fca5a5 !important; }
+}
