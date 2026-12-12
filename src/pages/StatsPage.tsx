@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
-import { differenceInCalendarDays, format, parseISO, startOfMonth, subDays, subMonths, subWeeks, subYears, startOfYear } from 'date-fns'
+import { differenceInCalendarDays, format, parseISO, startOfDay, startOfMonth, subDays, subMonths, subYears, startOfYear } from 'date-fns'
 import { ru } from 'date-fns/locale'
 import {
   Fuel,
@@ -87,12 +87,12 @@ const TABS: { id: Gran; label: string }[] = [
 ]
 
 function periodLabel(g: Gran): string {
-  if (g === 'day') return 'за 14 дней'
-  if (g === 'week') return 'за 12 недель'
-  if (g === 'month') return 'с начала года'
+  if (g === 'day') return 'за сегодня'
+  if (g === 'week') return 'за 7 дней'
+  if (g === 'month') return 'за месяц'
   if (g === 'quarter') return 'за 3 месяца'
   if (g === 'halfyear') return 'за 6 месяцев'
-  return 'за 5 лет'
+  return 'за год'
 }
 
 function rpcGran(g: Gran): 'day' | 'week' | 'month' | 'year' {
@@ -102,12 +102,12 @@ function rpcGran(g: Gran): 'day' | 'week' | 'month' | 'year' {
 
 function range(g: Gran): [Date, Date] {
   const now = new Date()
-  if (g === 'day') return [subDays(now, 13), now]
-  if (g === 'week') return [subWeeks(now, 11), now]
-  if (g === 'month') return [startOfYear(now), now]
-  if (g === 'quarter') return [startOfMonth(subMonths(now, 2)), now]
-  if (g === 'halfyear') return [startOfMonth(subMonths(now, 5)), now]
-  return [subYears(now, 4), now]
+  if (g === 'day') return [startOfDay(now), now]
+  if (g === 'week') return [subDays(now, 6), now]
+  if (g === 'month') return [startOfMonth(now), now]
+  if (g === 'quarter') return [subMonths(now, 2), now]
+  if (g === 'halfyear') return [subMonths(now, 5), now]
+  return [startOfYear(now), now]
 }
 
 function bucketLabel(b: string, g: Gran) {
@@ -1494,7 +1494,7 @@ export default function StatsPage() {
               </div>
             </div>
 
-            {/* Десктопная таблица — Вариант B: группировка с цветными подзаголовками */}
+            {/* Десктопная таблица */}
             <div className="mt-4 hidden md:block overflow-x-auto">
               <style>{`
                 @keyframes statsRowIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
