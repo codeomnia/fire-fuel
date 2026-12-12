@@ -24,13 +24,18 @@ export default function VehiclesPage() {
   const [initialFuel, setInitialFuel] = useState('')
   const [isActive, setIsActive] = useState(true)
 
-  const [cityNorm, setCityNorm] = useState('')
-  const [highwayNorm, setHighwayNorm] = useState('')
+  // Сезонные нормы
+  const [cityNormWinter, setCityNormWinter] = useState('')
+  const [cityNormSummer, setCityNormSummer] = useState('')
+  const [highwayNormWinter, setHighwayNormWinter] = useState('')
+  const [highwayNormSummer, setHighwayNormSummer] = useState('')
+  
+  // Нормы без сезонности
   const [pumpNorm, setPumpNorm] = useState('')
   const [noPumpNorm, setNoPumpNorm] = useState('')
   const [shiftNorm, setShiftNorm] = useState('')
+  
   const [loadingNorms, setLoadingNorms] = useState(false)
-
   const [filterUnitId, setFilterUnitId] = useState('')
 
   const canEdit = isAdmin || isChief
@@ -56,7 +61,9 @@ export default function VehiclesPage() {
     setUnitId(accessibleUnitIds[0] || profile?.unit_id || units[0]?.id || '')
     setBrand(''); setVehicleType(''); setPlate('')
     setFuelType('ДТ'); setShiftMinutes(''); setTankCapacity(''); setInitialFuel('0'); setIsActive(true)
-    setCityNorm(''); setHighwayNorm(''); setPumpNorm(''); setNoPumpNorm(''); setShiftNorm('')
+    setCityNormWinter(''); setCityNormSummer('')
+    setHighwayNormWinter(''); setHighwayNormSummer('')
+    setPumpNorm(''); setNoPumpNorm(''); setShiftNorm('')
     setModalOpen(true)
   }
 
@@ -74,14 +81,23 @@ export default function VehiclesPage() {
       setLoadingNorms(true)
       const { data } = await supabase
         .from('fuel_norms')
-        .select('work_type, norm')
+        .select('work_type, norm, season')
         .eq('vehicle_id', v.id)
         .is('order_id', null)
       setLoadingNorms(false)
+      
       if (data) {
-        const norms = data as { work_type: string; norm: number }[]
-        setCityNorm(String(norms.find((n) => n.work_type === 'city')?.norm ?? ''))
-        setHighwayNorm(String(norms.find((n) => n.work_type === 'highway')?.norm ?? ''))
+        const norms = data as { work_type: string; norm: number; season: string | null }[]
+        
+        // Городской цикл
+        setCityNormWinter(String(norms.find((n) => n.work_type === 'city' && n.season === 'winter')?.norm ?? ''))
+        setCityNormSummer(String(norms.find((n) => n.work_type === 'city' && n.season === 'summer')?.norm ?? ''))
+        
+        // Загородный цикл
+        setHighwayNormWinter(String(norms.find((n) => n.work_type === 'highway' && n.season === 'winter')?.norm ?? ''))
+        setHighwayNormSummer(String(norms.find((n) => n.work_type === 'highway' && n.season === 'summer')?.norm ?? ''))
+        
+        // Без сезонности
         setPumpNorm(String(norms.find((n) => n.work_type === 'pump')?.norm ?? ''))
         setNoPumpNorm(String(norms.find((n) => n.work_type === 'no_pump')?.norm ?? ''))
         setShiftNorm(String(norms.find((n) => n.work_type === 'shift')?.norm ?? ''))
@@ -110,13 +126,21 @@ export default function VehiclesPage() {
 
   const savePersonalNorms = async (vehicleId: string) => {
     const norms = [
-      { work_type: 'city', norm: parseFloat(cityNorm), unit: 'л/100км' },
-      { work_type: 'highway', norm: parseFloat(highwayNorm), unit: 'л/100км' },
-      { work_type: 'pump', norm: parseFloat(pumpNorm), unit: 'л/мин' },
-      { work_type: 'no_pump', norm: parseFloat(noPumpNorm), unit: 'л/мин' },
-      { work_type: 'shift', norm: parseFloat(shiftNorm), unit: 'л/мин' },
+      // Городской цикл — Зима
+      { work_type: 'city', norm: parseFloat(cityNormWinter), unit: 'л/100км', season: 'winter' },
+      // Городской цикл — Лето
+      { work_type: 'city', norm: parseFloat(cityNormSummer), unit: 'л/100км', season: 'summer' },
+      // Загородный цикл — Зима
+      { work_type: 'highway', norm: parseFloat(highwayNormWinter), unit: 'л/100км', season: 'winter' },
+      // Загородный цикл — Лето
+      { work_type: 'highway', norm: parseFloat(highwayNormSummer), unit: 'л/100км', season: 'summer' },
+      // Без сезонности
+      { work_type: 'pump', norm: parseFloat(pumpNorm), unit: 'л/мин', season: null },
+      { work_type: 'no_pump', norm: parseFloat(noPumpNorm), unit: 'л/мин', season: null },
+      { work_type: 'shift', norm: parseFloat(shiftNorm), unit: 'л/мин', season: null },
     ].filter((n) => !isNaN(n.norm) && n.norm > 0)
 
+    // Удаляем только персональные нормы (order_id IS NULL)
     await supabase
       .from('fuel_norms')
       .delete()
@@ -130,6 +154,7 @@ export default function VehiclesPage() {
           work_type: n.work_type,
           norm: n.norm,
           unit: n.unit,
+          season: n.season,
           order_id: null,
         }))
       )
@@ -137,7 +162,6 @@ export default function VehiclesPage() {
     }
   }
 
-  // Автоматический пересчёт выездов с начала текущего месяца
   const recalculateTrips = async (vehicleId: string): Promise<boolean> => {
     const now = new Date()
     const currentMonthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
@@ -174,7 +198,6 @@ export default function VehiclesPage() {
       error = e1
       if (!error && isAdmin) {
         await savePersonalNorms(editing.id)
-        // Автоматический пересчёт выездов с начала текущего месяца
         const recalcOk = await recalculateTrips(editing.id)
         if (recalcOk) {
           toast.success('Машина обновлена, выезды пересчитаны по новым нормам')
@@ -326,7 +349,7 @@ export default function VehiclesPage() {
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4">
-          <div className="bg-white w-full sm:max-w-lg sm:rounded-xl rounded-t-xl max-h-[90vh] overflow-y-auto">
+          <div className="bg-white w-full sm:max-w-2xl sm:rounded-xl rounded-t-xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between px-4 py-3 border-b sticky top-0 bg-white">
               <h3 className="font-semibold text-lg">{editing ? 'Редактировать машину' : 'Новая машина'}</h3>
               <button className="p-2 rounded-lg hover:bg-gray-100" onClick={() => setModalOpen(false)}><X size={20} /></button>
@@ -379,36 +402,67 @@ export default function VehiclesPage() {
                     <br />
                     <span className="text-blue-600 dark:text-blue-400 font-semibold">При сохранении все выезды с начала месяца будут пересчитаны.</span>
                   </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="label">Город, л/100км</label>
-                      <input type="number" min="0" step="0.0001" className="input"
-                        value={cityNorm} onChange={(e) => setCityNorm(e.target.value)}
-                        placeholder="например, 28.12" />
+                  
+                  {/* Городской цикл */}
+                  <div className="mb-4">
+                    <div className="text-xs font-bold text-gray-600 dark:text-[#b3a49e] mb-2 uppercase">Городской цикл (л/100км)</div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="label">❄️ Зима</label>
+                        <input type="number" min="0" step="0.0001" className="input"
+                          value={cityNormWinter} onChange={(e) => setCityNormWinter(e.target.value)}
+                          placeholder="например, 47.72" />
+                      </div>
+                      <div>
+                        <label className="label">☀️ Лето</label>
+                        <input type="number" min="0" step="0.0001" className="input"
+                          value={cityNormSummer} onChange={(e) => setCityNormSummer(e.target.value)}
+                          placeholder="например, 44.82" />
+                      </div>
                     </div>
-                    <div>
-                      <label className="label">Загород, л/100км</label>
-                      <input type="number" min="0" step="0.0001" className="input"
-                        value={highwayNorm} onChange={(e) => setHighwayNorm(e.target.value)}
-                        placeholder="например, 20.00" />
+                  </div>
+
+                  {/* Загородный цикл */}
+                  <div className="mb-4">
+                    <div className="text-xs font-bold text-gray-600 dark:text-[#b3a49e] mb-2 uppercase">Загородный цикл (л/100км)</div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="label">❄️ Зима</label>
+                        <input type="number" min="0" step="0.0001" className="input"
+                          value={highwayNormWinter} onChange={(e) => setHighwayNormWinter(e.target.value)}
+                          placeholder="например, 45.65" />
+                      </div>
+                      <div>
+                        <label className="label">☀️ Лето</label>
+                        <input type="number" min="0" step="0.0001" className="input"
+                          value={highwayNormSummer} onChange={(e) => setHighwayNormSummer(e.target.value)}
+                          placeholder="например, 42.74" />
+                      </div>
                     </div>
-                    <div>
-                      <label className="label">С насосом, л/мин</label>
-                      <input type="number" min="0" step="0.0001" className="input"
-                        value={pumpNorm} onChange={(e) => setPumpNorm(e.target.value)}
-                        placeholder="например, 0.20" />
-                    </div>
-                    <div>
-                      <label className="label">Без насоса, л/мин</label>
-                      <input type="number" min="0" step="0.0001" className="input"
-                        value={noPumpNorm} onChange={(e) => setNoPumpNorm(e.target.value)}
-                        placeholder="например, 0.11" />
-                    </div>
-                    <div>
-                      <label className="label">Смена, л/мин</label>
-                      <input type="number" min="0" step="0.0001" className="input"
-                        value={shiftNorm} onChange={(e) => setShiftNorm(e.target.value)}
-                        placeholder="например, 0.15" />
+                  </div>
+
+                  {/* Работа двигателя (без сезонности) */}
+                  <div>
+                    <div className="text-xs font-bold text-gray-600 dark:text-[#b3a49e] mb-2 uppercase">Работа двигателя (л/мин)</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="label">С насосом</label>
+                        <input type="number" min="0" step="0.0001" className="input"
+                          value={pumpNorm} onChange={(e) => setPumpNorm(e.target.value)}
+                          placeholder="например, 0.33" />
+                      </div>
+                      <div>
+                        <label className="label">Без насоса</label>
+                        <input type="number" min="0" step="0.0001" className="input"
+                          value={noPumpNorm} onChange={(e) => setNoPumpNorm(e.target.value)}
+                          placeholder="например, 0.15" />
+                      </div>
+                      <div>
+                        <label className="label">Смена караула</label>
+                        <input type="number" min="0" step="0.0001" className="input"
+                          value={shiftNorm} onChange={(e) => setShiftNorm(e.target.value)}
+                          placeholder="например, 0.15" />
+                      </div>
                     </div>
                   </div>
                 </div>
