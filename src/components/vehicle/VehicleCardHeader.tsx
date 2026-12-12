@@ -39,7 +39,6 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
   const filledTotal = card?.filled_total ?? 0
   const filledAuto = card?.filled_auto ?? 0
   const closingFuel = card?.closing_fuel ?? openingFuel
-  const closingOdometer = card?.closing_odometer ?? openingOdometer
 
   const kmFromTrips = (card?.trips ?? []).reduce((s, t) => s + Number(t.distance ?? 0), 0)
   const kmTotal = card?.km_total ?? kmFromTrips
