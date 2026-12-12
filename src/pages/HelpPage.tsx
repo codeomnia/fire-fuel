@@ -146,7 +146,7 @@ export default function HelpPage() {
         <ul className="mt-3 space-y-2 text-sm text-gray-700 dark:text-[#ded2cc]">
           <li className="flex gap-2"><Sun size={17} className="mt-0.5 shrink-0 text-amber-600 dark:text-[#f6c96f]" aria-hidden="true" /> Кнопка с солнцем и луной в шапке переключает светлую и тёмную тему. Выбор запоминается на этом устройстве.</li>
           <li className="flex gap-2"><HelpCircle size={17} className="mt-0.5 shrink-0 text-primary-700 dark:text-[#ffa294]" aria-hidden="true" /> Кнопка «?» всегда открывает эту инструкцию.</li>
-          <li className="flex gap-2"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-emerald-700 dark:text-[#6ee7b7]" aria-hidden="true" /> Водитель видит технику своего подразделения и может вводить выезды и пересчитывать месячный учёт.</li>
+          <li className="flex gap-2"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-emerald-700 dark:text-[#6ee7b7]" aria-hidden="true" /> Сотрудник видит технику своего подразделения и может вводить выезды и пересчитывать месячный учёт.</li>
         </ul>
       </section>
 
@@ -246,7 +246,7 @@ export default function HelpPage() {
           caption="Журнал: фильтры, поиск и кнопки редактирования. Изменения пересчитывают остатки по цепочке."
         />
         <ul className="mt-3 space-y-2 text-sm text-gray-700 dark:text-[#ded2cc]">
-          <li className="flex gap-2"><CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-700 dark:text-[#6ee7b7]" aria-hidden="true" /> Водитель может редактировать и удалять только свои выезды; руководитель — выезды своего подразделения.</li>
+          <li className="flex gap-2"><CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-700 dark:text-[#6ee7b7]" aria-hidden="true" /> Сотрудник может редактировать и удалять только свои выезды; руководитель — выезды своего подразделения.</li>
           <li className="flex gap-2"><CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-700 dark:text-[#6ee7b7]" aria-hidden="true" /> После изменения или удаления выезда расход и остаток следующих выездов пересчитываются автоматически.</li>
           <li className="flex gap-2"><AlertTriangle size={17} className="mt-0.5 shrink-0 text-amber-700 dark:text-[#f6c96f]" aria-hidden="true" /> Если период закрыт, редактирование недоступно — обратитесь к руководителю.</li>
         </ul>
@@ -277,7 +277,7 @@ export default function HelpPage() {
           </Step>
         </ol>
         <Note tone="ok">
-          Водитель тоже может пересчитать месячный учёт. Если кнопка сохранения недоступна — проверьте,
+         Сотрудник тоже может пересчитать месячный учёт. Если кнопка сохранения недоступна — проверьте,
           что выбрана машина вашего подразделения и месяц не закрыт.
         </Note>
         <Note>
