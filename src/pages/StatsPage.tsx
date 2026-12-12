@@ -1510,237 +1510,205 @@ export default function StatsPage() {
               </div>
             </div>
 
-         {/* Десктопная таблица — Вариант B: группировка с цветными подзаголовками */}
-<div className="mt-4 hidden md:block overflow-x-auto">
-  <style>{`
-    @keyframes statsRowIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-    .stats-row-in { animation: statsRowIn .4s cubic-bezier(.22,1,.36,1) both; }
-    .group-header { background: #f3f4f6; font-weight: 700; text-transform: uppercase; font-size: 0.65rem; letter-spacing: 0.08em; color: #6b7280; }
-    .sub-header-dt { background: #eff6ff; color: #1d4ed8; font-weight: 700; font-size: 0.7rem; }
-    .sub-header-petrol { background: #fffbeb; color: #b45309; font-weight: 700; font-size: 0.7rem; }
-    .val-dt { color: #1d4ed8; font-weight: 700; }
-    .val-petrol { color: #d97706; font-weight: 700; }
-    .border-group { border-right: 2px solid #9ca3af !important; }
-    @media (prefers-color-scheme: dark) {
-      .group-header { background: #2a2421; color: #b3a49e; }
-      .sub-header-dt { background: #1e3a5f; color: #7dd3fc; }
-      .sub-header-petrol { background: #3a2a12; color: #fcd34d; }
-      .val-dt { color: #7dd3fc; }
-      .val-petrol { color: #fcd34d; }
-      .border-group { border-right-color: #6b7280 !important; }
-    }
-  `}</style>
-  <table className="table-bordered table-hoverable w-full text-sm">
-    <thead>
-      {/* Верхняя строка заголовка — группы */}
-      <tr>
-        <th className="group-header text-left align-middle border-group" rowSpan={2} style={{ width: '28%' }}>
-          <button className="flex items-center gap-1 hover:opacity-70" onClick={() => toggleSort('label')}>
-            Машина {sortIcon('label')}
-          </button>
-        </th>
-        <th className="group-header text-center border-group" colSpan={2}>Расход, л</th>
-        <th className="group-header text-center border-group" colSpan={2}>Заправка, л</th>
-        <th className="group-header text-center border-group" colSpan={2}>Остаток, л</th>
-        <th className="group-header text-center border-group" rowSpan={2} style={{ width: '10%' }}>Баки</th>
-        <th className="group-header text-center" rowSpan={2} style={{ width: '5%' }}>Ед.</th>
-      </tr>
-      {/* Нижняя строка заголовка — ДТ / Бенз со сортировкой */}
-      <tr>
-        <th className="sub-header-dt text-center border-group">
-          <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('diesel_used')}>
-            ДТ {sortIcon('diesel_used')}
-          </button>
-        </th>
-        <th className="sub-header-petrol text-center border-group">
-          <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('petrol_used')}>
-            Бенз {sortIcon('petrol_used')}
-          </button>
-        </th>
-        <th className="sub-header-dt text-center border-group">
-          <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('diesel_filled')}>
-            ДТ {sortIcon('diesel_filled')}
-          </button>
-        </th>
-        <th className="sub-header-petrol text-center border-group">
-          <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('petrol_filled')}>
-            Бенз {sortIcon('petrol_filled')}
-          </button>
-        </th>
-        <th className="sub-header-dt text-center border-group">
-          <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('diesel_left')}>
-            ДТ {sortIcon('diesel_left')}
-          </button>
-        </th>
-        <th className="sub-header-petrol text-center border-group">
-          <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('petrol_left')}>
-            Бенз {sortIcon('petrol_left')}
-          </button>
-        </th>
-      </tr>
-    </thead>
-    <tbody>
-      {sortedParts.map((p, idx) => {
-        const info = infoFor(p)
-        const activeCount = byUnitMode ? (fleetById[p.id]?.active ?? 0) : 1
-        const capacity = capacityFor(p.id)
-        const pct = capacity > 0 ? fillOf(info.diesel + info.petrol, capacity) : null
-        const zebra = idx % 2 === 1 ? 'zebra-row' : ''
-        return (
-          <tr
-            key={p.id}
-            className={`stats-row-in ${zebra}`}
-            style={{ animationDelay: `${idx * 25}ms` }}
-          >
-            {/* Машина */}
-            <td className="text-left border-group">
-              <div className="flex items-center gap-1.5">
-                <span className="block min-w-0 truncate text-sm font-bold">{p.label}</span>
-                {byUnitMode && (
-                  <button
-                    type="button"
-                    className="stats-row-export"
-                    onClick={() =>
-                      runExport(
-                        [{ id: p.id, name: fleetById[p.id]?.name ?? p.label }],
-                        `row-${p.id}`
-                      )
-                    }
-                    disabled={Boolean(exporting)}
-                    title="Скачать отчёт по подразделению"
-                    aria-label={`Скачать отчёт: ${p.label}`}
-                  >
-                    {exporting === `row-${p.id}` ? (
-                      <Loader2 size={13} className="animate-spin" />
-                    ) : (
-                      <Download size={13} />
-                    )}
-                  </button>
-                )}
-              </div>
-              {p.sublabel && <span className="block truncate text-xs text-gray-400">{p.sublabel}</span>}
-            </td>
-            {/* Расход ДТ */}
-            <td className="text-center val-dt tabular-nums border-group">
-              {p.diesel_used > 0 ? num(p.diesel_used) : '—'}
-            </td>
-            {/* Расход Бенз */}
-            <td className="text-center val-petrol tabular-nums border-group">
-              {p.petrol_used > 0 ? num(p.petrol_used) : '—'}
-            </td>
-            {/* Заправка ДТ */}
-            <td className="text-center val-dt tabular-nums border-group">
-              {p.diesel_filled > 0 ? num(p.diesel_filled) : '—'}
-            </td>
-            {/* Заправка Бенз */}
-            <td className="text-center val-petrol tabular-nums border-group">
-              {p.petrol_filled > 0 ? num(p.petrol_filled) : '—'}
-            </td>
-            {/* Остаток ДТ */}
-            <td className="text-center val-dt tabular-nums border-group">
-              {info.diesel > 0 ? num(info.diesel) : '—'}
-            </td>
-            {/* Остаток Бенз */}
-            <td className="text-center val-petrol tabular-nums border-group">
-              {info.petrol > 0 ? num(info.petrol) : '—'}
-            </td>
-            {/* Баки */}
-            <td className="text-center border-group">
-              {pct !== null ? (
-                <div className="flex items-center justify-center gap-2">
-                  <div className="h-1.5 w-16 overflow-hidden rounded-full bg-gray-100 dark:bg-[#332c29]">
-                    <div
-                      className="h-full rounded-full"
-                      style={{
-                        width: `${pct}%`,
-                        background: pct < 15 ? '#f59e0b' : '#10b981',
-                      }}
-                    />
-                  </div>
-                  <span className="text-xs font-bold tabular-nums text-gray-600 dark:text-[#b3a49e]">
-                    {Math.round(pct)}%
-                  </span>
-                </div>
-              ) : (
-                <span className="text-gray-400">—</span>
-              )}
-            </td>
-            {/* Единицы */}
-            <td className="text-center tabular-nums font-extrabold text-gray-700 dark:text-[#ded2cc]">
-              {activeCount}
-            </td>
-          </tr>
-        )
-      })}
-    </tbody>
-    {/* Итого */}
-    <tfoot>
-      <tr className="bg-stone-100 dark:bg-[#2a2421] font-extrabold">
-        <td className="text-left text-base border-group">Итого:</td>
-        <td className="text-center val-dt tabular-nums border-group">
-          {fuelSplit.diesel.used > 0 ? num(fuelSplit.diesel.used) : '—'}
-        </td>
-        <td className="text-center val-petrol tabular-nums border-group">
-          {fuelSplit.petrol.used > 0 ? num(fuelSplit.petrol.used) : '—'}
-        </td>
-        <td className="text-center val-dt tabular-nums border-group">
-          {fuelSplit.diesel.filled > 0 ? num(fuelSplit.diesel.filled) : '—'}
-        </td>
-        <td className="text-center val-petrol tabular-nums border-group">
-          {fuelSplit.petrol.filled > 0 ? num(fuelSplit.petrol.filled) : '—'}
-        </td>
-        <td className="text-center val-dt tabular-nums border-group">
-          {totalDiesel > 0 ? num(totalDiesel) : '—'}
-        </td>
-        <td className="text-center val-petrol tabular-nums border-group">
-          {totalPetrol > 0 ? num(totalPetrol) : '—'}
-        </td>
-        <td className="text-center border-group">
-          {totalCapacity > 0 ? (
-            <div className="flex items-center justify-center gap-2">
-              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-gray-100 dark:bg-[#332c29]">
-                <div
-                  className="h-full rounded-full"
-                  style={{
-                    width: `${fillOf(totalLeft, totalCapacity)}%`,
-                    background: fillOf(totalLeft, totalCapacity) < 15 ? '#f59e0b' : '#10b981',
-                  }}
-                />
-              </div>
-              <span className="text-xs font-bold tabular-nums">
-                {Math.round(fillOf(totalLeft, totalCapacity))}%
-              </span>
-            </div>
-          ) : (
-            <span className="text-gray-400">—</span>
-          )}
-        </td>
-        <td className="text-center tabular-nums text-base">
-          {activeVehicles}
-        </td>
-      </tr>
-    </tfoot>
-  </table>
-</div>
-
-              <div className="mt-2 grid grid-cols-12 items-center gap-2 rounded-xl bg-stone-50 px-2 py-3 dark:bg-[#241f1c] border-2 border-gray-200 dark:border-gray-600">
-                <div className="col-span-3 text-base font-extrabold text-gray-800">Итого:</div>
-                <div className="col-span-2 text-center">
-                  <FuelCellLarge diesel={fuelSplit.diesel.used} petrol={fuelSplit.petrol.used} />
-                </div>
-                <div className="col-span-2 text-center">
-                  <FuelCellLarge diesel={fuelSplit.diesel.filled} petrol={fuelSplit.petrol.filled} />
-                </div>
-                <div className="col-span-2 text-center">
-                  <FuelCellLarge diesel={totalDiesel} petrol={totalPetrol} />
-                </div>
-                <div className="col-span-2 text-center">
-                  <FillCell pct={totalCapacity > 0 ? fillOf(totalLeft, totalCapacity) : null} />
-                </div>
-                <div className="col-span-1 text-center text-base font-extrabold text-gray-800 tabular-nums">
-                  {activeVehicles}
-                </div>
-              </div>
+            {/* Десктопная таблица — Вариант B: группировка с цветными подзаголовками */}
+            <div className="mt-4 hidden md:block overflow-x-auto">
+              <style>{`
+                @keyframes statsRowIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+                .stats-row-in { animation: statsRowIn .4s cubic-bezier(.22,1,.36,1) both; }
+                .group-header { background: #f3f4f6; font-weight: 700; text-transform: uppercase; font-size: 0.65rem; letter-spacing: 0.08em; color: #6b7280; }
+                .sub-header-dt { background: #eff6ff; color: #1d4ed8; font-weight: 700; font-size: 0.7rem; }
+                .sub-header-petrol { background: #fffbeb; color: #b45309; font-weight: 700; font-size: 0.7rem; }
+                .val-dt { color: #1d4ed8; font-weight: 700; }
+                .val-petrol { color: #d97706; font-weight: 700; }
+                .border-group { border-right: 2px solid #9ca3af !important; }
+                @media (prefers-color-scheme: dark) {
+                  .group-header { background: #2a2421; color: #b3a49e; }
+                  .sub-header-dt { background: #1e3a5f; color: #7dd3fc; }
+                  .sub-header-petrol { background: #3a2a12; color: #fcd34d; }
+                  .val-dt { color: #7dd3fc; }
+                  .val-petrol { color: #fcd34d; }
+                  .border-group { border-right-color: #6b7280 !important; }
+                }
+              `}</style>
+              <table className="table-bordered table-hoverable w-full text-sm">
+                <thead>
+                  <tr>
+                    <th className="group-header text-left align-middle border-group" rowSpan={2} style={{ width: '28%' }}>
+                      <button className="flex items-center gap-1 hover:opacity-70" onClick={() => toggleSort('label')}>
+                        Машина {sortIcon('label')}
+                      </button>
+                    </th>
+                    <th className="group-header text-center border-group" colSpan={2}>Расход, л</th>
+                    <th className="group-header text-center border-group" colSpan={2}>Заправка, л</th>
+                    <th className="group-header text-center border-group" colSpan={2}>Остаток, л</th>
+                    <th className="group-header text-center border-group" rowSpan={2} style={{ width: '10%' }}>Баки</th>
+                    <th className="group-header text-center" rowSpan={2} style={{ width: '5%' }}>Ед.</th>
+                  </tr>
+                  <tr>
+                    <th className="sub-header-dt text-center border-group">
+                      <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('diesel_used')}>
+                        ДТ {sortIcon('diesel_used')}
+                      </button>
+                    </th>
+                    <th className="sub-header-petrol text-center border-group">
+                      <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('petrol_used')}>
+                        Бенз {sortIcon('petrol_used')}
+                      </button>
+                    </th>
+                    <th className="sub-header-dt text-center border-group">
+                      <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('diesel_filled')}>
+                        ДТ {sortIcon('diesel_filled')}
+                      </button>
+                    </th>
+                    <th className="sub-header-petrol text-center border-group">
+                      <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('petrol_filled')}>
+                        Бенз {sortIcon('petrol_filled')}
+                      </button>
+                    </th>
+                    <th className="sub-header-dt text-center border-group">
+                      <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('diesel_left')}>
+                        ДТ {sortIcon('diesel_left')}
+                      </button>
+                    </th>
+                    <th className="sub-header-petrol text-center border-group">
+                      <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('petrol_left')}>
+                        Бенз {sortIcon('petrol_left')}
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortedParts.map((p, idx) => {
+                    const info = infoFor(p)
+                    const activeCount = byUnitMode ? (fleetById[p.id]?.active ?? 0) : 1
+                    const capacity = capacityFor(p.id)
+                    const pct = capacity > 0 ? fillOf(info.diesel + info.petrol, capacity) : null
+                    const zebra = idx % 2 === 1 ? 'zebra-row' : ''
+                    return (
+                      <tr
+                        key={p.id}
+                        className={`stats-row-in ${zebra}`}
+                        style={{ animationDelay: `${idx * 25}ms` }}
+                      >
+                        <td className="text-left border-group">
+                          <div className="flex items-center gap-1.5">
+                            <span className="block min-w-0 truncate text-sm font-bold">{p.label}</span>
+                            {byUnitMode && (
+                              <button
+                                type="button"
+                                className="stats-row-export"
+                                onClick={() =>
+                                  runExport(
+                                    [{ id: p.id, name: fleetById[p.id]?.name ?? p.label }],
+                                    `row-${p.id}`
+                                  )
+                                }
+                                disabled={Boolean(exporting)}
+                                title="Скачать отчёт по подразделению"
+                                aria-label={`Скачать отчёт: ${p.label}`}
+                              >
+                                {exporting === `row-${p.id}` ? (
+                                  <Loader2 size={13} className="animate-spin" />
+                                ) : (
+                                  <Download size={13} />
+                                )}
+                              </button>
+                            )}
+                          </div>
+                          {p.sublabel && <span className="block truncate text-xs text-gray-400">{p.sublabel}</span>}
+                        </td>
+                        <td className="text-center val-dt tabular-nums border-group">
+                          {p.diesel_used > 0 ? num(p.diesel_used) : '—'}
+                        </td>
+                        <td className="text-center val-petrol tabular-nums border-group">
+                          {p.petrol_used > 0 ? num(p.petrol_used) : '—'}
+                        </td>
+                        <td className="text-center val-dt tabular-nums border-group">
+                          {p.diesel_filled > 0 ? num(p.diesel_filled) : '—'}
+                        </td>
+                        <td className="text-center val-petrol tabular-nums border-group">
+                          {p.petrol_filled > 0 ? num(p.petrol_filled) : '—'}
+                        </td>
+                        <td className="text-center val-dt tabular-nums border-group">
+                          {info.diesel > 0 ? num(info.diesel) : '—'}
+                        </td>
+                        <td className="text-center val-petrol tabular-nums border-group">
+                          {info.petrol > 0 ? num(info.petrol) : '—'}
+                        </td>
+                        <td className="text-center border-group">
+                          {pct !== null ? (
+                            <div className="flex items-center justify-center gap-2">
+                              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-gray-100 dark:bg-[#332c29]">
+                                <div
+                                  className="h-full rounded-full"
+                                  style={{
+                                    width: `${pct}%`,
+                                    background: pct < 15 ? '#f59e0b' : '#10b981',
+                                  }}
+                                />
+                              </div>
+                              <span className="text-xs font-bold tabular-nums text-gray-600 dark:text-[#b3a49e]">
+                                {Math.round(pct)}%
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-gray-400">—</span>
+                          )}
+                        </td>
+                        <td className="text-center tabular-nums font-extrabold text-gray-700 dark:text-[#ded2cc]">
+                          {activeCount}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-stone-100 dark:bg-[#2a2421] font-extrabold">
+                    <td className="text-left text-base border-group">Итого:</td>
+                    <td className="text-center val-dt tabular-nums border-group">
+                      {fuelSplit.diesel.used > 0 ? num(fuelSplit.diesel.used) : '—'}
+                    </td>
+                    <td className="text-center val-petrol tabular-nums border-group">
+                      {fuelSplit.petrol.used > 0 ? num(fuelSplit.petrol.used) : '—'}
+                    </td>
+                    <td className="text-center val-dt tabular-nums border-group">
+                      {fuelSplit.diesel.filled > 0 ? num(fuelSplit.diesel.filled) : '—'}
+                    </td>
+                    <td className="text-center val-petrol tabular-nums border-group">
+                      {fuelSplit.petrol.filled > 0 ? num(fuelSplit.petrol.filled) : '—'}
+                    </td>
+                    <td className="text-center val-dt tabular-nums border-group">
+                      {totalDiesel > 0 ? num(totalDiesel) : '—'}
+                    </td>
+                    <td className="text-center val-petrol tabular-nums border-group">
+                      {totalPetrol > 0 ? num(totalPetrol) : '—'}
+                    </td>
+                    <td className="text-center border-group">
+                      {totalCapacity > 0 ? (
+                        <div className="flex items-center justify-center gap-2">
+                          <div className="h-1.5 w-16 overflow-hidden rounded-full bg-gray-100 dark:bg-[#332c29]">
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${fillOf(totalLeft, totalCapacity)}%`,
+                                background: fillOf(totalLeft, totalCapacity) < 15 ? '#f59e0b' : '#10b981',
+                              }}
+                            />
+                          </div>
+                          <span className="text-xs font-bold tabular-nums">
+                            {Math.round(fillOf(totalLeft, totalCapacity))}%
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-gray-400">—</span>
+                      )}
+                    </td>
+                    <td className="text-center tabular-nums text-base">
+                      {activeVehicles}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
             </div>
           </>
         )}
