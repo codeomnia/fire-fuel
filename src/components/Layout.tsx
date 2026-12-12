@@ -14,7 +14,7 @@ const ROLE_LABELS: Record<string, string> = {
   upo_chief: 'Начальник УПО',
   chief: 'Начальник части',
   deputy: 'Зам. начальника части',
-  driver: 'Водитель',
+  driver: 'Сотрудник',
 }
 
 export default function Layout() {
@@ -26,7 +26,7 @@ export default function Layout() {
     navigate('/login')
   }
 
-  const roleLabel = ROLE_LABELS[profile?.role ?? ''] ?? 'Водитель'
+  const roleLabel = ROLE_LABELS[profile?.role ?? ''] ?? 'Сотрудник'
   const items = canViewStats ? [...navItems, { to: '/stats', label: 'Сводка', icon: BarChart3 }] : navItems
 
   return (
