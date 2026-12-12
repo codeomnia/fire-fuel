@@ -24,7 +24,7 @@ function tripKind(description: string): { label: string; cls: string } {
   return { label: 'Прочее', cls: 'bg-gray-100 text-gray-600 dark:bg-[#2b2521] dark:text-[#b3a49e]' }
 }
 
-const th = 'px-2 py-2.5 text-left text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-[#d6cbc6] border-b-2 border-gray-300 dark:border-gray-600'
+const th = 'px-2 py-2.5 text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-[#d6cbc6] border-b-2 border-gray-300 dark:border-gray-600'
 const td = 'px-2 py-2.5 text-xs whitespace-nowrap tabular-nums border-b border-gray-200 dark:border-gray-700'
 
 export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId, justSavedId, onEdit, onDelete }: Props) {
@@ -146,24 +146,24 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
             })}
           </div>
 
-          {/* ДЕСКТОПНАЯ ТАБЛИЦА С ЧЁТКИМИ ГРАНИЦАМИ */}
+          {/* ДЕСКТОПНАЯ ТАБЛИЦА */}
           <div className="hidden md:block overflow-x-auto">
             <table className="table-bordered w-full table-fixed text-sm">
               <thead className="bg-gray-100 dark:bg-[#2a2421]">
                 <tr>
-                  <th className={`${th} w-[44px]`}>№</th>
-                  <th className={`${th} w-[92px]`}>Дата</th>
-                  <th className={`${th} w-[110px]`}>Характер</th>
-                  <th className={th}>Место работы / описание</th>
-                  <th className={`${th} w-[64px] text-right`}>Км</th>
+                  <th className={`${th} w-[44px] text-center`}>№</th>
+                  <th className={`${th} w-[92px] text-center`}>Дата</th>
+                  <th className={`${th} w-[110px] text-center`}>Характер</th>
+                  <th className={`${th} text-left`}>Место работы / описание</th>
+                  <th className={`${th} w-[64px] text-center`}>Км</th>
                   <th className={`${th} w-[58px] text-center`}>Насос</th>
                   <th className={`${th} w-[66px] text-center`}>Без нас.</th>
                   <th className={`${th} w-[62px] text-center`}>Смена</th>
-                  <th className={`${th} w-[92px] text-right`}>Спидометр</th>
-                  <th className={`${th} w-[80px] text-right`}>Заправл.</th>
-                  <th className={`${th} w-[78px] text-right`}>Расход</th>
-                  <th className={`${th} w-[92px] text-right`}>Остаток</th>
-                  <th className={`${th} w-[72px]`}>Действия</th>
+                  <th className={`${th} w-[92px] text-center`}>Спидометр</th>
+                  <th className={`${th} w-[80px] text-center`}>Заправл.</th>
+                  <th className={`${th} w-[78px] text-center`}>Расход</th>
+                  <th className={`${th} w-[92px] text-center`}>Остаток</th>
+                  <th className={`${th} w-[72px] text-center`}>Действия</th>
                 </tr>
               </thead>
               <tbody>
@@ -179,24 +179,24 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
                       className={`trip-row-in trip-hoverable cursor-pointer ${zebra} ${rowState(t)}`}
                       style={{ animationDelay: `${i * 30}ms` }}
                     >
-                      <td className={`${td} text-gray-400 dark:text-[#9b8c86]`}>{i + 1}</td>
-                      <td className={td}>{fmtDate(t.trip_date)}</td>
-                      <td className={td}>
+                      <td className={`${td} text-center text-gray-400 dark:text-[#9b8c86]`}>{i + 1}</td>
+                      <td className={`${td} text-center`}>{fmtDate(t.trip_date)}</td>
+                      <td className={`${td} text-center`}>
                         <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${kind.cls}`}>{kind.label}</span>
                       </td>
                       <td className="truncate px-2 py-2.5 text-xs text-gray-700 dark:text-[#ded2cc]" title={t.work_description}>
                         {kind.label === 'Прочее' ? t.work_description : (t.work_description.includes(': ') ? t.work_description.split(': ').slice(1).join(': ') : '—')}
                       </td>
-                      <td className={`${td} text-right font-semibold`}>{t.distance ? fmt(t.distance, 0) : '—'}</td>
+                      <td className={`${td} text-center font-semibold`}>{t.distance ? fmt(t.distance, 0) : '—'}</td>
                       <td className={`${td} text-center`}>{t.pump_min ? fmt(t.pump_min, 0) : '—'}</td>
                       <td className={`${td} text-center`}>{t.no_pump_min ? fmt(t.no_pump_min, 0) : '—'}</td>
                       <td className={`${td} text-center`}>{t.shift_duty_min ? fmt(t.shift_duty_min, 0) : '—'}</td>
-                      <td className={`${td} text-right`}>{fmt(t.odometer, 0)}</td>
-                      <td className={`${td} text-right font-semibold ${t.fuel_filled ? 'text-sky-700 dark:text-[#7dd3fc]' : 'text-gray-400'}`}>{t.fuel_filled ? fmt(t.fuel_filled) : '—'}</td>
-                      <td className={`${td} text-right font-bold text-primary-700 dark:text-[#ffa294]`}>{fmt(t.fuel_used)}</td>
-                      <td className={`${td} text-right font-bold ${leftNeg ? 'text-red-600 dark:text-[#fca5a5]' : 'text-emerald-700 dark:text-[#86efac]'}`}>{fmt(t.fuel_left)}</td>
-                      <td className={td}>
-                        <div className="flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                      <td className={`${td} text-center`}>{fmt(t.odometer, 0)}</td>
+                      <td className={`${td} text-center font-semibold ${t.fuel_filled ? 'text-sky-700 dark:text-[#7dd3fc]' : 'text-gray-400'}`}>{t.fuel_filled ? fmt(t.fuel_filled) : '—'}</td>
+                      <td className={`${td} text-center font-bold text-primary-700 dark:text-[#ffa294]`}>{fmt(t.fuel_used)}</td>
+                      <td className={`${td} text-center font-bold ${leftNeg ? 'text-red-600 dark:text-[#fca5a5]' : 'text-emerald-700 dark:text-[#86efac]'}`}>{fmt(t.fuel_left)}</td>
+                      <td className={`${td} text-center`}>
+                        <div className="flex justify-center gap-1" onClick={(e) => e.stopPropagation()}>
                           {canEdit(t) && (
                             <button type="button" onClick={() => onEdit(t)} className="rounded-lg p-1.5 text-gray-600 hover:bg-gray-100 dark:text-[#ded2cc] dark:hover:bg-[#2b2521]">
                               <Pencil size={14} />
