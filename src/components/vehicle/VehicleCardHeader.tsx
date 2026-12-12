@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Fuel, Pencil, X, ChevronDown, ChevronUp, Hash } from 'lucide-react'
+import { Check, Fuel, Pencil, X, ChevronDown, ChevronUp, Hash, Route } from 'lucide-react'
 import type { MonthOpeningSave, Vehicle, VehicleCard } from '@/types/database'
 import { monthLabel, normalizePlate, shiftMonth } from '@/lib/vehicleCard'
 import { usePrecision } from '@/hooks/usePrecision'
@@ -40,6 +40,12 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
   const filledAuto = card?.filled_auto ?? 0
   const closingFuel = card?.closing_fuel ?? openingFuel
   const closingOdometer = card?.closing_odometer ?? openingOdometer
+
+  // Километраж: из RPC km_total, иначе fallback — сумма distance по выездам (методика Excel)
+  const kmFromTrips = (card?.trips ?? []).reduce((s, t) => s + Number(t.distance ?? 0), 0)
+  const kmTotal = card?.km_total ?? kmFromTrips
+  // Контроль: разница спидометра (если ведётся корректно — совпадает с kmTotal)
+  const odoDiff = Number(closingOdometer) - Number(openingOdometer)
 
   const startEdit = (key: EditKey, value: number) => { setEdit(key); setDraft(String(value)); setManualFilled(false) }
   const cancel = () => { setEdit(null); setDraft('') }
@@ -95,7 +101,7 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
             </div>
           </div>
 
-          {/* Производные показатели */}
+          {/* Производные показатели + ЯВНЫЙ ПРОБЕГ */}
           <div className="flex flex-wrap items-center gap-4 text-sm">
             <div className="text-center">
               <div className="text-[10px] uppercase text-gray-500 dark:text-[#9b8c86]">Остаток 1-го</div>
@@ -104,6 +110,13 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
             <div className="text-center">
               <div className="text-[10px] uppercase text-gray-500 dark:text-[#9b8c86]">Заправлено</div>
               <div className="font-bold text-gray-900 dark:text-[#faf6f4]"><CountUp value={filledTotal} decimals={decimals} suffix=" л" /></div>
+            </div>
+            {/* ПРОБЕГ ЗА МЕСЯЦ — крупно, с иконкой */}
+            <div className="text-center px-3 py-1 rounded-lg bg-violet-50 dark:bg-[#2a2340] border border-violet-200 dark:border-violet-900">
+              <div className="flex items-center justify-center gap-1 text-[10px] uppercase text-violet-600 dark:text-violet-300">
+                <Route size={11} /> Пробег
+              </div>
+              <div className="font-extrabold text-violet-700 dark:text-[#c4b5fd]"><CountUp value={kmTotal} decimals={0} suffix=" км" /></div>
             </div>
             <div className="text-center">
               <div className="text-[10px] uppercase text-gray-500 dark:text-[#9b8c86]">Остаток след.</div>
@@ -128,12 +141,11 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
             <div className="text-sm font-semibold text-gray-700 dark:text-[#f1e9e5]">
               Границы месяца — редактирование якорей
             </div>
-            {/* КНОПКА ТОЧНОСТИ — такая же, как в TripForm */}
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); toggle() }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 text-white px-3 py-1.5 text-xs font-bold hover:bg-blue-700 active:scale-95 transition shadow-sm"
-              title="Переключить точность отображения литров: сотые (0.00) или тысячные (0.000)"
+              title="Переключить точность: сотые (0.00) или тысячные (0.000)"
             >
               <Hash size={14} />
               Точность: {decimals === 2 ? '0.00' : '0.000'} л
@@ -177,24 +189,22 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
             </div>
 
             <div className={tileCls}>
-              <div className={labelCls}>Остаток на 1-е число следующего месяца</div>
+              <div className={labelCls}>Пробег за отчётный месяц</div>
               <div className="mt-1.5 flex items-end justify-between gap-2">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={valueCls}><CountUp value={closingFuel} decimals={decimals} /> <span className="text-sm font-bold">л</span></span>
+                    <span className={valueCls}><CountUp value={kmTotal} decimals={0} /> <span className="text-sm font-bold">км</span></span>
                   </div>
                   <div className="mt-1 text-[11px] text-gray-500 dark:text-[#b3a49e]">
-                    = последний выезд месяца (производное)
+                    сумма «Пройдено км» по выездам
                   </div>
+                  {/* Контроль по спидометру */}
+                  {Number(closingOdometer) > 0 && Number(openingOdometer) > 0 && (
+                    <div className={`mt-0.5 text-[11px] font-semibold ${Math.abs(odoDiff - kmTotal) < 1 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                      {Math.abs(odoDiff - kmTotal) < 1 ? '✓ сверяется со спидометром' : `спидометр: ${fmt(odoDiff, 0)} км`}
+                    </div>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onSaveOpening({ scope: 'next', openingFuel: closingFuel })}
-                  className="rounded-lg p-2 text-gray-500 hover:bg-white hover:text-primary-700 dark:text-[#9b8c86] dark:hover:bg-[#2b2521]"
-                  title="Зафиксировать как начало следующего месяца"
-                >
-                  <Check size={16} />
-                </button>
               </div>
             </div>
 
@@ -236,7 +246,9 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
             <span className="inline-flex items-center gap-1">
               <Fuel size={13} /> Израсходовано за месяц: <CountUp value={card?.used_total ?? 0} decimals={decimals} suffix=" л" />
             </span>
-            <span>Пройдено: <CountUp value={card?.km_total ?? 0} decimals={0} suffix=" км" /></span>
+            <span className="inline-flex items-center gap-1">
+              <Route size={13} /> Пройдено: <CountUp value={kmTotal} decimals={0} suffix=" км" />
+            </span>
             <span>Выездов: {card?.trips_count ?? 0}{card?.last_trip_date ? ` · последний ${card.last_trip_date.slice(8, 10)}.${card.last_trip_date.slice(5, 7)}.${card.last_trip_date.slice(0, 4)}` : ''}</span>
           </div>
         </div>
