@@ -737,7 +737,7 @@ export default function StatsPage() {
     return items.sort(
       (a, b) => Math.max(b.info.diesel, b.info.petrol) - Math.max(a.info.diesel, a.info.petrol)
     )
-  }, [byUnitMode, fleet, vehRows, leftByUnit, leftByVehicle, capacityByUnit, capacityByUnitDiesel, capacityByUnitPetrol, partById]), [byUnitMode, fleet, vehRows, leftByUnit, leftByVehicle, capacityByUnit, partById])
+    }, [byUnitMode, fleet, vehRows, leftByUnit, leftByVehicle, capacityByUnit, capacityByUnitDiesel, capacityByUnitPetrol, partById])
 
   const aDieselUsed = useCountUp(fuelSplit.diesel.used)
   const aPetrolUsed = useCountUp(fuelSplit.petrol.used)
