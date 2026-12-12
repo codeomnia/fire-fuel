@@ -388,7 +388,7 @@ export default function TripForm({
               readOnly
               className={`${inputCls} bg-gray-50 dark:bg-[#2b2521] cursor-not-allowed`}
               value={fmt(odoEnd, 0)}
-              title={`Текущее: ${fmt(odoStart, 0)} + Пройдено: ${fmt(num(km), 0)} = ${fmt(odoEnd, 0)} км`}
+              title={`Текущее: ${fmt(num(odoStart), 0)} + Пройдено: ${fmt(num(km), 0)} = ${fmt(odoEnd, 0)} км`}
             />
           </Field>
           <Field icon={Fuel} label="Заправлено, л">
