@@ -177,7 +177,6 @@ export default function TripForm({
     async function load() {
       const prev = await fetchPreviousState(vehicle.id, date)
       if (cancelled) return
-      // ФАКТИЧЕСКИЙ спидометр = последний пробег машины (начало + км до этой даты)
       setOdoStart(String(prev.odometer))
       setStartFuel(String(prev.fuel))
       setStartFuelEdited(false)
@@ -219,6 +218,7 @@ export default function TripForm({
   const usedVal = preview?.fuelUsed ?? 0
   const startVal = num(startFuel)
   const calcLeft = Math.round((startVal + num(filled) - usedVal) * 100) / 100
+  // ПОКАЗАНИЯ СПИДОМЕТРА = текущее фактическое + введённые км
   const odoEnd = num(odoStart) + num(km)
 
   const warnings = useMemo(() => {
@@ -381,8 +381,15 @@ export default function TripForm({
           <Field icon={Timer} label="Смена, мин">
             <input type="number" inputMode="decimal" min="0" step="0.001" className={`${inputCls} transition-all duration-500 ${autoFillFlash ? 'ring-2 ring-emerald-400 bg-emerald-50 dark:bg-emerald-900/20' : ''}`} placeholder="0" value={shiftMin} onChange={(e) => setShiftMin(e.target.value)} />
           </Field>
-          <Field icon={Gauge} label="Спидометр, нач." required>
-            <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="факт." value={odoStart} onChange={(e) => setOdoStart(e.target.value)} />
+          {/* ПОКАЗАНИЯ СПИДОМЕТРА — readonly, показывает значение после выезда */}
+          <Field icon={Gauge} label="Показания спидометра" required>
+            <input
+              type="text"
+              readOnly
+              className={`${inputCls} bg-gray-50 dark:bg-[#2b2521] cursor-not-allowed`}
+              value={fmt(odoEnd, 0)}
+              title={`Текущее: ${fmt(odoStart, 0)} + Пройдено: ${fmt(num(km), 0)} = ${fmt(odoEnd, 0)} км`}
+            />
           </Field>
           <Field icon={Fuel} label="Заправлено, л">
             <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={filled} onChange={(e) => setFilled(e.target.value)} />
@@ -416,7 +423,7 @@ export default function TripForm({
           )}
         </button>
 
-        {/* Предпросмотр расхода */}
+        {/* Предпросмотр расхода — БЕЗ строки «Спидометр» */}
         <div className={`rounded-lg border px-4 py-3 transition-colors ${calcLeft < 0 ? 'bg-red-50 border-red-200 dark:bg-red-900/20 dark:border-red-800' : 'bg-gradient-to-r from-emerald-50 to-green-50 border-emerald-200 dark:from-emerald-900/20 dark:to-green-900/20 dark:border-emerald-800'}`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-4 text-sm">
@@ -431,11 +438,6 @@ export default function TripForm({
                 <span className={`font-bold text-base ${calcLeft < 0 ? 'text-red-700' : 'text-emerald-700 dark:text-emerald-400'}`}>
                   {fmt(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft)} л
                 </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Gauge size={16} className="text-sky-600" />
-                <span className="text-gray-600 dark:text-[#c9bbb5]">Спидометр:</span>
-                <span className="font-bold text-base text-sky-700 dark:text-[#7dd3fc]">{fmt(odoEnd, 0)} км</span>
               </div>
               {preview?.orderId && orderNumber && (
                 <span className="text-xs text-gray-500 dark:text-[#9b8c86]">
