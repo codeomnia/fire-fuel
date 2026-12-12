@@ -400,7 +400,6 @@ export default function StatsPage() {
     return [subDays(prevToDate, days - 1), prevToDate] as [Date, Date]
   }, [from, to])
 
-  // Единый массив подразделений для всех RPC
   const scopeUnitIds = useMemo<string[] | null>(() => {
     if (global) return unit ? [unit] : null
     if (accessibleUnitIds.length === 0) return []
@@ -685,8 +684,12 @@ export default function StatsPage() {
   const totalUsed = fuelSplit.diesel.used + fuelSplit.petrol.used
   const totalFilled = fuelSplit.diesel.filled + fuelSplit.petrol.filled
   const totalLeft = totalDiesel + totalPetrol
+
+  // НОВЫЕ МЕТРИКИ
   const dieselShare = totalUsed > 0 ? (fuelSplit.diesel.used / totalUsed) * 100 : 0
-  const coveragePct = totalUsed > 0 ? Math.min(100, (totalFilled / totalUsed) * 100) : 0
+  const avgConsumption = activeVehicles > 0 ? totalUsed / activeVehicles : 0
+  const balance = totalFilled - totalUsed
+  const balancePct = totalFilled > 0 ? Math.min(100, (totalUsed / totalFilled) * 100) : 0
   const tankPct = totalCapacity > 0 ? Math.min(100, (totalLeft / totalCapacity) * 100) : 0
   const activePct = vehRows.length > 0 ? Math.min(100, (activeVehicles / vehRows.length) * 100) : 0
   const usedDelta = prevTotals.used > 0 ? ((totalUsed - prevTotals.used) / prevTotals.used) * 100 : null
@@ -777,9 +780,10 @@ export default function StatsPage() {
         )}
       </div>
 
-      {/* KPI */}
+      {/* KPI — с key для пересчёта при смене периода */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 sm:gap-4">
         <KpiCard
+          key={`расход-${gran}-${unit}-${from.toISOString()}`}
           title="Расход"
           icon={<Fuel size={18} />}
           accent={USED_COLOR}
@@ -787,11 +791,11 @@ export default function StatsPage() {
           delay={0}
           ring={
             <Ring
-              value={dieselShare}
-              label="доля ДТ"
-              color={DIESEL_COLOR}
-              color2={DIESEL_FILL_COLOR}
-              gradientId="kpi-diesel-share"
+              value={avgConsumption > 0 ? Math.min(100, avgConsumption * 10) : 0}
+              label="л/ед."
+              color={USED_COLOR}
+              color2="#f97316"
+              gradientId="kpi-avg-consumption"
             />
           }
           footer={<TrendBadge delta={usedDelta} goodWhenDown />}
@@ -800,9 +804,13 @@ export default function StatsPage() {
             <KpiFuelRow label="ДТ" value={aDieselUsed} color={DIESEL_COLOR} />
             <KpiFuelRow label="Бензин" value={aPetrolUsed} color={PETROL_COLOR} />
           </div>
+          <div className="mt-1.5 text-[10px] font-semibold text-gray-500">
+            Средний: <b className="text-gray-700 dark:text-gray-300">{num(avgConsumption)} л/ед.</b>
+          </div>
         </KpiCard>
 
         <KpiCard
+          key={`заправлено-${gran}-${unit}-${from.toISOString()}`}
           title="Заправлено"
           icon={<Droplets size={18} />}
           accent={FILLED_COLOR}
@@ -810,14 +818,26 @@ export default function StatsPage() {
           delay={70}
           ring={
             <Ring
-              value={coveragePct}
-              label="покрытие"
-              color={FILLED_COLOR}
-              color2="#34d399"
-              gradientId="kpi-coverage"
+              value={balancePct}
+              label={balance >= 0 ? 'профицит' : 'дефицит'}
+              color={balance >= 0 ? FILLED_COLOR : USED_COLOR}
+              color2={balance >= 0 ? '#34d399' : '#fca5a5'}
+              gradientId="kpi-balance"
             />
           }
-          footer={<TrendBadge delta={filledDelta} />}
+          footer={
+            <div className="text-[11px] font-semibold">
+              {balance >= 0 ? (
+                <span className="text-emerald-600 dark:text-emerald-400">
+                  +{num(balance)} л профицит
+                </span>
+              ) : (
+                <span className="text-red-600 dark:text-red-400">
+                  {num(balance)} л дефицит
+                </span>
+              )}
+            </div>
+          }
         >
           <div className="space-y-1.5">
             <KpiFuelRow label="ДТ" value={aDieselFilled} color={DIESEL_COLOR} />
@@ -826,6 +846,7 @@ export default function StatsPage() {
         </KpiCard>
 
         <KpiCard
+          key={`остаток-${gran}-${unit}-${from.toISOString()}`}
           title="Остаток в баках"
           icon={<Gauge size={18} />}
           accent={DIESEL_COLOR}
@@ -857,6 +878,7 @@ export default function StatsPage() {
         </KpiCard>
 
         <KpiCard
+          key={`эксплуатация-${gran}-${unit}-${from.toISOString()}`}
           title="В эксплуатации"
           icon={<CheckCircle size={18} />}
           accent={ACTIVE_COLOR}
@@ -1024,7 +1046,6 @@ export default function StatsPage() {
                                   ]
                                 : []),
                             ]
-                            const maxIdxVal = Math.max(...bars.map((x) => x.v))
                             return (
                               <div
                                 key={r.bucket}
@@ -1032,14 +1053,15 @@ export default function StatsPage() {
                                 style={{ animationDelay: `${idx * 25}ms` }}
                               >
                                 {bars.map((b, i) => {
-                                  const showLabel = b.v > 0 && series.length <= 8 && b.v === maxIdxVal
+                                  // Показываем цифры над всеми ненулевыми столбиками при ≤14 периодах
+                                  const showLabel = b.v > 0 && series.length <= 14
                                   return (
                                     <div
                                       key={i}
-                                      className="group relative flex h-full max-w-[14px] flex-1 flex-col items-center justify-end"
+                                      className="group relative flex h-full max-w-[24px] flex-1 flex-col items-center justify-end"
                                     >
                                       {showLabel && (
-                                        <span className="mb-0.5 text-[9px] font-bold tabular-nums text-gray-500">
+                                        <span className="mb-0.5 text-[9px] font-bold tabular-nums text-gray-600 dark:text-gray-300">
                                           {num(Math.round(b.v))}
                                         </span>
                                       )}
@@ -1047,7 +1069,7 @@ export default function StatsPage() {
                                         className="w-full rounded-t-[4px] transition-all duration-200 hover:brightness-110"
                                         style={{
                                           height: `${(b.v / maxBar) * 100}%`,
-                                          minHeight: b.v > 0 ? 3 : 0,
+                                          minHeight: b.v > 0 ? 4 : 0,
                                           background: b.c,
                                           boxShadow: 'inset 0 1px 0 rgba(255,255,255,.25)',
                                         }}
