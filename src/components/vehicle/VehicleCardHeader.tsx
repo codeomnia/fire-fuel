@@ -41,11 +41,8 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
   const closingFuel = card?.closing_fuel ?? openingFuel
   const closingOdometer = card?.closing_odometer ?? openingOdometer
 
-  // Километраж: из RPC km_total, иначе fallback — сумма distance по выездам (методика Excel)
   const kmFromTrips = (card?.trips ?? []).reduce((s, t) => s + Number(t.distance ?? 0), 0)
   const kmTotal = card?.km_total ?? kmFromTrips
-  // Контроль: разница спидометра (если ведётся корректно — совпадает с kmTotal)
-  const odoDiff = Number(closingOdometer) - Number(openingOdometer)
 
   const startEdit = (key: EditKey, value: number) => { setEdit(key); setDraft(String(value)); setManualFilled(false) }
   const cancel = () => { setEdit(null); setDraft('') }
@@ -79,7 +76,6 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
 
   return (
     <div className="card overflow-hidden">
-      {/* STRIP — всегда виден */}
       <div
         className="cursor-pointer select-none bg-gradient-to-r from-gray-50 to-white dark:from-[#241f1c] dark:to-[#1e1a18] px-4 py-3 transition-colors hover:from-gray-100 hover:to-gray-50 dark:hover:from-[#2b2521] dark:hover:to-[#241f1c]"
         onClick={() => setExpanded(!expanded)}
@@ -101,7 +97,6 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
             </div>
           </div>
 
-          {/* Производные показатели + ЯВНЫЙ ПРОБЕГ */}
           <div className="flex flex-wrap items-center gap-4 text-sm">
             <div className="text-center">
               <div className="text-[10px] uppercase text-gray-500 dark:text-[#9b8c86]">Остаток 1-го</div>
@@ -111,7 +106,6 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
               <div className="text-[10px] uppercase text-gray-500 dark:text-[#9b8c86]">Заправлено</div>
               <div className="font-bold text-gray-900 dark:text-[#faf6f4]"><CountUp value={filledTotal} decimals={decimals} suffix=" л" /></div>
             </div>
-            {/* ПРОБЕГ ЗА МЕСЯЦ — крупно, с иконкой */}
             <div className="text-center px-3 py-1 rounded-lg bg-violet-50 dark:bg-[#2a2340] border border-violet-200 dark:border-violet-900">
               <div className="flex items-center justify-center gap-1 text-[10px] uppercase text-violet-600 dark:text-violet-300">
                 <Route size={11} /> Пробег
@@ -124,7 +118,7 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
             </div>
             <div className="text-center">
               <div className="text-[10px] uppercase text-gray-500 dark:text-[#9b8c86]">Спидометр</div>
-              <div className="font-bold text-gray-900 dark:text-[#faf6f4]">{fmt(openingOdometer, 0)} → {fmt(closingOdometer, 0)}</div>
+              <div className="font-bold text-gray-900 dark:text-[#faf6f4]">{fmt(openingOdometer, 0)} → {fmt(Number(openingOdometer) + kmTotal, 0)}</div>
             </div>
             <div className="text-center px-3 py-1 rounded-lg bg-primary-50 dark:bg-[#351615]">
               <div className="text-[10px] uppercase text-primary-600 dark:text-primary-300">Расход</div>
@@ -134,7 +128,6 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
         </div>
       </div>
 
-      {/* РАСКРЫТАЯ ЧАСТЬ */}
       {expanded && (
         <div className="border-t border-gray-100 dark:border-[#332c29] p-4 space-y-4">
           <div className="flex items-center justify-between">
@@ -198,12 +191,6 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
                   <div className="mt-1 text-[11px] text-gray-500 dark:text-[#b3a49e]">
                     сумма «Пройдено км» по выездам
                   </div>
-                  {/* Контроль по спидометру */}
-                  {Number(closingOdometer) > 0 && Number(openingOdometer) > 0 && (
-                    <div className={`mt-0.5 text-[11px] font-semibold ${Math.abs(odoDiff - kmTotal) < 1 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-                      {Math.abs(odoDiff - kmTotal) < 1 ? '✓ сверяется со спидометром' : `спидометр: ${fmt(odoDiff, 0)} км`}
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
@@ -228,14 +215,14 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
                 </div>
                 <div>
                   <div className="text-[11px] text-gray-500 dark:text-[#b3a49e]">в конце мес.</div>
-                  <div className="text-lg font-extrabold leading-none text-gray-900 dark:text-[#faf6f4]"><CountUp value={closingOdometer} decimals={0} /></div>
+                  <div className="text-lg font-extrabold leading-none text-gray-900 dark:text-[#faf6f4]"><CountUp value={Number(openingOdometer) + kmTotal} decimals={0} /></div>
                 </div>
               </div>
               <button
                 type="button"
                 className="mt-2 text-left text-[11px] font-semibold text-primary-700 underline disabled:opacity-50 dark:text-primary-300"
                 disabled={busy || card === undefined}
-                onClick={() => onSaveOpening({ scope: 'next', openingOdometer: closingOdometer })}
+                onClick={() => onSaveOpening({ scope: 'next', openingOdometer: Number(openingOdometer) + kmTotal })}
               >
                 Зафиксировать как начало {monthLabel(shiftMonth(month, 1))}
               </button>
