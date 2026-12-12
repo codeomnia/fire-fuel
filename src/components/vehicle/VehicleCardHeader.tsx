@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Fuel, Pencil, X, ChevronDown, ChevronUp, Hash, Route } from 'lucide-react'
+import { Check, Fuel, Pencil, X, ChevronDown, ChevronUp, Hash, Route, Gauge } from 'lucide-react'
 import type { MonthOpeningSave, Vehicle, VehicleCard } from '@/types/database'
 import { monthLabel, normalizePlate, shiftMonth } from '@/lib/vehicleCard'
 import { usePrecision } from '@/hooks/usePrecision'
@@ -35,13 +35,16 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
   }
 
   const openingFuel = card?.opening_fuel ?? 0
-  const openingOdometer = card?.opening_odometer ?? 0
+  const openingOdometer = Number(card?.opening_odometer ?? 0)
   const filledTotal = card?.filled_total ?? 0
   const filledAuto = card?.filled_auto ?? 0
   const closingFuel = card?.closing_fuel ?? openingFuel
 
   const kmFromTrips = (card?.trips ?? []).reduce((s, t) => s + Number(t.distance ?? 0), 0)
   const kmTotal = card?.km_total ?? kmFromTrips
+
+  // ФАКТИЧЕСКИЙ СПИДОМЕТР = начало месяца + суммарный пробег (авто из RPC closing_odometer)
+  const currentOdo = Number(card?.closing_odometer ?? (openingOdometer + kmTotal))
 
   const startEdit = (key: EditKey, value: number) => { setEdit(key); setDraft(String(value)); setManualFilled(false) }
   const cancel = () => { setEdit(null); setDraft('') }
@@ -75,6 +78,7 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
 
   return (
     <div className="card overflow-hidden">
+      {/* STRIP */}
       <div
         className="cursor-pointer select-none bg-gradient-to-r from-gray-50 to-white dark:from-[#241f1c] dark:to-[#1e1a18] px-4 py-3 transition-colors hover:from-gray-100 hover:to-gray-50 dark:hover:from-[#2b2521] dark:hover:to-[#241f1c]"
         onClick={() => setExpanded(!expanded)}
@@ -115,9 +119,13 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
               <div className="text-[10px] uppercase text-gray-500 dark:text-[#9b8c86]">Остаток след.</div>
               <div className="font-bold text-emerald-700 dark:text-[#86efac]"><CountUp value={closingFuel} decimals={decimals} suffix=" л" /></div>
             </div>
-            <div className="text-center">
-              <div className="text-[10px] uppercase text-gray-500 dark:text-[#9b8c86]">Спидометр</div>
-              <div className="font-bold text-gray-900 dark:text-[#faf6f4]">{fmt(openingOdometer, 0)} → {fmt(Number(openingOdometer) + kmTotal, 0)}</div>
+            {/* ФАКТИЧЕСКИЙ СПИДОМЕТР — крупно, авто */}
+            <div className="text-center px-3 py-1 rounded-lg bg-sky-50 dark:bg-[#16303a] border border-sky-200 dark:border-sky-900">
+              <div className="flex items-center justify-center gap-1 text-[10px] uppercase text-sky-600 dark:text-sky-300">
+                <Gauge size={11} /> Спидометр (факт.)
+              </div>
+              <div className="font-extrabold text-sky-700 dark:text-[#7dd3fc]"><CountUp value={currentOdo} decimals={0} /></div>
+              <div className="text-[9px] text-sky-500/80 dark:text-sky-400/70">начало: {fmt(openingOdometer, 0)}</div>
             </div>
             <div className="text-center px-3 py-1 rounded-lg bg-primary-50 dark:bg-[#351615]">
               <div className="text-[10px] uppercase text-primary-600 dark:text-primary-300">Расход</div>
@@ -127,6 +135,7 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
         </div>
       </div>
 
+      {/* РАСКРЫТАЯ ЧАСТЬ */}
       {expanded && (
         <div className="border-t border-gray-100 dark:border-[#332c29] p-4 space-y-4">
           <div className="flex items-center justify-between">
@@ -213,15 +222,15 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
                   )}
                 </div>
                 <div>
-                  <div className="text-[11px] text-gray-500 dark:text-[#b3a49e]">в конце мес.</div>
-                  <div className="text-lg font-extrabold leading-none text-gray-900 dark:text-[#faf6f4]"><CountUp value={Number(openingOdometer) + kmTotal} decimals={0} /></div>
+                  <div className="text-[11px] text-gray-500 dark:text-[#b3a49e]">факт. сейчас</div>
+                  <div className="text-lg font-extrabold leading-none text-sky-700 dark:text-[#7dd3fc]"><CountUp value={currentOdo} decimals={0} /></div>
                 </div>
               </div>
               <button
                 type="button"
                 className="mt-2 text-left text-[11px] font-semibold text-primary-700 underline disabled:opacity-50 dark:text-primary-300"
                 disabled={busy || card === undefined}
-                onClick={() => onSaveOpening({ scope: 'next', openingOdometer: Number(openingOdometer) + kmTotal })}
+                onClick={() => onSaveOpening({ scope: 'next', openingOdometer: currentOdo })}
               >
                 Зафиксировать как начало {monthLabel(shiftMonth(month, 1))}
               </button>
