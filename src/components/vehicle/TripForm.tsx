@@ -218,7 +218,6 @@ export default function TripForm({
   const usedVal = preview?.fuelUsed ?? 0
   const startVal = num(startFuel)
   const calcLeft = Math.round((startVal + num(filled) - usedVal) * 100) / 100
-  // ПОКАЗАНИЯ СПИДОМЕТРА = текущее фактическое + введённые км
   const odoEnd = num(odoStart) + num(km)
 
   const warnings = useMemo(() => {
@@ -339,7 +338,7 @@ export default function TripForm({
           </div>
         </div>
 
-        {/* Дата + Характер */}
+        {/* Дата + Характер выезда */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
           <div className="sm:col-span-3">
             <Field icon={Calendar} label="Дата" required>
@@ -358,13 +357,14 @@ export default function TripForm({
                 ))}
               </div>
             </Field>
-            <div className="mt-2">
-              <div className="relative">
-                <MapPin size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                <input type="text" className="input !min-h-[42px] !pl-9 !text-sm" placeholder="Место работы / адрес (необязательно)" value={place} onChange={(e) => setPlace(e.target.value)} />
-              </div>
-            </div>
           </div>
+        </div>
+
+        {/* Место работы — НА ВСЮ ШИРИНУ */}
+        <div className="w-full">
+          <Field icon={MapPin} label="Место работы / адрес">
+            <input type="text" className={inputCls} placeholder="Например: ул. Ленина, 5 / выезд на пожар / ПТУ на базе" value={place} onChange={(e) => setPlace(e.target.value)} />
+          </Field>
         </div>
 
         {/* 6 РАВНЫХ ПОЛЕЙ НА ВСЮ ШИРИНУ */}
@@ -381,7 +381,6 @@ export default function TripForm({
           <Field icon={Timer} label="Смена, мин">
             <input type="number" inputMode="decimal" min="0" step="0.001" className={`${inputCls} transition-all duration-500 ${autoFillFlash ? 'ring-2 ring-emerald-400 bg-emerald-50 dark:bg-emerald-900/20' : ''}`} placeholder="0" value={shiftMin} onChange={(e) => setShiftMin(e.target.value)} />
           </Field>
-          {/* ПОКАЗАНИЯ СПИДОМЕТРА — readonly, показывает значение после выезда */}
           <Field icon={Gauge} label="Показания спидометра" required>
             <input
               type="text"
@@ -423,7 +422,7 @@ export default function TripForm({
           )}
         </button>
 
-        {/* Предпросмотр расхода — БЕЗ строки «Спидометр» */}
+        {/* Предпросмотр расхода */}
         <div className={`rounded-lg border px-4 py-3 transition-colors ${calcLeft < 0 ? 'bg-red-50 border-red-200 dark:bg-red-900/20 dark:border-red-800' : 'bg-gradient-to-r from-emerald-50 to-green-50 border-emerald-200 dark:from-emerald-900/20 dark:to-green-900/20 dark:border-emerald-800'}`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-4 text-sm">
