@@ -231,12 +231,57 @@ export default function VehiclesPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="page-title">Справочник техники</h2>
-        {canEdit && (
-          <button className="btn-primary" onClick={openCreate}><Plus size={20} /> Добавить</button>
-        )}
-      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+  <h2 className="page-title">Справочник техники</h2>
+  <div className="flex flex-wrap gap-2">
+    {isAdmin && (
+      <button
+        className="btn-secondary min-h-[40px] px-3 text-sm font-semibold text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800 hover:bg-amber-50 dark:hover:bg-amber-900/20"
+        onClick={async () => {
+          if (!window.confirm(
+            'Пересчитать расход и остатки для ВСЕХ выездов по актуальным нормам?\n\n' +
+            '• Будут использованы сезонные нормы (зима/лето)\n' +
+            '• Приоритет: нормы приказа > персональные нормы\n' +
+            '• Операция необратима (старые значения будут перезаписаны)\n\n' +
+            'Продолжить?'
+          )) return
+          
+          const btn = (document.getElementById('recalc-btn') as HTMLButtonElement)
+          if (btn) {
+            btn.disabled = true
+            btn.innerHTML = '<span class="w-4 h-4 border-2 border-current/30 border-t-current rounded-full animate-spin inline-block mr-2"></span>Пересчёт...'
+          }
+          
+          try {
+            const { data, error } = await supabase.rpc('recalculate_all_trips')
+            if (error) throw error
+            
+            const stats = Array.isArray(data) ? data[0] : data
+            toast.success(
+              `✅ Пересчёт завершён: ${stats?.vehicles_count ?? 0} машин, ${stats?.trips_count ?? 0} выездов`,
+              { duration: 5000 }
+            )
+            loadData() // Обновить список техники
+          } catch (err: any) {
+            toast.error('Ошибка пересчёта: ' + (err.message || String(err)))
+          } finally {
+            if (btn) {
+              btn.disabled = false
+              btn.innerHTML = '🔄 Пересчитать все выезды'
+            }
+          }
+        }}
+        id="recalc-btn"
+        title="Пересчитать расход и остатки по актуальным нормам для всех машин"
+      >
+        🔄 Пересчитать все выезды
+      </button>
+    )}
+    {canEdit && (
+      <button className="btn-primary" onClick={openCreate}><Plus size={20} /> Добавить</button>
+    )}
+  </div>
+</div>
       <div className="flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
           <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
