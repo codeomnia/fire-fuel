@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AlertCircle, Fuel, X, Zap, Calendar, ChevronLeft, ChevronRight, Hash, MapPin, Gauge, Timer, Route } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Season, Vehicle, VehicleCard, VehicleCardTrip } from '@/types/database'
@@ -120,7 +120,6 @@ export default function TripForm({
   const [pumpMin, setPumpMin] = useState('')
   const [noPumpMin, setNoPumpMin] = useState('')
   const [shiftMin, setShiftMin] = useState(() => (shiftNorm > 0 ? String(shiftNorm) : ''))
-  const [odometer, setOdometer] = useState('')
   const [odoStart, setOdoStart] = useState('')
   const [filled, setFilled] = useState('')
   const [startFuel, setStartFuel] = useState('')
@@ -132,8 +131,6 @@ export default function TripForm({
   const [orderNumber, setOrderNumber] = useState<string | null>(null)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'success'>('idle')
   const [autoFillFlash, setAutoFillFlash] = useState(false)
-
-  const odoEndEditedRef = useRef(false)
 
   useEffect(() => {
     setDate((cur) => (cur.startsWith(month) ? cur : defaultDate(month)))
@@ -165,15 +162,13 @@ export default function TripForm({
     setPumpMin(String(editing.pump_min ?? 0))
     setNoPumpMin(String(editing.no_pump_min ?? 0))
     setShiftMin(String(editing.shift_duty_min ?? 0))
-    setOdometer(String(editing.odometer ?? 0))
-    setOdoStart(String(editing.odometer_start ?? editing.odometer ?? 0))
+    setOdoStart(String(editing.odometer_start ?? 0))
     setFilled(String(editing.fuel_filled ?? 0))
     setStartFuel(String(editing.fuel_start ?? 0))
     setStartFuelEdited(false)
     setSeasonOverride(editing.season_override ?? null)
     setManualLeftOn(Boolean(editing.fuel_left_manual))
     setManualLeft(editing.fuel_left_manual ? String(editing.fuel_left ?? 0) : '')
-    odoEndEditedRef.current = true
   }, [editing])
 
   useEffect(() => {
@@ -183,7 +178,6 @@ export default function TripForm({
       const prev = await fetchPreviousState(vehicle.id, date)
       if (cancelled) return
       setOdoStart(String(prev.odometer))
-      if (!odoEndEditedRef.current) setOdometer(String(prev.odometer))
       setStartFuel(String(prev.fuel))
       setStartFuelEdited(false)
     }
@@ -224,13 +218,9 @@ export default function TripForm({
   const usedVal = preview?.fuelUsed ?? 0
   const startVal = num(startFuel)
   const calcLeft = Math.round((startVal + num(filled) - usedVal) * 100) / 100
-  const odoStartNum = parseFloat(odoStart)
-  const odoEndNum = parseFloat(odometer)
-  const odoError = !Number.isNaN(odoStartNum) && !Number.isNaN(odoEndNum) && odoEndNum < odoStartNum
 
   const warnings = useMemo(() => {
     const w: string[] = []
-    if (odoError) w.push('Спидометр «конец» меньше «начала»')
     if (num(km) > 500) w.push(`Большой пробег за выезд (${num(km)} км)`)
     const mins = num(pumpMin) + num(noPumpMin) + num(shiftMin)
     if (mins > 600) w.push(`Слишком много минут (${mins})`)
@@ -238,7 +228,7 @@ export default function TripForm({
     if (preview && !preview.orderId && (num(km) > 0 || mins > 0)) w.push('Нет приказа/нормы — расход может быть 0')
     if (manualLeftOn) w.push('Ручной замер: следующие выезды пойдут от него')
     return w
-  }, [odoError, km, pumpMin, noPumpMin, shiftMin, calcLeft, preview, manualLeftOn])
+  }, [km, pumpMin, noPumpMin, shiftMin, calcLeft, preview, manualLeftOn])
 
   const workDescription = place ? `${PRESET_LABELS[preset] ?? preset}: ${place}` : PRESET_LABELS[preset] ?? preset
 
@@ -250,7 +240,8 @@ export default function TripForm({
     pump_min: num(pumpMin),
     no_pump_min: num(noPumpMin),
     shift_duty_min: num(shiftMin),
-    odometer: num(odometer),
+    // СПИДОМЕТР В КОНЦЕ = НАЧАЛО + ПРОЙДЕННЫЕ КМ
+    odometer: num(odoStart) + num(km),
     odometer_start: num(odoStart),
     fuel_start: num(startFuel),
     fuel_start_manual: startFuelEdited,
@@ -262,8 +253,7 @@ export default function TripForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!canEdit || !date || !workDescription.trim()) return
-    if (odometer === '' || odoStart === '' || odoError) return
-    if (startFuel === '') return
+    if (odoStart === '') return
     if (manualLeftOn && (isNaN(parseFloat(manualLeft)) || parseFloat(manualLeft) < 0)) return
 
     setSaveState('saving')
@@ -348,11 +338,11 @@ export default function TripForm({
           </div>
         </div>
 
-        {/* СТРОКА 1: Дата + Характер выезда */}
+        {/* Дата + Характер + Место */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
           <div className="sm:col-span-3">
             <Field icon={Calendar} label="Дата" required>
-              <input type="date" className={inputCls} value={date} onChange={(e) => { setDate(e.target.value); odoEndEditedRef.current = false }} required />
+              <input type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} required />
             </Field>
           </div>
           <div className="sm:col-span-9">
@@ -367,17 +357,16 @@ export default function TripForm({
                 ))}
               </div>
             </Field>
+            <div className="mt-2">
+              <div className="relative">
+                <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                <input type="text" className="input !min-h-[40px] !pl-9 !text-sm" placeholder="Место работы / адрес (необязательно)" value={place} onChange={(e) => setPlace(e.target.value)} />
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* СТРОКА 2: Место работы — НА ВСЮ ШИРИНУ */}
-        <div className="w-full">
-          <Field icon={MapPin} label="Место работы / адрес">
-            <input type="text" className={inputCls} placeholder="Место работы / адрес (необязательно)" value={place} onChange={(e) => setPlace(e.target.value)} />
-          </Field>
-        </div>
-
-        {/* СТРОКА 3: Все поля ввода в одну строку */}
+        {/* ВСЕ ПОЛЯ В ОДНУ СТРОКУ */}
         <div className="grid grid-cols-2 sm:grid-cols-12 gap-3">
           <div className="sm:col-span-2">
             <Field icon={Route} label="Пройдено, км">
@@ -401,12 +390,7 @@ export default function TripForm({
           </div>
           <div className="sm:col-span-2">
             <Field icon={Gauge} label="Спидометр нач." required>
-              <input type="number" inputMode="decimal" min="0" step="0.001" className={`${inputCls} ${odoError ? '!border-red-500' : ''}`} placeholder="начало" value={odoStart} onChange={(e) => setOdoStart(e.target.value)} />
-            </Field>
-          </div>
-          <div className="sm:col-span-2">
-            <Field icon={Gauge} label="Спидометр кон." required>
-              <input type="number" inputMode="decimal" min="0" step="0.001" className={`${inputCls} ${odoError ? '!border-red-500' : ''}`} placeholder="конец" value={odometer} onChange={(e) => { setOdometer(e.target.value); odoEndEditedRef.current = true }} required />
+              <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="начало" value={odoStart} onChange={(e) => setOdoStart(e.target.value)} />
             </Field>
           </div>
           <div className="sm:col-span-2">
@@ -414,10 +398,10 @@ export default function TripForm({
               <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={filled} onChange={(e) => setFilled(e.target.value)} />
             </Field>
           </div>
-          <div className="sm:col-span-1" />
+          <div className="sm:col-span-3" />
         </div>
 
-        {/* СТРОКА 4: Кнопка Сохранить — НА ВСЮ ШИРИНУ */}
+        {/* КРУПНАЯ КНОПКА СОХРАНЕНИЯ */}
         <button
           type="submit"
           className={`w-full !min-h-[48px] text-base font-bold relative overflow-hidden rounded-xl transition-all flex items-center justify-center gap-2 ${
@@ -425,7 +409,7 @@ export default function TripForm({
               ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-500/30'
               : 'bg-primary-700 hover:bg-primary-800 text-white shadow-lg shadow-primary-500/30'
           } disabled:opacity-50 disabled:cursor-not-allowed`}
-          disabled={busy || !canEdit || odoError || saveState !== 'idle'}
+          disabled={busy || !canEdit || saveState !== 'idle'}
         >
           {saveState === 'saving' && (
             <span className="absolute inset-0 flex items-center justify-center bg-primary-700">
@@ -444,7 +428,7 @@ export default function TripForm({
           )}
         </button>
 
-        {/* СТРОКА 5: Предпросмотр расхода + Кнопка точности */}
+        {/* Предпросмотр расхода + Кнопка точности */}
         <div className={`rounded-lg border px-4 py-3 transition-colors ${calcLeft < 0 ? 'bg-red-50 border-red-200 dark:bg-red-900/20 dark:border-red-800' : 'bg-gradient-to-r from-emerald-50 to-green-50 border-emerald-200 dark:from-emerald-900/20 dark:to-green-900/20 dark:border-emerald-800'}`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-4 text-sm">
@@ -465,13 +449,7 @@ export default function TripForm({
                   📄 приказ {orderNumber}{showSeason ? `, ${seasonWord}` : ''}
                 </span>
               )}
-              {odoError && (
-                <span className="flex items-center gap-1 text-sm font-semibold text-red-600">
-                  <AlertCircle size={14} /> Спидометр «конец» меньше «начала»
-                </span>
-              )}
             </div>
-            {/* Кнопка точности — справа */}
             <button
               type="button"
               onClick={toggle}
