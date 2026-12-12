@@ -84,9 +84,9 @@ function Field({ icon: Icon, label, required, children }: {
 }) {
   return (
     <div className="flex flex-col">
-      <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-[#c9bbb5] mb-1.5 whitespace-nowrap">
-        {Icon && <Icon size={13} className="text-gray-500 dark:text-[#9b8c86]" />}
-        {label}
+      <label className="flex items-center gap-1.5 text-sm font-semibold text-gray-700 dark:text-[#d6cbc6] mb-2">
+        {Icon && <Icon size={16} className="text-gray-500 dark:text-[#9b8c86]" />}
+        <span className="truncate">{label}</span>
         {required && <span className="text-primary-600">*</span>}
       </label>
       {children}
@@ -177,6 +177,7 @@ export default function TripForm({
     async function load() {
       const prev = await fetchPreviousState(vehicle.id, date)
       if (cancelled) return
+      // ФАКТИЧЕСКИЙ спидометр = последний пробег машины (начало + км до этой даты)
       setOdoStart(String(prev.odometer))
       setStartFuel(String(prev.fuel))
       setStartFuelEdited(false)
@@ -218,6 +219,7 @@ export default function TripForm({
   const usedVal = preview?.fuelUsed ?? 0
   const startVal = num(startFuel)
   const calcLeft = Math.round((startVal + num(filled) - usedVal) * 100) / 100
+  const odoEnd = num(odoStart) + num(km)
 
   const warnings = useMemo(() => {
     const w: string[] = []
@@ -240,8 +242,7 @@ export default function TripForm({
     pump_min: num(pumpMin),
     no_pump_min: num(noPumpMin),
     shift_duty_min: num(shiftMin),
-    // СПИДОМЕТР В КОНЦЕ = НАЧАЛО + ПРОЙДЕННЫЕ КМ
-    odometer: num(odoStart) + num(km),
+    odometer: odoEnd,
     odometer_start: num(odoStart),
     fuel_start: num(startFuel),
     fuel_start_manual: startFuelEdited,
@@ -276,7 +277,7 @@ export default function TripForm({
     }
   }
 
-  const inputCls = 'input !min-h-[40px] !py-2 !text-sm !font-medium'
+  const inputCls = 'input !min-h-[46px] !py-2.5 !text-base !font-medium'
   const seasonWord = preview?.season === 'winter' ? 'зима' : 'лето'
   const orderHasSeason = !!orderNumber && /зим|лет/i.test(orderNumber)
   const showSeason = !orderHasSeason
@@ -338,7 +339,7 @@ export default function TripForm({
           </div>
         </div>
 
-        {/* Дата + Характер + Место */}
+        {/* Дата + Характер */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
           <div className="sm:col-span-3">
             <Field icon={Calendar} label="Дата" required>
@@ -349,7 +350,7 @@ export default function TripForm({
             <Field label="Характер выезда" required>
               <div className="flex flex-wrap gap-1.5">
                 {WORK_PRESETS.map((p) => (
-                  <button key={p.id} type="button" onClick={() => handlePresetChange(p.id)} className={`min-h-[40px] rounded-lg px-3 py-2 text-sm font-medium transition-all ${preset === p.id ? 'bg-primary-700 text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>
+                  <button key={p.id} type="button" onClick={() => handlePresetChange(p.id)} className={`min-h-[42px] rounded-lg px-3 py-2 text-sm font-medium transition-all ${preset === p.id ? 'bg-primary-700 text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-[#2b2521] dark:text-[#ded2cc]'}`}>
                     <span className="mr-1">{p.icon}</span>
                     {p.label}
                     {p.autoFill && shiftNorm > 0 && !editing && <span className="ml-1 text-[10px] opacity-75">({shiftNorm} мин)</span>}
@@ -359,52 +360,39 @@ export default function TripForm({
             </Field>
             <div className="mt-2">
               <div className="relative">
-                <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                <input type="text" className="input !min-h-[40px] !pl-9 !text-sm" placeholder="Место работы / адрес (необязательно)" value={place} onChange={(e) => setPlace(e.target.value)} />
+                <MapPin size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                <input type="text" className="input !min-h-[42px] !pl-9 !text-sm" placeholder="Место работы / адрес (необязательно)" value={place} onChange={(e) => setPlace(e.target.value)} />
               </div>
             </div>
           </div>
         </div>
 
-        {/* ВСЕ ПОЛЯ В ОДНУ СТРОКУ */}
-        <div className="grid grid-cols-2 sm:grid-cols-12 gap-3">
-          <div className="sm:col-span-2">
-            <Field icon={Route} label="Пройдено, км">
-              <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={km} onChange={(e) => setKm(e.target.value)} />
-            </Field>
-          </div>
-          <div className="sm:col-span-1">
-            <Field icon={Timer} label="Насос, мин">
-              <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={pumpMin} onChange={(e) => setPumpMin(e.target.value)} />
-            </Field>
-          </div>
-          <div className="sm:col-span-1">
-            <Field icon={Timer} label="Без нас., мин">
-              <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={noPumpMin} onChange={(e) => setNoPumpMin(e.target.value)} />
-            </Field>
-          </div>
-          <div className="sm:col-span-1">
-            <Field icon={Timer} label="Смена, мин">
-              <input type="number" inputMode="decimal" min="0" step="0.001" className={`${inputCls} transition-all duration-500 ${autoFillFlash ? 'ring-2 ring-emerald-400 bg-emerald-50 dark:bg-emerald-900/20' : ''}`} placeholder="0" value={shiftMin} onChange={(e) => setShiftMin(e.target.value)} />
-            </Field>
-          </div>
-          <div className="sm:col-span-2">
-            <Field icon={Gauge} label="Спидометр нач." required>
-              <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="начало" value={odoStart} onChange={(e) => setOdoStart(e.target.value)} />
-            </Field>
-          </div>
-          <div className="sm:col-span-2">
-            <Field icon={Fuel} label="Заправлено, л">
-              <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={filled} onChange={(e) => setFilled(e.target.value)} />
-            </Field>
-          </div>
-          <div className="sm:col-span-3" />
+        {/* 6 РАВНЫХ ПОЛЕЙ НА ВСЮ ШИРИНУ */}
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          <Field icon={Route} label="Пройдено, км">
+            <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={km} onChange={(e) => setKm(e.target.value)} />
+          </Field>
+          <Field icon={Timer} label="Насос, мин">
+            <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={pumpMin} onChange={(e) => setPumpMin(e.target.value)} />
+          </Field>
+          <Field icon={Timer} label="Без нас., мин">
+            <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={noPumpMin} onChange={(e) => setNoPumpMin(e.target.value)} />
+          </Field>
+          <Field icon={Timer} label="Смена, мин">
+            <input type="number" inputMode="decimal" min="0" step="0.001" className={`${inputCls} transition-all duration-500 ${autoFillFlash ? 'ring-2 ring-emerald-400 bg-emerald-50 dark:bg-emerald-900/20' : ''}`} placeholder="0" value={shiftMin} onChange={(e) => setShiftMin(e.target.value)} />
+          </Field>
+          <Field icon={Gauge} label="Спидометр, нач." required>
+            <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="факт." value={odoStart} onChange={(e) => setOdoStart(e.target.value)} />
+          </Field>
+          <Field icon={Fuel} label="Заправлено, л">
+            <input type="number" inputMode="decimal" min="0" step="0.001" className={inputCls} placeholder="0" value={filled} onChange={(e) => setFilled(e.target.value)} />
+          </Field>
         </div>
 
-        {/* КРУПНАЯ КНОПКА СОХРАНЕНИЯ */}
+        {/* КНОПКА СОХРАНИТЬ */}
         <button
           type="submit"
-          className={`w-full !min-h-[48px] text-base font-bold relative overflow-hidden rounded-xl transition-all flex items-center justify-center gap-2 ${
+          className={`w-full !min-h-[52px] text-base font-bold relative overflow-hidden rounded-xl transition-all flex items-center justify-center gap-2 ${
             saveState === 'success'
               ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-500/30'
               : 'bg-primary-700 hover:bg-primary-800 text-white shadow-lg shadow-primary-500/30'
@@ -428,7 +416,7 @@ export default function TripForm({
           )}
         </button>
 
-        {/* Предпросмотр расхода + Кнопка точности */}
+        {/* Предпросмотр расхода */}
         <div className={`rounded-lg border px-4 py-3 transition-colors ${calcLeft < 0 ? 'bg-red-50 border-red-200 dark:bg-red-900/20 dark:border-red-800' : 'bg-gradient-to-r from-emerald-50 to-green-50 border-emerald-200 dark:from-emerald-900/20 dark:to-green-900/20 dark:border-emerald-800'}`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-4 text-sm">
@@ -443,6 +431,11 @@ export default function TripForm({
                 <span className={`font-bold text-base ${calcLeft < 0 ? 'text-red-700' : 'text-emerald-700 dark:text-emerald-400'}`}>
                   {fmt(manualLeftOn && manualLeft !== '' ? parseFloat(manualLeft) : calcLeft)} л
                 </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Gauge size={16} className="text-sky-600" />
+                <span className="text-gray-600 dark:text-[#c9bbb5]">Спидометр:</span>
+                <span className="font-bold text-base text-sky-700 dark:text-[#7dd3fc]">{fmt(odoEnd, 0)} км</span>
               </div>
               {preview?.orderId && orderNumber && (
                 <span className="text-xs text-gray-500 dark:text-[#9b8c86]">
