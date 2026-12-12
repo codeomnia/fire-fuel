@@ -12,6 +12,16 @@ const WORK_PRESETS = [
   'Смена караула', 'Пожар', 'ПТУ', 'Занятия', 'ПТЗ', 'Прочее',
 ]
 
+function tripKind(description: string): { label: string; cls: string } {
+  const d = (description || '').toLowerCase()
+  if (d.startsWith('смена')) return { label: 'Смена', cls: 'badge-shift' }
+  if (d.startsWith('пожар')) return { label: 'Пожар', cls: 'badge-fire' }
+  if (d.startsWith('пту')) return { label: 'ПТУ', cls: 'badge-ptu' }
+  if (d.startsWith('занятие')) return { label: 'Занятия', cls: 'badge-training' }
+  if (d.startsWith('птз')) return { label: 'ПТЗ', cls: 'badge-ptz' }
+  return { label: 'Прочее', cls: 'badge-other' }
+}
+
 export default function TripsJournalPage() {
   const { profile, isAdmin, isChief, user, accessibleUnitIds } = useAuth()
   const [trips, setTrips] = useState<Trip[]>([])
@@ -316,113 +326,144 @@ export default function TripsJournalPage() {
           <div className="text-center py-12 text-gray-500">Нет записей по выбранным фильтрам</div>
         ) : (
           <>
-            <div className="md:hidden divide-y divide-gray-100">
-              {trips.map((t) => (
-                <div key={t.id} className="p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-extrabold text-lg">{t.plate}</span>
-                    <span className="text-sm font-semibold text-gray-500">
-                      {format(parseISO(t.trip_date), 'dd.MM.yyyy')}
-                    </span>
-                    <div className="flex gap-1">
-                      {canEditTrip(t) && (
-                        <button
-                          onClick={() => openEdit(t)}
-                          aria-label="Редактировать"
-                          className="w-10 h-10 grid place-items-center rounded-xl bg-gray-100 text-gray-700"
-                        >
-                          <Pencil size={18} />
-                        </button>
-                      )}
-                      {canEditTrip(t) && (
-                        <button
-                          onClick={() => deleteTrip(t)}
-                          aria-label="Удалить выезд"
-                          className="w-10 h-10 grid place-items-center rounded-xl bg-primary-50 text-primary-600"
-                        >
-                          <Trash2 size={18} />
-                        </button>
-                      )}
+            {/* МОБИЛЬНЫЕ КАРТОЧКИ */}
+            <div className="md:hidden divide-y divide-gray-200 dark:divide-gray-700">
+              {trips.map((t, i) => {
+                const kind = tripKind(t.work_description)
+                const leftNeg = Number(t.fuel_left ?? 0) < 0
+                return (
+                  <div
+                    key={t.id}
+                    className="row-animate p-4 space-y-3"
+                    style={{ animationDelay: `${i * 30}ms` }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-extrabold text-lg">{t.plate}</span>
+                        <span className={`badge ${kind.cls}`}>{kind.label}</span>
+                      </div>
+                      <span className="text-sm font-semibold text-gray-500 tabular-nums">
+                        {format(parseISO(t.trip_date), 'dd.MM.yyyy')}
+                      </span>
+                      <div className="flex gap-1">
+                        {canEditTrip(t) && (
+                          <button
+                            onClick={() => openEdit(t)}
+                            aria-label="Редактировать"
+                            className="w-10 h-10 grid place-items-center rounded-xl bg-gray-100 text-gray-700"
+                          >
+                            <Pencil size={18} />
+                          </button>
+                        )}
+                        {canEditTrip(t) && (
+                          <button
+                            onClick={() => deleteTrip(t)}
+                            aria-label="Удалить выезд"
+                            className="w-10 h-10 grid place-items-center rounded-xl bg-primary-50 text-primary-600"
+                          >
+                            <Trash2 size={18} />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                  <p className="text-[15px] text-gray-700 leading-snug">{t.work_description}</p>
-                  <div className="grid grid-cols-3 gap-2">
-                    <Stat label="Пройдено, км" value={String(t.distance)} />
-                    <Stat
-                      label="Расход, л"
-                      value={t.fuel_used != null ? Number(t.fuel_used).toFixed(2) : '—'}
-                      tone="red"
-                    />
-                    <Stat
-                      label="Остаток, л"
-                      value={t.fuel_left != null ? Number(t.fuel_left).toFixed(2) : '—'}
-                      tone="dark"
-                    />
-                  </div>
-                  {t.fuel_filled > 0 && (
-                    <div className="inline-flex rounded-full bg-emerald-50 text-emerald-700 text-sm font-bold px-3 py-1">
-                      Заправлено +{Number(t.fuel_filled).toFixed(2)} л
+                    <p className="text-[15px] text-gray-700 leading-snug">{t.work_description}</p>
+                    <div className="grid grid-cols-3 gap-2">
+                      <Stat label="Пройдено, км" value={String(t.distance)} />
+                      <Stat
+                        label="Расход, л"
+                        value={t.fuel_used != null ? Number(t.fuel_used).toFixed(2) : '—'}
+                        tone="red"
+                      />
+                      <Stat
+                        label="Остаток, л"
+                        value={t.fuel_left != null ? Number(t.fuel_left).toFixed(2) : '—'}
+                        tone={leftNeg ? 'red' : 'dark'}
+                      />
                     </div>
-                  )}
-                </div>
-              ))}
+                    {t.fuel_filled > 0 && (
+                      <div className="inline-flex rounded-full bg-sky-50 text-sky-700 text-sm font-bold px-3 py-1">
+                        Заправлено +{Number(t.fuel_filled).toFixed(2)} л
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
             </div>
+
+            {/* ДЕСКТОПНАЯ ТАБЛИЦА */}
             <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 border-b border-gray-200">
+              <table className="table-bordered table-hoverable w-full text-sm">
+                <thead className="bg-gray-100 dark:bg-[#2a2421]">
                   <tr>
-                    <th className="text-left px-4 py-3 font-medium text-gray-600">Дата</th>
-                    <th className="text-left px-4 py-3 font-medium text-gray-600">Машина</th>
-                    <th className="text-left px-4 py-3 font-medium text-gray-600">Характер</th>
-                    <th className="text-right px-4 py-3 font-medium text-gray-600">Км</th>
-                    <th className="text-right px-4 py-3 font-medium text-gray-600">Расход</th>
-                    <th className="text-right px-4 py-3 font-medium text-gray-600">Остаток</th>
-                    <th className="text-right px-4 py-3 font-medium text-gray-600">Заправлено</th>
-                    <th className="px-4 py-3" />
+                    <th className="text-center">Дата</th>
+                    <th className="text-center">Машина</th>
+                    <th className="text-center">Характер</th>
+                    <th className="text-left">Описание</th>
+                    <th className="text-center">Км</th>
+                    <th className="text-center">Расход</th>
+                    <th className="text-center">Остаток</th>
+                    <th className="text-center">Заправлено</th>
+                    <th className="text-center">Действия</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {trips.map((t) => (
-                    <tr key={t.id} className="hover:bg-gray-50">
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        {format(parseISO(t.trip_date), 'dd.MM.yyyy')}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap font-medium">{t.plate}</td>
-                      <td className="px-4 py-3 max-w-[200px] truncate" title={t.work_description}>
-                        {t.work_description}
-                      </td>
-                      <td className="px-4 py-3 text-right">{t.distance}</td>
-                      <td className="px-4 py-3 text-right">
-                        {t.fuel_used != null ? Number(t.fuel_used).toFixed(2) : '—'}
-                      </td>
-                      <td className="px-4 py-3 text-right font-medium">
-                        {t.fuel_left != null ? Number(t.fuel_left).toFixed(2) : '—'}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {t.fuel_filled > 0 ? Number(t.fuel_filled).toFixed(2) : '—'}
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        {canEditTrip(t) && (
-                          <button
-                            className="p-2 rounded-lg hover:bg-gray-100 text-gray-600"
-                            onClick={() => openEdit(t)}
-                            title="Редактировать"
-                          >
-                            <Pencil size={16} />
-                          </button>
-                        )}
-                        {canEditTrip(t) && (
-                          <button
-                            className="p-2 rounded-lg hover:bg-primary-50 text-primary-600"
-                            onClick={() => deleteTrip(t)}
-                            title="Удалить выезд"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                <tbody>
+                  {trips.map((t, i) => {
+                    const kind = tripKind(t.work_description)
+                    const zebra = i % 2 === 1 ? 'zebra-row' : ''
+                    const leftNeg = Number(t.fuel_left ?? 0) < 0
+                    return (
+                      <tr
+                        key={t.id}
+                        className={`row-animate ${zebra}`}
+                        style={{ animationDelay: `${i * 30}ms` }}
+                      >
+                        <td className="text-center tabular-nums">
+                          {format(parseISO(t.trip_date), 'dd.MM.yyyy')}
+                        </td>
+                        <td className="text-center font-semibold">{t.plate}</td>
+                        <td className="text-center">
+                          <span className={`badge ${kind.cls}`}>{kind.label}</span>
+                        </td>
+                        <td className="text-left max-w-[240px] truncate" title={t.work_description}>
+                          {t.work_description}
+                        </td>
+                        <td className="text-center tabular-nums font-semibold">
+                          {t.distance ? t.distance : '—'}
+                        </td>
+                        <td className="text-center tabular-nums value-used">
+                          {t.fuel_used != null ? Number(t.fuel_used).toFixed(2) : '—'}
+                        </td>
+                        <td className={`text-center tabular-nums font-bold ${leftNeg ? 'value-left-negative' : 'value-left-positive'}`}>
+                          {t.fuel_left != null ? Number(t.fuel_left).toFixed(2) : '—'}
+                        </td>
+                        <td className="text-center tabular-nums value-filled">
+                          {t.fuel_filled > 0 ? Number(t.fuel_filled).toFixed(2) : '—'}
+                        </td>
+                        <td className="text-center">
+                          <div className="flex justify-center gap-1">
+                            {canEditTrip(t) && (
+                              <button
+                                className="p-2 rounded-lg hover:bg-gray-100 text-gray-600"
+                                onClick={() => openEdit(t)}
+                                title="Редактировать"
+                              >
+                                <Pencil size={16} />
+                              </button>
+                            )}
+                            {canEditTrip(t) && (
+                              <button
+                                className="p-2 rounded-lg hover:bg-primary-50 text-primary-600"
+                                onClick={() => deleteTrip(t)}
+                                title="Удалить выезд"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -430,8 +471,8 @@ export default function TripsJournalPage() {
         )}
 
         {totalPages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-200 bg-gray-50">
-            <span className="text-sm text-gray-600">
+          <div className="flex items-center justify-between px-4 py-3 border-t-2 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-[#2a2421]">
+            <span className="text-sm text-gray-600 tabular-nums">
               {totalCount} записей · стр. {page + 1} из {totalPages}
             </span>
             <div className="flex gap-2">
@@ -558,7 +599,7 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: 're
         : 'bg-gray-100 text-gray-800'
   return (
     <div className={`rounded-xl px-2 py-2.5 text-center ${c}`}>
-      <div className="text-xl font-extrabold leading-none">{value}</div>
+      <div className="text-xl font-extrabold leading-none tabular-nums">{value}</div>
       <div className="text-[10px] font-semibold uppercase tracking-wide opacity-70 mt-1.5">{label}</div>
     </div>
   )
