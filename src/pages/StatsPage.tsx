@@ -686,14 +686,12 @@ export default function StatsPage() {
   const totalLeft = totalDiesel + totalPetrol
 
   // НОВЫЕ МЕТРИКИ
-  const dieselShare = totalUsed > 0 ? (fuelSplit.diesel.used / totalUsed) * 100 : 0
   const avgConsumption = activeVehicles > 0 ? totalUsed / activeVehicles : 0
   const balance = totalFilled - totalUsed
   const balancePct = totalFilled > 0 ? Math.min(100, (totalUsed / totalFilled) * 100) : 0
   const tankPct = totalCapacity > 0 ? Math.min(100, (totalLeft / totalCapacity) * 100) : 0
   const activePct = vehRows.length > 0 ? Math.min(100, (activeVehicles / vehRows.length) * 100) : 0
   const usedDelta = prevTotals.used > 0 ? ((totalUsed - prevTotals.used) / prevTotals.used) * 100 : null
-  const filledDelta = prevTotals.filled > 0 ? ((totalFilled - prevTotals.filled) / prevTotals.filled) * 100 : null
 
   const rangeLabel = `${format(from, 'd MMM', { locale: ru })} — ${format(to, 'd MMM yyyy', { locale: ru })}`
 
