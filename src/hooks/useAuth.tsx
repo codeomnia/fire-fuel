@@ -127,7 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signOut,
     isAdmin: profile?.role === 'admin',
     isChief: profile?.role === 'chief',
-    isDriver: profile?.role === 'driver',
+    isDriver: profile?.role === 'driver' // Сотрудник,
     canViewStats: ['admin', 'upo_chief', 'chief', 'deputy', 'driver'].includes(profile?.role ?? ''),
     profileError,
     refreshProfile,
