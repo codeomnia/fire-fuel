@@ -243,6 +243,7 @@ export default function TripEntryPage() {
               onCancelEdit={() => setEditingTrip(null)}
               onAddShiftDuty={handleAddShiftDuty}
               onChangeMonth={changeMonth}
+              eligibleCount={vehicles.filter((v) => (v.shift_minutes ?? 0) > 0).length}
             />
           </div>
 
