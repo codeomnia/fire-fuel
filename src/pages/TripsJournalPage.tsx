@@ -382,8 +382,8 @@ export default function TripsJournalPage() {
                     </div>
                     {t.fuel_filled > 0 && (
                       <div className="inline-flex rounded-full bg-sky-50 text-sky-700 text-sm font-bold px-3 py-1">
-                        Заправлено +{Number(t.fuel_filled).toFixed(2)} л
-                      </div>
+  Заправлено +{Number(t.fuel_filled).toFixed(3)} л
+</div>
                     )}
                   </div>
                 )
@@ -437,8 +437,8 @@ export default function TripsJournalPage() {
                           {t.fuel_left != null ? Number(t.fuel_left).toFixed(2) : '—'}
                         </td>
                         <td className="text-center tabular-nums value-filled">
-                          {t.fuel_filled > 0 ? Number(t.fuel_filled).toFixed(2) : '—'}
-                        </td>
+  {t.fuel_filled > 0 ? Number(t.fuel_filled).toFixed(3) : '—'}
+</td>
                         <td className="text-center">
                           <div className="flex justify-center gap-1">
                             {canEditTrip(t) && (
