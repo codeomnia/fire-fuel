@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { AlertCircle, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
+import { AlertCircle, CalendarCheck, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import type { MonthOpeningSave, Vehicle, VehicleCard, VehicleCardTrip } from '@/types/database'
@@ -370,6 +370,14 @@ export default function TripEntryPage() {
           >
             <RefreshCw size={17} className={loadingCards ? 'animate-spin' : ''} />
           </button>
+          <button
+            type="button"
+            className="btn-primary !min-h-[44px] !px-3"
+            onClick={handleAddShiftDuty}
+            title="Проставить смену караула на сегодня для всех машин"
+          >
+            <CalendarCheck size={17} />
+          </button>
         </div>
       </div>
 
@@ -419,7 +427,6 @@ export default function TripEntryPage() {
             busy={saving}
             onSubmit={handleSubmit}
             onCancelEdit={() => setEditingTrip(null)}
-            onAddShiftDuty={handleAddShiftDuty}
           />
 
           <VehicleTripsTable
