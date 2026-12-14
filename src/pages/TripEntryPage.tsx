@@ -9,7 +9,6 @@ import VehicleTabs from '@/components/vehicle/VehicleTabs'
 import VehicleCardHeader from '@/components/vehicle/VehicleCardHeader'
 import VehicleTripsTable from '@/components/vehicle/VehicleTripsTable'
 import TripForm, { type TripPayload } from '@/components/vehicle/TripForm'
-import BatchShiftModal from '@/components/vehicle/BatchShiftModal'
 import { currentMonth, fmtNum, loadVehicleCards, monthLabel, saveMonthOpening, shiftMonth, type RpcError } from '@/lib/vehicleCard'
 
 function errorText(message: string): string {
@@ -48,7 +47,6 @@ export default function TripEntryPage() {
   const [editingTrip, setEditingTrip] = useState<VehicleCardTrip | null>(null)
   const [justSavedId, setJustSavedId] = useState<string | null>(null)
   const [formToken, setFormToken] = useState(0)
-  const [batchShiftOpen, setBatchShiftOpen] = useState(false)
 
   useEffect(() => {
     if (!profile) return
@@ -196,7 +194,7 @@ export default function TripEntryPage() {
     await reloadCards()
   }
 
-  const handleBatchShift = async (dates: string[], shiftMinutes: number) => {
+    const handleBatchShift = async (dates: string[], shiftMinutes: number) => {
     if (!activeVehicle) return
     setSaving(true)
     let created = 0; let failed = 0
