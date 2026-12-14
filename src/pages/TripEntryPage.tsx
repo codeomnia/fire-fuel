@@ -151,7 +151,30 @@ export default function TripEntryPage() {
     setFormToken((t) => t + 1)
     await reloadCards()
   }
+  const handleAddShiftDuty = async () => {
+    const today = new Date().toISOString().split('T')[0]
+    const todayFormatted = new Date().toLocaleDateString('ru-RU')
 
+    const eligible = vehicles.filter((v) => (v.shift_minutes ?? 0) > 0)
+    const skipped = vehicles.length - eligible.length
+
+    if (!window.confirm(`Создать смену на ${todayFormatted} для ${eligible.length} машин (${skipped} легковых пропущено)?`)) {
+      return
+    }
+
+    const { data, error } = await supabase.rpc('bulk_shift_duty', {
+      p_vehicle_ids: vehicles.map((v) => v.id),
+      p_trip_date: today,
+    })
+
+    if (error) {
+      toast.error(`Ошибка: ${error.message}`)
+      return
+    }
+
+    toast.success(`Создано: ${data.created} · Пропущено: ${data.skipped}`)
+    await reloadCards()
+  }
   const handleSaveOpening = async (payload: MonthOpeningSave) => {
     if (!activeVehicle) return
     const next: MonthOpeningSave = { ...payload }
