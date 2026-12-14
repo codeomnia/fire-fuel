@@ -441,4 +441,4 @@ export default function TripEntryPage() {
       )}
     </div>
   )
-}b
+}
