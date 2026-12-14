@@ -227,9 +227,7 @@ export default function TripEntryPage() {
   )
 
   const trips = activeCard?.trips ?? []
-  const existingShiftDates = trips.filter((t) => t.work_description === 'Смена караула').map((t) => t.trip_date)
-
-  return (
+   return (
     <div className="space-y-3">
       {/* Чистый верх: только заголовок */}
       <div className="flex items-center justify-between">
@@ -266,7 +264,7 @@ export default function TripEntryPage() {
               busy={saving}
               onSubmit={handleSubmit}
               onCancelEdit={() => setEditingTrip(null)}
-              onOpenBatchShift={() => setBatchShiftOpen(true)}
+              onAddShiftDuty={handleAddShiftDuty}
               onChangeMonth={changeMonth}
             />
           </div>
@@ -283,18 +281,7 @@ export default function TripEntryPage() {
         </>
       )}
 
-      {batchShiftOpen && activeVehicle && (
-        <BatchShiftModal
-          vehicle={activeVehicle}
-          month={month}
-          existingShiftDates={existingShiftDates}
-          onClose={() => setBatchShiftOpen(false)}
-          onConfirm={handleBatchShift}
-          busy={saving}
-        />
-      )}
-
-      {/* Spacer под фиксированное мобильное нижнее меню */}
+           {/* Spacer под фиксированное мобильное нижнее меню */}
       <div aria-hidden className="h-24 md:hidden" />
     </div>
   )
