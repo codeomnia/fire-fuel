@@ -50,7 +50,7 @@ type Props = {
   busy: boolean
   onSubmit: (payload: TripPayload) => Promise<void>
   onCancelEdit: () => void
-  onOpenBatchShift?: () => void
+  onAddShiftDuty?: () => Promise<void>
   onChangeMonth?: (month: string) => void
 }
 
@@ -102,7 +102,7 @@ export default function TripForm({
   busy,
   onSubmit,
   onCancelEdit,
-  onOpenBatchShift,
+  onAddShiftDuty,
   onChangeMonth,
 }: Props) {
   const { decimals, toggle } = usePrecision()
@@ -324,12 +324,17 @@ export default function TripForm({
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {onOpenBatchShift && !editing && (
-              <button type="button" onClick={onOpenBatchShift} className="inline-flex items-center gap-1.5 min-h-[38px] rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition">
-                <Zap size={14} />
-                Смены на месяц
-              </button>
-            )}
+           {onAddShiftDuty && !editing && (
+  <button
+    type="button"
+    onClick={onAddShiftDuty}
+    className="inline-flex items-center gap-1.5 min-h-[38px] rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition"
+    title="Создаст запись «Смена караула» на сегодня для всех ваших машин. Уже проставленные смены и легковые без нормы пропускаются."
+  >
+    <Zap size={14} />
+    Смена караула на сегодня
+  </button>
+)}
             {editing && (
               <button type="button" className="btn-secondary !min-h-[38px] !py-1.5 !text-sm" onClick={onCancelEdit}>
                 <X size={14} /> Отмена
