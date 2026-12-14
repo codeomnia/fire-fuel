@@ -51,6 +51,7 @@ type Props = {
   onSubmit: (payload: TripPayload) => Promise<void>
   onCancelEdit: () => void
   onAddShiftDuty?: () => Promise<void>
+  eligibleCount?: number
   onChangeMonth?: (month: string) => void
 }
 
@@ -103,6 +104,7 @@ export default function TripForm({
   onSubmit,
   onCancelEdit,
   onAddShiftDuty,
+  eligibleCount,
   onChangeMonth,
 }: Props) {
   const { decimals, toggle } = usePrecision()
@@ -324,17 +326,22 @@ export default function TripForm({
             </div>
           </div>
           <div className="flex items-center gap-2">
-           {onAddShiftDuty && !editing && (
-  <button
-    type="button"
-    onClick={onAddShiftDuty}
-    className="inline-flex items-center gap-1.5 min-h-[38px] rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition"
-    title="Создаст запись «Смена караула» на сегодня для всех ваших машин. Уже проставленные смены и легковые без нормы пропускаются."
-  >
-    <Zap size={14} />
-    Смена караула на сегодня
-  </button>
-)}
+            {onAddShiftDuty && !editing && (
+              <button
+                type="button"
+                onClick={onAddShiftDuty}
+                className="inline-flex items-center gap-2 min-h-[42px] rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-4 py-2 text-sm font-bold text-white shadow-md hover:shadow-lg hover:from-amber-500 hover:to-orange-600 active:scale-95 transition"
+                title="Создаст запись «Смена караула» на сегодня для всех ваших машин. Уже проставленные смены и легковые без нормы пропускаются."
+              >
+                <Zap size={16} />
+                Смена на сегодня
+                {eligibleCount !== undefined && (
+                  <span className="ml-1 rounded-full bg-white/30 px-2 py-0.5 text-xs font-bold">
+                    {eligibleCount}
+                  </span>
+                )}
+              </button>
+            )}
             {editing && (
               <button type="button" className="btn-secondary !min-h-[38px] !py-1.5 !text-sm" onClick={onCancelEdit}>
                 <X size={14} /> Отмена
