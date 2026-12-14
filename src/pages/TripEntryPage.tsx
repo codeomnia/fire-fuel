@@ -194,29 +194,6 @@ export default function TripEntryPage() {
     await reloadCards()
   }
 
-    const handleBatchShift = async (dates: string[], shiftMinutes: number) => {
-    if (!activeVehicle) return
-    setSaving(true)
-    let created = 0; let failed = 0
-    for (const date of dates) {
-      const { error } = await supabase.from('trips').insert({
-        vehicle_id: activeVehicle.id,
-        trip_date: date,
-        work_description: 'Смена караула',
-        city_km: 0, highway_km: 0, pump_min: 0, no_pump_min: 0,
-        shift_duty_min: shiftMinutes, fuel_filled: 0,
-        created_by: user?.id ?? null,
-      })
-      if (error) failed++; else created++
-    }
-    setSaving(false)
-    if (created > 0) toast.success(`Создано смен: ${created}${failed > 0 ? `, ошибок: ${failed}` : ''}`)
-    else toast.error('Не удалось создать смены')
-    setBatchShiftOpen(false)
-    setFormToken((t) => t + 1)
-    await reloadCards()
-  }
-
   if (loadingVehicles) return <div className="flex justify-center py-12"><div className="h-10 w-10 animate-spin rounded-full border-4 border-primary-200 border-t-primary-700" /></div>
   if (vehicles.length === 0) return (
     <div className="card py-12 text-center">
