@@ -44,6 +44,7 @@ export default function TripEntryPage() {
   const [saving, setSaving] = useState(false)
   const [editingTrip, setEditingTrip] = useState<VehicleCardTrip | null>(null)
   const [formToken, setFormToken] = useState(0)
+  const [justSavedId, setJustSavedId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!profile) return
@@ -160,7 +161,7 @@ export default function TripEntryPage() {
     }
 
     let message: string | null = null
-    let saved: { fuel_used: number | null; fuel_left: number | null } | null = null
+    let saved: { id?: string; fuel_used: number | null; fuel_left: number | null } | null = null
 
     if (editingTrip) {
       const { data, error } = await supabase
@@ -172,7 +173,7 @@ export default function TripEntryPage() {
           fuel_used_reason: null,
         })
         .eq('id', editingTrip.id)
-        .select('fuel_used, fuel_left')
+        .select('id, fuel_used, fuel_left')
         .maybeSingle()
       message = error ? error.message : null
       saved = data
@@ -180,7 +181,7 @@ export default function TripEntryPage() {
       const { data, error } = await supabase
         .from('trips')
         .insert({ ...body, created_by: user?.id ?? null })
-        .select('fuel_used, fuel_left')
+        .select('id, fuel_used, fuel_left')
         .single()
       message = error ? error.message : null
       saved = data
@@ -198,6 +199,7 @@ export default function TripEntryPage() {
       `Выезд сохранён. Расход: ${fmtNum(saved?.fuel_used ?? 0)} л, остаток: ${fmtNum(saved?.fuel_left ?? 0)} л`
     )
     setEditingTrip(null)
+    if (saved?.id) setJustSavedId(saved.id)
     setFormToken((t) => t + 1)
     await reloadCards()
   }
@@ -436,6 +438,8 @@ export default function TripEntryPage() {
               window.scrollTo({ top: 0, behavior: 'smooth' })
             }}
             onDelete={handleDelete}
+            editingId={editingTrip?.id ?? null}
+            justSavedId={justSavedId}
           />
         </>
       )}
