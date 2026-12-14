@@ -370,14 +370,6 @@ export default function TripEntryPage() {
           >
             <RefreshCw size={17} className={loadingCards ? 'animate-spin' : ''} />
           </button>
-          <button
-            type="button"
-            className="btn-primary !min-h-[44px] !px-3"
-            onClick={handleAddShiftDuty}
-            title="Проставить смену караула на сегодня для всех машин"
-          >
-            <CalendarCheck size={17} />
-          </button>
         </div>
       </div>
 
@@ -427,6 +419,7 @@ export default function TripEntryPage() {
             busy={saving}
             onSubmit={handleSubmit}
             onCancelEdit={() => setEditingTrip(null)}
+            onAddShiftDuty={handleAddShiftDuty}
           />
 
           <VehicleTripsTable
