@@ -192,7 +192,6 @@ export default function TripForm({
   const totalKm = num(cityKm) + num(highwayKm)
   const usedVal = preview?.fuelUsed ?? 0
   const startVal = num(startFuel)
-  // БЕЗ округления — как в БД (NUMERIC без ограничений)
   const calcLeft = startVal + num(filled) - usedVal
   const odoStartNum = parseFloat(odoStart)
   const odoEndNum = parseFloat(odometer)
@@ -274,32 +273,6 @@ export default function TripForm({
         )}
       </div>
 
-      {/* Блок быстрого заполнения — только в режиме "Новый выезд" */}
-      {!editing && onAddShiftDuty && canEdit && (
-        <div className="rounded-xl border-2 border-dashed border-primary-300 bg-primary-50 p-4 dark:border-[#5a2523] dark:bg-[#351615]">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="flex-1">
-              <div className="flex items-center gap-2 text-sm font-bold text-primary-900 dark:text-[#ffd4cc]">
-                <CalendarCheck size={18} />
-                Быстрое заполнение
-              </div>
-              <p className="mt-1 text-xs text-gray-600 dark:text-[#b3a49e]">
-                Автоматически создаст запись «Смена караула» на сегодня для всех машин вашего подразделения.
-                Удобно в начале рабочего дня.
-              </p>
-            </div>
-            <button
-              type="button"
-              className="btn-primary !min-h-[44px] whitespace-nowrap"
-              onClick={onAddShiftDuty}
-            >
-              <CalendarCheck size={18} />
-              Проставить смену караула на сегодня
-            </button>
-          </div>
-        </div>
-      )}
-
       {card && (
         <p className="text-xs text-gray-500 dark:text-[#b3a49e]">
           За {monthLabel(month)} по этой машине: выездов {card.trips_count} · расход {fmt(card.used_total)} л ·
@@ -351,7 +324,7 @@ export default function TripForm({
 
       <div>
         <label className="label">Пройдено км.</label>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-4 gap-3">
           <div>
             <input
               type="number"
@@ -461,7 +434,7 @@ export default function TripForm({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-4 gap-3">
         <div>
           <label className="label">Спидометр в начале</label>
           <input
@@ -642,6 +615,31 @@ export default function TripForm({
           <p className="mt-1.5 text-sm text-gray-500 dark:text-[#b3a49e]">
             По расчёту: {fmt(calcLeft)} л. Следующие выезды будут считаться от введённого остатка.
           </p>
+        </div>
+      )}
+
+      {!editing && onAddShiftDuty && canEdit && (
+        <div className="rounded-xl border-2 border-dashed border-primary-300 bg-primary-50 p-4 dark:border-[#5a2523] dark:bg-[#351615]">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex-1">
+              <div className="flex items-center gap-2 text-sm font-bold text-primary-900 dark:text-[#ffd4cc]">
+                <CalendarCheck size={18} />
+                Быстрое заполнение
+              </div>
+              <p className="mt-1 text-xs text-gray-600 dark:text-[#b3a49e]">
+                Автоматически создаст запись «Смена караула» на сегодня для всех машин вашего подразделения.
+                Удобно в начале рабочего дня.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn-primary !min-h-[44px] whitespace-nowrap"
+              onClick={onAddShiftDuty}
+            >
+              <CalendarCheck size={18} />
+              Проставить смену караула на сегодня
+            </button>
+          </div>
         </div>
       )}
 
