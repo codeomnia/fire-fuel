@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, CalendarCheck, Clock, Fuel, Save, X } from 'lucide-react'
+import { AlertCircle, Clock, Fuel, Save, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Season, Vehicle, VehicleCard, VehicleCardTrip } from '@/types/database'
 import { fetchPreviousState, monthLabel, seasonLabel, seasonOf } from '@/lib/vehicleCard'
@@ -34,7 +34,6 @@ type Props = {
   busy: boolean
   onSubmit: (payload: TripPayload) => Promise<void>
   onCancelEdit: () => void
-  onAddShiftDuty?: () => Promise<void>
 }
 
 const num = (v: string) => {
@@ -68,7 +67,6 @@ export default function TripForm({
   busy,
   onSubmit,
   onCancelEdit,
-  onAddShiftDuty,
 }: Props) {
   const { fmt } = usePrecision()
 
@@ -192,7 +190,7 @@ export default function TripForm({
   const totalKm = num(cityKm) + num(highwayKm)
   const usedVal = preview?.fuelUsed ?? 0
   const startVal = num(startFuel)
-  const calcLeft = startVal + num(filled) - usedVal
+  const calcLeft = Math.round((startVal + num(filled) - usedVal) * 100) / 100
   const odoStartNum = parseFloat(odoStart)
   const odoEndNum = parseFloat(odometer)
   const odoError = !Number.isNaN(odoStartNum) && !Number.isNaN(odoEndNum) && odoEndNum < odoStartNum
@@ -205,7 +203,7 @@ export default function TripForm({
     if (distanceByOdo > 2000) w.push(`Очень большой пробег за выезд (${distanceByOdo.toFixed(0)} км).`)
     const mins = num(pumpMin) + num(noPumpMin) + num(shiftMin)
     if (mins > 600) w.push(`Слишком много минут (${mins}).`)
-    if (calcLeft < 0) w.push(`Расход больше топлива: остаток уйдёт в минус (${calcLeft.toFixed(3)} л).`)
+    if (calcLeft < 0) w.push(`Расход больше топлива: остаток уйдёт в минус (${calcLeft.toFixed(2)} л).`)
     if (preview && !preview.orderId && (totalKm > 0 || mins > 0))
       w.push('Не найден приказ/норма для этой машины на дату — расход может быть 0.')
     if (seasonOverride && seasonOverride !== seasonOf(date))
@@ -324,7 +322,7 @@ export default function TripForm({
 
       <div>
         <label className="label">Пройдено км.</label>
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div>
             <input
               type="number"
@@ -434,7 +432,7 @@ export default function TripForm({
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div>
           <label className="label">Спидометр в начале</label>
           <input
@@ -615,31 +613,6 @@ export default function TripForm({
           <p className="mt-1.5 text-sm text-gray-500 dark:text-[#b3a49e]">
             По расчёту: {fmt(calcLeft)} л. Следующие выезды будут считаться от введённого остатка.
           </p>
-        </div>
-      )}
-
-      {!editing && onAddShiftDuty && canEdit && (
-        <div className="rounded-xl border-2 border-dashed border-primary-300 bg-primary-50 p-4 dark:border-[#5a2523] dark:bg-[#351615]">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="flex-1">
-              <div className="flex items-center gap-2 text-sm font-bold text-primary-900 dark:text-[#ffd4cc]">
-                <CalendarCheck size={18} />
-                Быстрое заполнение
-              </div>
-              <p className="mt-1 text-xs text-gray-600 dark:text-[#b3a49e]">
-                Автоматически создаст запись «Смена караула» на сегодня для всех машин вашего подразделения.
-                Удобно в начале рабочего дня.
-              </p>
-            </div>
-            <button
-              type="button"
-              className="btn-primary !min-h-[44px] whitespace-nowrap"
-              onClick={onAddShiftDuty}
-            >
-              <CalendarCheck size={18} />
-              Проставить смену караула на сегодня
-            </button>
-          </div>
         </div>
       )}
 
