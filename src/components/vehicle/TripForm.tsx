@@ -192,6 +192,7 @@ export default function TripForm({
   const totalKm = num(cityKm) + num(highwayKm)
   const usedVal = preview?.fuelUsed ?? 0
   const startVal = num(startFuel)
+  // БЕЗ округления — как в БД (NUMERIC без ограничений)
   const calcLeft = startVal + num(filled) - usedVal
   const odoStartNum = parseFloat(odoStart)
   const odoEndNum = parseFloat(odometer)
@@ -205,7 +206,7 @@ export default function TripForm({
     if (distanceByOdo > 2000) w.push(`Очень большой пробег за выезд (${distanceByOdo.toFixed(0)} км).`)
     const mins = num(pumpMin) + num(noPumpMin) + num(shiftMin)
     if (mins > 600) w.push(`Слишком много минут (${mins}).`)
-    if (calcLeft < 0) w.push(`Расход больше топлива: остаток уйдёт в минус (${calcLeft.toFixed(2)} л).`)
+    if (calcLeft < 0) w.push(`Расход больше топлива: остаток уйдёт в минус (${calcLeft.toFixed(3)} л).`)
     if (preview && !preview.orderId && (totalKm > 0 || mins > 0))
       w.push('Не найден приказ/норма для этой машины на дату — расход может быть 0.')
     if (seasonOverride && seasonOverride !== seasonOf(date))
@@ -273,6 +274,7 @@ export default function TripForm({
         )}
       </div>
 
+      {/* Блок быстрого заполнения — только в режиме "Новый выезд" */}
       {!editing && onAddShiftDuty && canEdit && (
         <div className="rounded-xl border-2 border-dashed border-primary-300 bg-primary-50 p-4 dark:border-[#5a2523] dark:bg-[#351615]">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
