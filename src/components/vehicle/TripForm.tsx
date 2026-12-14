@@ -7,6 +7,7 @@ import { usePrecision } from '@/hooks/usePrecision'
 
 const WORK_PRESETS = [
   { id: 'shift', label: 'Смена караула', autoFill: true, icon: '🔄' },
+  { id: 'fuel', label: 'Заправка', autoFill: false, icon: '⛽' },
   { id: 'fire', label: 'Пожар', autoFill: false, icon: '🔥' },
   { id: 'ptu', label: 'ПТУ', autoFill: false, icon: '📋' },
   { id: 'training', label: 'Занятия', autoFill: false, icon: '🎓' },
@@ -16,6 +17,7 @@ const WORK_PRESETS = [
 
 const PRESET_LABELS: Record<string, string> = {
   shift: 'Смена караула',
+  fuel: 'Заправка',
   fire: 'Пожар',
   ptu: 'ПТУ',
   training: 'Занятия',
