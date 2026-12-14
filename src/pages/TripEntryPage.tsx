@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { AlertCircle, CalendarCheck, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
+import { AlertCircle, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import type { MonthOpeningSave, Vehicle, VehicleCard, VehicleCardTrip } from '@/types/database'
