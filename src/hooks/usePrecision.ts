@@ -9,6 +9,7 @@ export function usePrecision() {
     if (typeof window === 'undefined') return 3
     const saved = localStorage.getItem(STORAGE_KEY)
     if (saved === 'auto') return 'auto'
+    if (saved === null) return 3
     const n = parseInt(saved, 10)
     return (n === 2 || n === 3) ? n : 3
   })
@@ -36,7 +37,6 @@ export function usePrecision() {
       })
     }
     if (mode === 'auto') {
-      // Показывать все значащие знаки, до 6
       return n.toLocaleString('ru-RU', {
         minimumFractionDigits: 0,
         maximumFractionDigits: 6,
