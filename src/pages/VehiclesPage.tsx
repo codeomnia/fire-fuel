@@ -79,29 +79,38 @@ export default function VehiclesPage() {
 
     if (isAdmin) {
       setLoadingNorms(true)
-      const { data } = await supabase
-        .from('fuel_norms')
-        .select('work_type, norm, season')
-        .eq('vehicle_id', v.id)
-        .is('order_id', null)
-      setLoadingNorms(false)
-      
-      if (data) {
-        const norms = data as { work_type: string; norm: number; season: string | null }[]
-        
+      // Нормы читаем прямо из приказов 2026 года (зима/лето) —
+      // они единый источник для расчёта, расхождений не бывает.
+      const ordersRes = await supabase
+        .from('fuel_orders')
+        .select('id, season')
+        .like('order_number', '2026-%')
+      const orders = (ordersRes.data as { id: string; season: string }[]) || []
+      const orderIds = orders.map((o) => o.id)
+
+      if (orderIds.length > 0) {
+        const { data } = await supabase
+          .from('fuel_norms')
+          .select('work_type, norm, order_id')
+          .eq('vehicle_id', v.id)
+          .in('order_id', orderIds)
+        const norms = (data as { work_type: string; norm: number; order_id: string }[]) || []
+        const seasonOrder = (season: string) => orders.find((o) => o.season === season)?.id
+        const inOrder = (workType: string, orderId?: string) =>
+          norms.find((n) => n.work_type === workType && n.order_id === orderId)?.norm
+
         // Городской цикл
-        setCityNormWinter(String(norms.find((n) => n.work_type === 'city' && n.season === 'winter')?.norm ?? ''))
-        setCityNormSummer(String(norms.find((n) => n.work_type === 'city' && n.season === 'summer')?.norm ?? ''))
-        
+        setCityNormWinter(String(inOrder('city', seasonOrder('winter')) ?? ''))
+        setCityNormSummer(String(inOrder('city', seasonOrder('summer')) ?? ''))
         // Загородный цикл
-        setHighwayNormWinter(String(norms.find((n) => n.work_type === 'highway' && n.season === 'winter')?.norm ?? ''))
-        setHighwayNormSummer(String(norms.find((n) => n.work_type === 'highway' && n.season === 'summer')?.norm ?? ''))
-        
-        // Без сезонности
-        setPumpNorm(String(norms.find((n) => n.work_type === 'pump')?.norm ?? ''))
-        setNoPumpNorm(String(norms.find((n) => n.work_type === 'no_pump')?.norm ?? ''))
-        setShiftNorm(String(norms.find((n) => n.work_type === 'shift')?.norm ?? ''))
+        setHighwayNormWinter(String(inOrder('highway', seasonOrder('winter')) ?? ''))
+        setHighwayNormSummer(String(inOrder('highway', seasonOrder('summer')) ?? ''))
+        // Без сезонности — в обоих приказах одинаково
+        setPumpNorm(String(inOrder('pump', orderIds[0]) ?? ''))
+        setNoPumpNorm(String(inOrder('no_pump', orderIds[0]) ?? ''))
+        setShiftNorm(String(inOrder('shift', orderIds[0]) ?? ''))
       }
+      setLoadingNorms(false)
     }
   }
 
@@ -125,40 +134,45 @@ export default function VehiclesPage() {
   }
 
   const savePersonalNorms = async (vehicleId: string) => {
-    const norms = [
-      // Городской цикл — Зима
-      { work_type: 'city', norm: parseFloat(cityNormWinter), unit: 'л/100км', season: 'winter' },
-      // Городской цикл — Лето
-      { work_type: 'city', norm: parseFloat(cityNormSummer), unit: 'л/100км', season: 'summer' },
-      // Загородный цикл — Зима
-      { work_type: 'highway', norm: parseFloat(highwayNormWinter), unit: 'л/100км', season: 'winter' },
-      // Загородный цикл — Лето
-      { work_type: 'highway', norm: parseFloat(highwayNormSummer), unit: 'л/100км', season: 'summer' },
-      // Без сезонности
-      { work_type: 'pump', norm: parseFloat(pumpNorm), unit: 'л/мин', season: null },
-      { work_type: 'no_pump', norm: parseFloat(noPumpNorm), unit: 'л/мин', season: null },
-      { work_type: 'shift', norm: parseFloat(shiftNorm), unit: 'л/мин', season: null },
-    ].filter((n) => !isNaN(n.norm) && n.norm > 0)
+    // Нормы пишутся прямо в приказы 2026 года (зима/лето) — единый
+    // источник для расчёта. Старые «персональные» строки (order_id IS NULL)
+    // расчётом не используются, здесь они удаляются как мусор.
+    const ordersRes = await supabase
+      .from('fuel_orders')
+      .select('id, season')
+      .like('order_number', '2026-%')
+    const orders = (ordersRes.data as { id: string; season: string }[]) || []
+    if (orders.length === 0) {
+      toast.error('Не найдены приказы 2026 года с нормами')
+      return
+    }
 
-    // Удаляем только персональные нормы (order_id IS NULL)
-    await supabase
-      .from('fuel_norms')
-      .delete()
-      .eq('vehicle_id', vehicleId)
-      .is('order_id', null)
+    // сезонные (город/загород) и бессезонные нормы — в каждый приказ
+    const prepared = orders.flatMap((o) => {
+      const list = [
+        { order_id: o.id, vehicle_id: vehicleId, work_type: 'city',
+          norm: parseFloat(o.season === 'winter' ? cityNormWinter : cityNormSummer), unit: 'л/100км' },
+        { order_id: o.id, vehicle_id: vehicleId, work_type: 'highway',
+          norm: parseFloat(o.season === 'winter' ? highwayNormWinter : highwayNormSummer), unit: 'л/100км' },
+      ]
+      for (const [wt, val] of [['pump', pumpNorm], ['no_pump', noPumpNorm], ['shift', shiftNorm]] as const) {
+        const num = parseFloat(val)
+        if (!isNaN(num) && num > 0) list.push({ order_id: o.id, vehicle_id: vehicleId, work_type: wt, norm: num, unit: 'л/мин' })
+      }
+      return list
+    }).filter((r) => !isNaN(r.norm) && r.norm > 0)
 
-    if (norms.length > 0) {
-      const { error } = await supabase.from('fuel_norms').insert(
-        norms.map((n) => ({
-          vehicle_id: vehicleId,
-          work_type: n.work_type,
-          norm: n.norm,
-          unit: n.unit,
-          season: n.season,
-          order_id: null,
-        }))
-      )
-      if (error) console.error('Ошибка сохранения норм:', error)
+    // Мусорные «персональные» строки (если когда-то создались).
+    await supabase.from('fuel_norms').delete().eq('vehicle_id', vehicleId).is('order_id', null)
+
+    if (prepared.length > 0) {
+      const { error } = await supabase
+        .from('fuel_norms')
+        .upsert(prepared, { onConflict: 'order_id,vehicle_id,work_type' })
+      if (error) {
+        toast.error('Ошибка сохранения норм: ' + error.message)
+        return
+      }
     }
   }
 
@@ -240,8 +254,8 @@ export default function VehiclesPage() {
         onClick={async () => {
           if (!window.confirm(
             'Пересчитать расход и остатки для ВСЕХ выездов по актуальным нормам?\n\n' +
-            '• Будут использованы сезонные нормы (зима/лето)\n' +
-            '• Приоритет: нормы приказа > персональные нормы\n' +
+            '• Будут использованы сезонные нормы (зима/лето) из приказов 2026 года\n' +
+            '• Город — по городскому циклу, загород — по загородному\n' +
             '• Операция необратима (старые значения будут перезаписаны)\n\n' +
             'Продолжить?'
           )) return
@@ -439,11 +453,13 @@ export default function VehiclesPage() {
               {isAdmin && (
                 <div className="border-t border-gray-200 pt-4 dark:border-[#332c29]">
                   <div className="text-sm font-semibold text-gray-700 dark:text-[#f1e9e5] mb-1">
-                    Персональные нормы расхода
+                    Нормы приказа 2026 года
+                    <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-600 dark:bg-[#2b2521] dark:text-[#b3a49e]">город / загород, зима / лето</span>
                     {loadingNorms && <span className="ml-2 text-xs text-gray-500">загрузка...</span>}
                   </div>
                   <p className="text-[11px] text-gray-500 mb-3">
-                    Если заполнены — переопределяют нормы приказа для этой машины. Пустые поля = берётся из приказа.
+                    Значения читаются и сохраняются прямо в приказы 2026 года (зима/лето) — это единый источник для расчёта.
+                    Меняйте их только при подтверждённом отличии машины от официального «Расчёта норм ГСМ на 2026 год».
                     <br />
                     <span className="text-blue-600 dark:text-blue-400 font-semibold">При сохранении все выезды с начала месяца будут пересчитаны.</span>
                   </p>
