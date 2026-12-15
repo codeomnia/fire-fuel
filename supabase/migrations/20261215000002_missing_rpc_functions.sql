@@ -14,7 +14,8 @@
 -- на указанную дату: пробег 0, минуты смены = shift_minutes машины,
 -- спидометр не меняется. Машины без нормы смены и уже имеющиеся
 -- смены на эту дату пропускаются.
-CREATE OR REPLACE FUNCTION bulk_shift_duty(
+DROP FUNCTION IF EXISTS bulk_shift_duty(UUID[], DATE);
+CREATE FUNCTION bulk_shift_duty(
     p_vehicle_ids UUID[],
     p_trip_date DATE
 )
@@ -91,7 +92,8 @@ GRANT EXECUTE ON FUNCTION bulk_shift_duty(UUID[], DATE) TO authenticated;
 -- ---------- 2. Пересчёт выездов одной машины ----------
 -- Обёртка над recalculate_vehicle_trips_from: возвращает число
 -- пересчитанных выездов.
-CREATE OR REPLACE FUNCTION recalculate_trips_for_vehicle(
+DROP FUNCTION IF EXISTS recalculate_trips_for_vehicle(UUID, DATE);
+CREATE FUNCTION recalculate_trips_for_vehicle(
     p_vehicle_id UUID,
     p_from_date DATE
 )
@@ -114,7 +116,8 @@ GRANT EXECUTE ON FUNCTION recalculate_trips_for_vehicle(UUID, DATE) TO authentic
 
 -- ---------- 3. Пересчёт выездов всех машин ----------
 -- Возвращает jsonb с числом машин и выездов, как ждёт VehiclesPage.
-CREATE OR REPLACE FUNCTION recalculate_all_trips()
+DROP FUNCTION IF EXISTS recalculate_all_trips();
+CREATE FUNCTION recalculate_all_trips()
 RETURNS JSONB
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
