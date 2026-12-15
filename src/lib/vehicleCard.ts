@@ -61,6 +61,42 @@ export function fmtDate(value: string): string {
   return d && m && y ? `${d}.${m}.${y}` : value
 }
 
+/** Точность ручного ввода и показа чисел в карточке. */
+export type InputPrecision = 2 | 3
+
+const PRECISION_KEY = 'fire-fuel.input-precision'
+
+export function parsePrecision(value: string | null): InputPrecision | null {
+  if (value === '2') return 2
+  if (value === '3') return 3
+  return null
+}
+
+export function loadPrecision(): InputPrecision {
+  if (typeof window === 'undefined') return 2
+  try {
+    return window.localStorage.getItem(PRECISION_KEY) === '3' ? 3 : 2
+  } catch {
+    return 2
+  }
+}
+
+export function savePrecision(precision: InputPrecision): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(PRECISION_KEY, String(precision))
+  } catch {
+    /* приватный режим — настройка просто не запомнится */
+  }
+}
+
+/** Округление ручного ввода до выбранной точности. */
+export function roundTo(value: number, precision: InputPrecision): number {
+  if (!Number.isFinite(value)) return 0
+  const factor = precision === 3 ? 1000 : 100
+  return Math.round((value + 1e-9) * factor) / factor
+}
+
 export function seasonOf(date: string): 'summer' | 'winter' {
   const m = Number(date.slice(5, 7))
   return m >= 4 && m <= 10 ? 'summer' : 'winter'
