@@ -18,6 +18,7 @@ interface AuthContextType {
   signOut: () => Promise<void>
   isAdmin: boolean
   isChief: boolean
+  isUPOChief: boolean
   isDriver: boolean
   canViewStats: boolean
   profileError: string | null
@@ -54,7 +55,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfile(profileData as UserProfile)
 
       const ids: string[] = []
-      if (profileData?.unit_id) ids.push(profileData.unit_id)
+
+      // Для upo_chief — доступ ко всем активным подразделениям
+      if (profileData?.role === 'upo_chief') {
+        const { data: allUnits } = await supabase
+          .from('units')
+          .select('id')
+          .eq('is_active', true)
+        if (allUnits) {
+          for (const u of allUnits) {
+            if (u.id && !ids.includes(u.id)) ids.push(u.id)
+          }
+        }
+      } else {
+        // Для остальных — только своё подразделение
+        if (profileData?.unit_id) ids.push(profileData.unit_id)
+      }
 
       const { data: accessData } = await supabase
         .from('user_unit_access')
@@ -127,7 +143,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signOut,
     isAdmin: profile?.role === 'admin',
     isChief: profile?.role === 'chief',
-    isDriver: profile?.role === 'driver', // Сотрудник
+    isUPOChief: profile?.role === 'upo_chief',
+    isDriver: profile?.role === 'driver',
     canViewStats: ['admin', 'upo_chief', 'chief', 'deputy', 'driver'].includes(profile?.role ?? ''),
     profileError,
     refreshProfile,
