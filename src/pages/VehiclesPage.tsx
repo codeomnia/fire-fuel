@@ -6,7 +6,7 @@ import toast from 'react-hot-toast'
 import { Plus, Pencil, X, Search, Trash2, Save } from 'lucide-react'
 
 export default function VehiclesPage() {
-  const { isAdmin, isChief, profile, accessibleUnitIds } = useAuth()
+  const { isAdmin, isChief, isUPOChief, profile, accessibleUnitIds } = useAuth()
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [units, setUnits] = useState<Unit[]>([])
   const [loading, setLoading] = useState(true)
@@ -38,12 +38,12 @@ export default function VehiclesPage() {
   const [loadingNorms, setLoadingNorms] = useState(false)
   const [filterUnitId, setFilterUnitId] = useState('')
 
-  const canEdit = isAdmin || isChief
+  const canEdit = isAdmin || isChief || isUPOChief
 
   const loadData = async () => {
     setLoading(true)
     let vQuery = supabase.from('vehicles').select('*, unit:units(*)').order('plate')
-    if (!isAdmin && accessibleUnitIds.length > 0) vQuery = vQuery.in('unit_id', accessibleUnitIds)
+    if (!isAdmin && !isUPOChief && accessibleUnitIds.length > 0) vQuery = vQuery.in('unit_id', accessibleUnitIds)
     const [vRes, uRes] = await Promise.all([
       vQuery,
       supabase.from('units').select('*').eq('is_active', true).order('name'),
@@ -54,7 +54,7 @@ export default function VehiclesPage() {
     setLoading(false)
   }
 
-  useEffect(() => { if (profile) loadData() }, [profile, isAdmin])
+  useEffect(() => { if (profile) loadData() }, [profile, isAdmin, isUPOChief])
 
   const openCreate = () => {
     setEditing(null)
@@ -79,8 +79,6 @@ export default function VehiclesPage() {
 
     if (isAdmin) {
       setLoadingNorms(true)
-      // Нормы читаем прямо из приказов 2026 года (зима/лето) —
-      // они единый источник для расчёта, расхождений не бывает.
       const ordersRes = await supabase
         .from('fuel_orders')
         .select('id, season')
@@ -99,13 +97,10 @@ export default function VehiclesPage() {
         const inOrder = (workType: string, orderId?: string) =>
           norms.find((n) => n.work_type === workType && n.order_id === orderId)?.norm
 
-        // Городской цикл
         setCityNormWinter(String(inOrder('city', seasonOrder('winter')) ?? ''))
         setCityNormSummer(String(inOrder('city', seasonOrder('summer')) ?? ''))
-        // Загородный цикл
         setHighwayNormWinter(String(inOrder('highway', seasonOrder('winter')) ?? ''))
         setHighwayNormSummer(String(inOrder('highway', seasonOrder('summer')) ?? ''))
-        // Без сезонности — в обоих приказах одинаково
         setPumpNorm(String(inOrder('pump', orderIds[0]) ?? ''))
         setNoPumpNorm(String(inOrder('no_pump', orderIds[0]) ?? ''))
         setShiftNorm(String(inOrder('shift', orderIds[0]) ?? ''))
@@ -134,9 +129,6 @@ export default function VehiclesPage() {
   }
 
   const savePersonalNorms = async (vehicleId: string) => {
-    // Нормы пишутся прямо в приказы 2026 года (зима/лето) — единый
-    // источник для расчёта. Старые «персональные» строки (order_id IS NULL)
-    // расчётом не используются, здесь они удаляются как мусор.
     const ordersRes = await supabase
       .from('fuel_orders')
       .select('id, season')
@@ -147,7 +139,6 @@ export default function VehiclesPage() {
       return
     }
 
-    // сезонные (город/загород) и бессезонные нормы — в каждый приказ
     const prepared = orders.flatMap((o) => {
       const list = [
         { order_id: o.id, vehicle_id: vehicleId, work_type: 'city',
@@ -162,7 +153,6 @@ export default function VehiclesPage() {
       return list
     }).filter((r) => !isNaN(r.norm) && r.norm > 0)
 
-    // Мусорные «персональные» строки (если когда-то создались).
     await supabase.from('fuel_norms').delete().eq('vehicle_id', vehicleId).is('order_id', null)
 
     if (prepared.length > 0) {
@@ -246,62 +236,62 @@ export default function VehiclesPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-  <h2 className="page-title">Справочник техники</h2>
-  <div className="flex flex-wrap gap-2">
-    {isAdmin && (
-      <button
-        className="btn-secondary min-h-[40px] px-3 text-sm font-semibold text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800 hover:bg-amber-50 dark:hover:bg-amber-900/20"
-        onClick={async () => {
-          if (!window.confirm(
-            'Пересчитать расход и остатки для ВСЕХ выездов по актуальным нормам?\n\n' +
-            '• Будут использованы сезонные нормы (зима/лето) из приказов 2026 года\n' +
-            '• Город — по городскому циклу, загород — по загородному\n' +
-            '• Операция необратима (старые значения будут перезаписаны)\n\n' +
-            'Продолжить?'
-          )) return
-          
-          const btn = (document.getElementById('recalc-btn') as HTMLButtonElement)
-          if (btn) {
-            btn.disabled = true
-            btn.innerHTML = '<span class="w-4 h-4 border-2 border-current/30 border-t-current rounded-full animate-spin inline-block mr-2"></span>Пересчёт...'
-          }
-          
-          try {
-            const { data, error } = await supabase.rpc('recalculate_all_trips')
-            if (error) throw error
-            
-            const stats = Array.isArray(data) ? data[0] : data
-            toast.success(
-              `✅ Пересчёт завершён: ${stats?.vehicles_count ?? 0} машин, ${stats?.trips_count ?? 0} выездов`,
-              { duration: 5000 }
-            )
-            loadData() // Обновить список техники
-          } catch (err: any) {
-            toast.error('Ошибка пересчёта: ' + (err.message || String(err)))
-          } finally {
-            if (btn) {
-              btn.disabled = false
-              btn.innerHTML = '🔄 Пересчитать все выезды'
-            }
-          }
-        }}
-        id="recalc-btn"
-        title="Пересчитать расход и остатки по актуальным нормам для всех машин"
-      >
-        🔄 Пересчитать все выезды
-      </button>
-    )}
-    {canEdit && (
-      <button className="btn-primary" onClick={openCreate}><Plus size={20} /> Добавить</button>
-    )}
-  </div>
-</div>
+        <h2 className="page-title">Справочник техники</h2>
+        <div className="flex flex-wrap gap-2">
+          {isAdmin && (
+            <button
+              className="btn-secondary min-h-[40px] px-3 text-sm font-semibold text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800 hover:bg-amber-50 dark:hover:bg-amber-900/20"
+              onClick={async () => {
+                if (!window.confirm(
+                  'Пересчитать расход и остатки для ВСЕХ выездов по актуальным нормам?\n\n' +
+                  '• Будут использованы сезонные нормы (зима/лето) из приказов 2026 года\n' +
+                  '• Город — по городскому циклу, загород — по загородному\n' +
+                  '• Операция необратима (старые значения будут перезаписаны)\n\n' +
+                  'Продолжить?'
+                )) return
+                
+                const btn = (document.getElementById('recalc-btn') as HTMLButtonElement)
+                if (btn) {
+                  btn.disabled = true
+                  btn.innerHTML = '<span class="w-4 h-4 border-2 border-current/30 border-t-current rounded-full animate-spin inline-block mr-2"></span>Пересчёт...'
+                }
+                
+                try {
+                  const { data, error } = await supabase.rpc('recalculate_all_trips')
+                  if (error) throw error
+                  
+                  const stats = Array.isArray(data) ? data[0] : data
+                  toast.success(
+                    `✅ Пересчёт завершён: ${stats?.vehicles_count ?? 0} машин, ${stats?.trips_count ?? 0} выездов`,
+                    { duration: 5000 }
+                  )
+                  loadData()
+                } catch (err: any) {
+                  toast.error('Ошибка пересчёта: ' + (err.message || String(err)))
+                } finally {
+                  if (btn) {
+                    btn.disabled = false
+                    btn.innerHTML = '🔄 Пересчитать все выезды'
+                  }
+                }
+              }}
+              id="recalc-btn"
+              title="Пересчитать расход и остатки по актуальным нормам для всех машин"
+            >
+              🔄 Пересчитать все выезды
+            </button>
+          )}
+          {canEdit && (
+            <button className="btn-primary" onClick={openCreate}><Plus size={20} /> Добавить</button>
+          )}
+        </div>
+      </div>
       <div className="flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
           <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
           <input className="input pl-12 w-full" type="search" placeholder="Поиск: номер, марка, подразделение" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        {isAdmin && (
+        {(isAdmin || isUPOChief) && (
           <select
             className="input sm:max-w-xs"
             value={filterUnitId}
@@ -464,7 +454,6 @@ export default function VehiclesPage() {
                     <span className="text-blue-600 dark:text-blue-400 font-semibold">При сохранении все выезды с начала месяца будут пересчитаны.</span>
                   </p>
                   
-                  {/* Городской цикл */}
                   <div className="mb-4">
                     <div className="text-xs font-bold text-gray-600 dark:text-[#b3a49e] mb-2 uppercase">Городской цикл (л/100км)</div>
                     <div className="grid grid-cols-2 gap-3">
@@ -483,7 +472,6 @@ export default function VehiclesPage() {
                     </div>
                   </div>
 
-                  {/* Загородный цикл */}
                   <div className="mb-4">
                     <div className="text-xs font-bold text-gray-600 dark:text-[#b3a49e] mb-2 uppercase">Загородный цикл (л/100км)</div>
                     <div className="grid grid-cols-2 gap-3">
@@ -502,7 +490,6 @@ export default function VehiclesPage() {
                     </div>
                   </div>
 
-                  {/* Работа двигателя (без сезонности) */}
                   <div>
                     <div className="text-xs font-bold text-gray-600 dark:text-[#b3a49e] mb-2 uppercase">Работа двигателя (л/мин)</div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
