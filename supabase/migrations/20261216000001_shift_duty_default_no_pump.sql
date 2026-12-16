@@ -28,7 +28,7 @@ WHERE work_type = 'shift' AND unit = 'л/смена';
 INSERT INTO fuel_norms (order_id, vehicle_id, work_type, norm, unit)
 SELECT o.id, v.id, 'no_pump', 0.15, 'л/мин'
 FROM vehicles v
-JOIN fuel_orders o ON o.order_number LIKE '2026-%номер приказа уточнить%'
+JOIN fuel_orders o ON o.order_number LIKE '2026-%'
 WHERE v.is_active
   AND EXISTS (
     SELECT 1 FROM trips t
@@ -72,7 +72,7 @@ WHERE t.trip_date >= DATE '2026-01-01'
     WHERE fn.vehicle_id = v.id
       AND fn.work_type IN ('shift', 'no_pump')
       AND fn.order_id = (SELECT o.id FROM fuel_orders o
-                         WHERE o.order_number LIKE '2026-%номер приказа уточнить%'
+                         WHERE o.order_number LIKE '2026-%'
                          LIMIT 1)
   )
 GROUP BY v.plate

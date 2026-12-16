@@ -163,7 +163,7 @@ INSERT INTO fuel_norms (order_id, vehicle_id, work_type, norm, unit)
 SELECT o.id, v.id, w.t, w.n, 'л/100км'
 FROM norms_2026_sheet_tmp s
 JOIN vehicles v ON REPLACE(v.plate, ' ', '') = s.plate_key
-JOIN fuel_orders o ON o.order_number LIKE '2026-%номер приказа уточнить%'
+JOIN fuel_orders o ON o.order_number LIKE '2026-%'
 CROSS JOIN LATERAL (VALUES
   ('city',    CASE WHEN o.season = 'winter' THEN s.city_w ELSE s.city_s END),
   ('highway', CASE WHEN o.season = 'winter' THEN s.hw_w   ELSE s.hw_s   END),
