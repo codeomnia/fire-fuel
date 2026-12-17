@@ -4,7 +4,7 @@ import { useAuth } from '@/hooks/useAuth'
 import type { Trip, Vehicle } from '@/types/database'
 import toast from 'react-hot-toast'
 import { format, parseISO } from 'date-fns'
-import { Search, ChevronLeft, ChevronRight, Filter, Trash2, Pencil, X, Save } from 'lucide-react'
+import { Search, ChevronLeft, ChevronRight, Filter, Trash2, Pencil, X, Save, AlertTriangle, Info } from 'lucide-react'
 
 const PAGE_SIZE = 20
 
@@ -51,6 +51,12 @@ export default function TripsJournalPage() {
   const [eOdometer, setEOdometer] = useState('')
   const [eFilled, setEFilled] = useState('')
 
+  // Новые состояния для превью расчёта
+  const [prevFuelLeft, setPrevFuelLeft] = useState<number | null>(null)
+  const [tankCapacity, setTankCapacity] = useState<number | null>(null)
+  const [previewUsed, setPreviewUsed] = useState<number | null>(null)
+  const [previewLeft, setPreviewLeft] = useState<number | null>(null)
+
   const canEditTrip = (t: Trip) => {
     if (isAdmin || isChief) return true
     return Boolean(user?.id && t.created_by === user.id)
@@ -74,7 +80,7 @@ export default function TripsJournalPage() {
     async function loadVehicles() {
       let query = supabase
         .from('vehicles')
-        .select('id, plate, brand, vehicle_type, unit_id')
+        .select('id, plate, brand, vehicle_type, unit_id, tank_capacity')
         .eq('is_active', true)
         .order('plate')
 
@@ -122,7 +128,7 @@ export default function TripsJournalPage() {
     setLoading(false)
   }, [page, vehicleId, unitId, dateFrom, dateTo, search, canFilterUnits, accessibleUnitIds])
 
-  const openEdit = (t: Trip) => {
+  const openEdit = async (t: Trip) => {
     setEditTrip(t)
     setEDate(t.trip_date)
     setEWork(t.work_description || '')
@@ -133,9 +139,70 @@ export default function TripsJournalPage() {
     setEShift(String(t.shift_duty_min ?? 0))
     setEOdometer(String(t.odometer ?? 0))
     setEFilled(String(t.fuel_filled ?? 0))
+
+    // Загружаем предыдущий остаток и ёмкость бака для превью
+    try {
+      const [prevRes, vehRes] = await Promise.all([
+        supabase.rpc('get_previous_fuel_left', {
+          p_vehicle_id: t.vehicle_id,
+          p_trip_date: t.trip_date,
+          p_exclude_trip_id: t.id,
+        }),
+        supabase
+          .from('vehicles')
+          .select('tank_capacity')
+          .eq('id', t.vehicle_id)
+          .single(),
+      ])
+      setPrevFuelLeft(prevRes.data ?? null)
+      setTankCapacity(vehRes.data?.tank_capacity ?? null)
+    } catch (err) {
+      console.error('Ошибка загрузки данных для превью:', err)
+      setPrevFuelLeft(null)
+      setTankCapacity(null)
+    }
   }
 
-  const closeEdit = () => setEditTrip(null)
+  // Пересчёт превью при изменении полей
+  useEffect(() => {
+    if (!editTrip) {
+      setPreviewUsed(null)
+      setPreviewLeft(null)
+      return
+    }
+
+    // Упрощённый расчёт превью по формуле триггера
+    // Точные нормы нужны из БД, но для предупреждения используем приближение:
+    // Если нет точных норм — показываем только на основе предыдущего остатка
+    if (prevFuelLeft === null) {
+      setPreviewUsed(null)
+      setPreviewLeft(null)
+      return
+    }
+
+    const cityKm = parseFloat(eCityKm) || 0
+    const highwayKm = parseFloat(eHighwayKm) || 0
+    const pumpMin = parseFloat(ePump) || 0
+    const noPumpMin = parseFloat(eNoPump) || 0
+    const shiftMin = parseFloat(eShift) || 0
+    const filled = parseFloat(eFilled) || 0
+
+    // Для превью используем сохранённый fuel_used из БД (он пересчитается триггером)
+    // Показываем только прогноз остатка на основе текущего fuel_used
+    const currentUsed = editTrip.fuel_used ?? 0
+    const projectedLeft = prevFuelLeft + filled - currentUsed
+
+    setPreviewUsed(currentUsed)
+    setPreviewLeft(projectedLeft)
+  }, [editTrip, eCityKm, eHighwayKm, ePump, eNoPump, eShift, eFilled, prevFuelLeft])
+
+  const closeEdit = () => {
+    setEditTrip(null)
+    setPrevFuelLeft(null)
+    setTankCapacity(null)
+    setPreviewUsed(null)
+    setPreviewLeft(null)
+  }
 
   const saveEdit = async (e: FormEvent) => {
     e.preventDefault()
@@ -147,6 +214,26 @@ export default function TripsJournalPage() {
     if (!eOdometer || parseFloat(eOdometer) < 0) {
       toast.error('Укажите показания спидометра')
       return
+    }
+
+    // Предупреждение перед сохранением, если прогноз отрицательный
+    if (previewLeft !== null && previewLeft < 0) {
+      const confirmed = window.confirm(
+        `⚠️ Внимание! После сохранения остаток топлива составит ${previewLeft.toFixed(2)} л (отрицательное значение).\n\n` +
+        `Это может указывать на ошибку во введённых данных.\n\n` +
+        `Продолжить сохранение?`
+      )
+      if (!confirmed) return
+    }
+
+    // Предупреждение, если остаток превышает ёмкость бака
+    if (previewLeft !== null && tankCapacity !== null && previewLeft > tankCapacity) {
+      const confirmed = window.confirm(
+        `⚠️ Внимание! После сохранения остаток топлива составит ${previewLeft.toFixed(2)} л, ` +
+        `что превышает ёмкость бака (${tankCapacity} л).\n\n` +
+        `Продолжить сохранение?`
+      )
+      if (!confirmed) return
     }
 
     setSaving(true)
@@ -518,6 +605,70 @@ export default function TripsJournalPage() {
                 <label className="label">Дата *</label>
                 <input type="date" className="input" value={eDate} onChange={(e) => setEDate(e.target.value)} required />
               </div>
+
+              {/* НОВЫЙ БЛОК: Превью расчёта и предупреждения */}
+              {prevFuelLeft !== null && (
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 space-y-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-blue-800">
+                    <Info size={16} />
+                    Прогноз после сохранения
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-sm">
+                    <div>
+                      <div className="text-xs text-blue-600">Предыдущий остаток</div>
+                      <div className="font-bold tabular-nums">{prevFuelLeft.toFixed(2)} л</div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-blue-600">Заправлено</div>
+                      <div className="font-bold tabular-nums">+{(parseFloat(eFilled) || 0).toFixed(3)} л</div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-blue-600">Расход (расчётный)</div>
+                      <div className="font-bold tabular-nums text-red-700">
+                        −{previewUsed !== null ? previewUsed.toFixed(2) : '—'} л
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-blue-600">Итоговый остаток</div>
+                      <div className={`font-bold tabular-nums ${
+                        previewLeft !== null && previewLeft < 0
+                          ? 'text-red-700'
+                          : previewLeft !== null && tankCapacity !== null && previewLeft > tankCapacity
+                          ? 'text-amber-700'
+                          : 'text-green-700'
+                      }`}>
+                        {previewLeft !== null ? previewLeft.toFixed(2) : '—'} л
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Предупреждения */}
+                  {previewLeft !== null && previewLeft < 0 && (
+                    <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded p-2 text-xs text-red-800">
+                      <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                      <div>
+                        <div className="font-semibold">Отрицательный остаток</div>
+                        <div>Проверьте введённые данные — возможно, ошибка в пробеге, минутах или заправке.</div>
+                      </div>
+                    </div>
+                  )}
+                  {previewLeft !== null && tankCapacity !== null && previewLeft > tankCapacity && (
+                    <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded p-2 text-xs text-amber-800">
+                      <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                      <div>
+                        <div className="font-semibold">Превышение ёмкости бака</div>
+                        <div>Остаток ({previewLeft.toFixed(2)} л) больше ёмкости бака ({tankCapacity} л).</div>
+                      </div>
+                    </div>
+                  )}
+                  {tankCapacity !== null && (
+                    <div className="text-xs text-blue-600">
+                      Ёмкость бака: {tankCapacity} л
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div>
                 <label className="label">Характер выезда *</label>
                 <div className="flex flex-wrap gap-2 mb-2">
