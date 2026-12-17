@@ -142,7 +142,7 @@ function TrendIndicator({ value, suffix = '%' }: { value: number; suffix?: strin
 // ============ ОСНОВНАЯ СТРАНИЦА ============
 
 export default function StatsPage() {
-  const { profile, isAdmin, accessibleUnitIds } = useAuth()
+  const { profile } = useAuth()
   const [period, setPeriod] = useState<'today' | 'week' | 'month' | 'year'>('month')
   const [loading, setLoading] = useState(true)
   const [stats, setStats] = useState({
@@ -160,7 +160,6 @@ export default function StatsPage() {
       setLoading(true)
       
       try {
-        // Получаем даты периода
         const now = new Date()
         let startDate: Date
         let endDate = now
@@ -184,7 +183,6 @@ export default function StatsPage() {
         const startStr = startDate.toISOString().split('T')[0]
         const endStr = endDate.toISOString().split('T')[0]
 
-        // Загружаем данные через RPC или напрямую
         const { data: trips, error } = await supabase
           .from('trips')
           .select('fuel_used, fuel_filled, vehicle_id, trip_date, fuel_type')
@@ -193,7 +191,6 @@ export default function StatsPage() {
 
         if (error) throw error
 
-        // Агрегируем данные
         let dieselUsed = 0
         let petrolUsed = 0
         let dieselFilled = 0
@@ -202,23 +199,22 @@ export default function StatsPage() {
 
         trips?.forEach((trip: any) => {
           const fuelType = trip.fuel_type || 'ДТ'
-          const isDiesel = fuelType.toUpperCase().includes('ДТ')
           
-          dieselUsed += isDiesel ? (trip.fuel_used || 0) : 0
-          petrolUsed += isDiesel ? 0 : (trip.fuel_used || 0)
-          dieselFilled += isDiesel ? (trip.fuel_filled || 0) : 0
-          petrolFilled += isDiesel ? 0 : (trip.fuel_filled || 0)
+          if (fuelType.toUpperCase().includes('ДТ')) {
+            dieselUsed += trip.fuel_used || 0
+            dieselFilled += trip.fuel_filled || 0
+          } else {
+            petrolUsed += trip.fuel_used || 0
+            petrolFilled += trip.fuel_filled || 0
+          }
           
           if (trip.fuel_filled > 0) fillCount++
         })
 
-        // Загружаем текущие остатки
         const { data: vehicles } = await supabase
           .from('vehicles')
           .select('id, fuel_type, tank_capacity, is_active, unit_id')
 
-        let dieselRemaining = 0
-        let petrolRemaining = 0
         let totalCapacity = 0
         let activeVehicles = 0
         const units = new Set<string>()
@@ -227,12 +223,7 @@ export default function StatsPage() {
           if (v.is_active) {
             activeVehicles++
             if (v.unit_id) units.add(v.unit_id)
-            
-            const isDiesel = (v.fuel_type || 'ДТ').toUpperCase().includes('ДТ')
             totalCapacity += v.tank_capacity || 0
-            
-            // Здесь нужно получить актуальный остаток из последней записи trips
-            // Для упрощения используем 0 (в реальном коде нужно JOIN с trips)
           }
         })
 
@@ -249,9 +240,9 @@ export default function StatsPage() {
             count: fillCount
           },
           fuelRemaining: {
-            diesel: dieselRemaining,
-            petrol: petrolRemaining,
-            total: dieselRemaining + petrolRemaining,
+            diesel: 0,
+            petrol: 0,
+            total: 0,
             capacity: totalCapacity
           },
           vehicles: {
@@ -259,7 +250,7 @@ export default function StatsPage() {
             total: vehicles?.length || 0,
             units: units.size
           },
-          trends: { fuelUsed: 0, fuelFilled: 0 } // Здесь нужно сравнение с прошлым периодом
+          trends: { fuelUsed: 0, fuelFilled: 0 }
         })
 
       } catch (err: any) {
