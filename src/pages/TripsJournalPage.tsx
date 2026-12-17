@@ -163,7 +163,7 @@ export default function TripsJournalPage() {
     }
   }
 
-  // Пересчёт превью при изменении полей
+   // Пересчёт превью при изменении полей
   useEffect(() => {
     if (!editTrip) {
       setPreviewUsed(null)
@@ -171,30 +171,19 @@ export default function TripsJournalPage() {
       return
     }
 
-    // Упрощённый расчёт превью по формуле триггера
-    // Точные нормы нужны из БД, но для предупреждения используем приближение:
-    // Если нет точных норм — показываем только на основе предыдущего остатка
     if (prevFuelLeft === null) {
       setPreviewUsed(null)
       setPreviewLeft(null)
       return
     }
 
-    const cityKm = parseFloat(eCityKm) || 0
-    const highwayKm = parseFloat(eHighwayKm) || 0
-    const pumpMin = parseFloat(ePump) || 0
-    const noPumpMin = parseFloat(eNoPump) || 0
-    const shiftMin = parseFloat(eShift) || 0
     const filled = parseFloat(eFilled) || 0
-
-    // Для превью используем сохранённый fuel_used из БД (он пересчитается триггером)
-    // Показываем только прогноз остатка на основе текущего fuel_used
     const currentUsed = editTrip.fuel_used ?? 0
     const projectedLeft = prevFuelLeft + filled - currentUsed
 
     setPreviewUsed(currentUsed)
     setPreviewLeft(projectedLeft)
-  }, [editTrip, eCityKm, eHighwayKm, ePump, eNoPump, eShift, eFilled, prevFuelLeft])
+  }, [editTrip, eFilled, prevFuelLeft])
 
   const closeEdit = () => {
     setEditTrip(null)
