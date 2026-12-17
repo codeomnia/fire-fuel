@@ -93,7 +93,7 @@ export default function MonthlyBalance() {
   const [refreshing, setRefreshing] = useState(false)
   const [savingId, setSavingId] = useState<string | null>(null)
 
-  // === НОВОЕ: фильтр по подразделению ===
+  // Фильтр по подразделению
   const [filterUnitId, setFilterUnitId] = useState('')
   const [units, setUnits] = useState<{ id: string; name: string }[]>([])
 
@@ -112,7 +112,6 @@ export default function MonthlyBalance() {
       .order('name')
       .then(({ data }) => setUnits(data ?? []))
   }, [canFilterUnits])
-  // === КОНЕЦ НОВОГО ===
 
   const canEditVehicle = (vehicle: { unit_id?: string | null }) => {
     if (isAdmin) return true
@@ -134,11 +133,9 @@ export default function MonthlyBalance() {
       if (!isAdmin && accessibleUnitIds.length > 0) {
         listQuery = listQuery.in('unit_id', accessibleUnitIds)
       }
-      // === НОВОЕ: фильтр подразделения для админа ===
       if (isAdmin && filterUnitId) {
         listQuery = listQuery.eq('unit_id', filterUnitId)
       }
-      // === КОНЕЦ НОВОГО ===
 
       const vehiclesResult = await listQuery
       if (vehiclesResult.error) throw vehiclesResult.error
@@ -286,15 +283,14 @@ export default function MonthlyBalance() {
 
   return <div className="space-y-4">
     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-      <div>
+      <div className="sm:flex-1 sm:min-w-0">
         <h2 className="page-title mb-1">Месячный учёт</h2>
         <p className="text-sm text-gray-500">Начальные остатки топлива и показания спидометра по каждой машине</p>
       </div>
-      <div className="flex flex-wrap gap-2 items-center">
-        {/* === НОВОЕ: фильтр подразделения для админа === */}
+      <div className="flex flex-wrap sm:flex-nowrap gap-2 items-center sm:shrink-0">
         {canFilterUnits && (
           <select
-            className="input max-w-56"
+            className="input max-w-48"
             value={filterUnitId}
             onChange={e => { setFilterUnitId(e.target.value) }}
             title="Фильтр по подразделению"
@@ -305,9 +301,8 @@ export default function MonthlyBalance() {
             ))}
           </select>
         )}
-        {/* === КОНЕЦ НОВОГО === */}
-        <input aria-label="Отчётный месяц" type="month" className="input max-w-48" value={month} onChange={e => setMonth(e.target.value)} />
-        <button type="button" className="btn-secondary !px-3" onClick={() => load(true)} disabled={refreshing} title="Обновить"><RefreshCw size={17} className={refreshing ? 'animate-spin' : ''} /></button>
+        <input aria-label="Отчётный месяц" type="month" className="input max-w-44" value={month} onChange={e => setMonth(e.target.value)} />
+        <button type="button" className="btn-secondary !px-3 sm:shrink-0" onClick={() => load(true)} disabled={refreshing} title="Обновить"><RefreshCw size={17} className={refreshing ? 'animate-spin' : ''} /></button>
       </div>
     </div>
 
