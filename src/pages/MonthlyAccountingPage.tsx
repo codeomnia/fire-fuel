@@ -93,6 +93,27 @@ export default function MonthlyBalance() {
   const [refreshing, setRefreshing] = useState(false)
   const [savingId, setSavingId] = useState<string | null>(null)
 
+  // === НОВОЕ: фильтр по подразделению ===
+  const [filterUnitId, setFilterUnitId] = useState('')
+  const [units, setUnits] = useState<{ id: string; name: string }[]>([])
+
+  const canFilterUnits = isAdmin
+
+  useEffect(() => {
+    if (!canFilterUnits) {
+      setUnits([])
+      setFilterUnitId('')
+      return
+    }
+    supabase
+      .from('units')
+      .select('id, name')
+      .eq('is_active', true)
+      .order('name')
+      .then(({ data }) => setUnits(data ?? []))
+  }, [canFilterUnits])
+  // === КОНЕЦ НОВОГО ===
+
   const canEditVehicle = (vehicle: { unit_id?: string | null }) => {
     if (isAdmin) return true
     if (!vehicle.unit_id) return false
@@ -104,8 +125,21 @@ export default function MonthlyBalance() {
     if (silent) setRefreshing(true)
     else setLoading(true)
     try {
-      let listQuery = supabase.from('vehicles').select('id, plate, brand, unit_id, initial_fuel, odometer_start, tank_capacity, unit:units(name, short_name)').eq('is_active', true).order('plate')
-      if (!isAdmin && accessibleUnitIds.length > 0) listQuery = listQuery.in('unit_id', accessibleUnitIds)
+      let listQuery = supabase
+        .from('vehicles')
+        .select('id, plate, brand, unit_id, initial_fuel, odometer_start, tank_capacity, unit:units(name, short_name)')
+        .eq('is_active', true)
+        .order('plate')
+
+      if (!isAdmin && accessibleUnitIds.length > 0) {
+        listQuery = listQuery.in('unit_id', accessibleUnitIds)
+      }
+      // === НОВОЕ: фильтр подразделения для админа ===
+      if (isAdmin && filterUnitId) {
+        listQuery = listQuery.eq('unit_id', filterUnitId)
+      }
+      // === КОНЕЦ НОВОГО ===
+
       const vehiclesResult = await listQuery
       if (vehiclesResult.error) throw vehiclesResult.error
       const list = (vehiclesResult.data as unknown as Vehicle[]) ?? []
@@ -186,7 +220,7 @@ export default function MonthlyBalance() {
     } finally {
       setLoading(false); setRefreshing(false)
     }
-  }, [profile, isAdmin, month])
+  }, [profile, isAdmin, month, filterUnitId, accessibleUnitIds])
 
   useEffect(() => { load() }, [load])
 
@@ -256,7 +290,22 @@ export default function MonthlyBalance() {
         <h2 className="page-title mb-1">Месячный учёт</h2>
         <p className="text-sm text-gray-500">Начальные остатки топлива и показания спидометра по каждой машине</p>
       </div>
-      <div className="flex gap-2 items-center">
+      <div className="flex flex-wrap gap-2 items-center">
+        {/* === НОВОЕ: фильтр подразделения для админа === */}
+        {canFilterUnits && (
+          <select
+            className="input max-w-56"
+            value={filterUnitId}
+            onChange={e => { setFilterUnitId(e.target.value) }}
+            title="Фильтр по подразделению"
+          >
+            <option value="">Все подразделения</option>
+            {units.map(u => (
+              <option key={u.id} value={u.id}>{u.name}</option>
+            ))}
+          </select>
+        )}
+        {/* === КОНЕЦ НОВОГО === */}
         <input aria-label="Отчётный месяц" type="month" className="input max-w-48" value={month} onChange={e => setMonth(e.target.value)} />
         <button type="button" className="btn-secondary !px-3" onClick={() => load(true)} disabled={refreshing} title="Обновить"><RefreshCw size={17} className={refreshing ? 'animate-spin' : ''} /></button>
       </div>
