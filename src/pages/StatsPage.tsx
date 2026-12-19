@@ -65,9 +65,13 @@ type FuelSplit = { diesel: FuelAmounts; petrol: FuelAmounts }
 type FuelRow = { kind: string; filled: number; used: number }
 type ChartSegment = { value: number; color: string; name: string }
 type ChartBar = { name: string; total: number; segments: ChartSegment[] }
+type CapacityStats = { capacity: number; knownLeft: number; withCapacity: number; total: number }
 
 const EMPTY_INFO: LeftInfo = { diesel: 0, petrol: 0 }
 const EMPTY_SPLIT: FuelSplit = { diesel: { filled: 0, used: 0 }, petrol: { filled: 0, used: 0 } }
+const EMPTY_CAPACITY: CapacityStats = { capacity: 0, knownLeft: 0, withCapacity: 0, total: 0 }
+
+const isCapacityComplete = (s: CapacityStats) => s.total > 0 && s.withCapacity === s.total
 
 const USED_COLOR = '#e5484d'
 const FILLED_COLOR = '#1fa38a'
@@ -90,6 +94,7 @@ const TABS: { id: Gran; label: string }[] = [
 ]
 
 function rpcGran(g: Gran): 'day' | 'week' | 'month' | 'year' {
+  if (g === 'week') return 'day'
   if (g === 'quarter' || g === 'halfyear') return 'month'
   return g
 }
@@ -313,11 +318,25 @@ function FuelCellLarge({ diesel, petrol }: { diesel: number; petrol: number }) {
   )
 }
 
-function FillCell({ pct }: { pct: number | null }) {
-  if (pct === null) return <span className="text-xs text-stone-500 dark:text-stone-400">—</span>
+function FillCell({
+  pct,
+  approx = false,
+  title,
+}: {
+  pct: number | null
+  approx?: boolean
+  title?: string
+}) {
+  if (pct === null) {
+    return (
+      <span className="text-xs text-stone-500 dark:text-stone-400" title={title}>
+        —
+      </span>
+    )
+  }
   const shown = Math.max(0, Math.min(100, pct))
   return (
-    <div className="flex items-center justify-end gap-2">
+    <div className="flex items-center justify-end gap-2" title={title}>
       <div className="h-1.5 w-full max-w-[70px] overflow-hidden rounded-full bg-gray-100 dark:bg-[#332c29]">
         <div
           className="soft-bar h-full rounded-full"
@@ -325,6 +344,7 @@ function FillCell({ pct }: { pct: number | null }) {
         />
       </div>
       <span className="w-9 text-right text-xs font-bold tabular-nums text-stone-700 dark:text-stone-300">
+        {approx ? '≈' : ''}
         {Math.round(shown)}%
       </span>
     </div>
@@ -589,45 +609,58 @@ export default function StatsPage() {
     return m
   }, [parts])
 
-  const capacityByUnit = useMemo(() => {
-    const m: Record<string, number> = {}
+  const capacityStatsByUnit = useMemo(() => {
+    const m: Record<string, CapacityStats> = {}
     for (const r of vehRows) {
       if (!r.is_active) continue
-      m[r.unit_id] = (m[r.unit_id] ?? 0) + Number(r.tank_capacity || 0)
+      const s = m[r.unit_id] ?? (m[r.unit_id] = { ...EMPTY_CAPACITY })
+      s.total += 1
+      const cap = Number(r.tank_capacity || 0)
+      if (cap > 0) {
+        s.capacity += cap
+        s.knownLeft += Number(r.fuel_left || 0)
+        s.withCapacity += 1
+      }
     }
     return m
   }, [vehRows])
 
-  const capacityByVehicle = useMemo(() => {
-    const m: Record<string, number> = {}
-    for (const r of vehRows) m[r.vehicle_id] = Number(r.tank_capacity || 0)
-    return m
-  }, [vehRows])
-
-  const totalCapacity = useMemo(
-    () => vehRows.reduce((sum, r) => sum + (r.is_active ? Number(r.tank_capacity || 0) : 0), 0),
-    [vehRows]
-  )
-
-  const capacityByUnitDiesel = useMemo(() => {
-    const m: Record<string, number> = {}
+  const capacityStatsByVehicle = useMemo(() => {
+    const m: Record<string, CapacityStats> = {}
     for (const r of vehRows) {
-      if (!r.is_active || normalizeFuelType(r.fuel_type) !== 'diesel') continue
-      m[r.unit_id] = (m[r.unit_id] ?? 0) + Number(r.tank_capacity || 0)
+      if (!r.is_active) continue
+      const cap = Number(r.tank_capacity || 0)
+      m[r.vehicle_id] = {
+        capacity: cap > 0 ? cap : 0,
+        knownLeft: cap > 0 ? Number(r.fuel_left || 0) : 0,
+        withCapacity: cap > 0 ? 1 : 0,
+        total: 1,
+      }
     }
     return m
   }, [vehRows])
 
-  const capacityByUnitPetrol = useMemo(() => {
-    const m: Record<string, number> = {}
-    for (const r of vehRows) {
-      if (!r.is_active || normalizeFuelType(r.fuel_type) !== 'petrol') continue
-      m[r.unit_id] = (m[r.unit_id] ?? 0) + Number(r.tank_capacity || 0)
+  const totalCapacityStats = useMemo(() => {
+    const total = { ...EMPTY_CAPACITY }
+    for (const s of Object.values(capacityStatsByUnit)) {
+      total.capacity += s.capacity
+      total.knownLeft += s.knownLeft
+      total.withCapacity += s.withCapacity
+      total.total += s.total
     }
-    return m
-  }, [vehRows])
-  const capacityFor = (id: string) =>
-    byUnitMode ? (capacityByUnit[id] ?? 0) : (capacityByVehicle[id] ?? 0)
+    return total
+  }, [capacityStatsByUnit])
+
+  const totalCapacity = totalCapacityStats.capacity
+  const capacityComplete = isCapacityComplete(totalCapacityStats)
+  const capacityInfoFor = (id: string) =>
+    byUnitMode ? (capacityStatsByUnit[id] ?? EMPTY_CAPACITY) : (capacityStatsByVehicle[id] ?? EMPTY_CAPACITY)
+  const capacityTitle = (s: CapacityStats) =>
+    isCapacityComplete(s)
+      ? 'Заполнение баков по остатку топлива'
+      : s.capacity > 0
+        ? `Заполнение по машинам с указанной ёмкостью бака (${s.withCapacity} из ${s.total} ед.)`
+        : 'Ёмкость баков не указана'
 
   const infoFor = (p: Part): LeftInfo =>
     byUnitMode ? (leftByUnit[p.id] ?? EMPTY_INFO) : (leftByVehicle[p.id] ?? EMPTY_INFO)
@@ -687,7 +720,7 @@ export default function StatsPage() {
     return sortDir === 'asc' ? <ArrowUp size={10} /> : <ArrowDown size={10} />
   }
 
-    const balanceItems = useMemo(() => {
+  const balanceItems = useMemo(() => {
     const usedFor = (id: string) => {
       const p = partById[id]
       return {
@@ -702,30 +735,22 @@ export default function StatsPage() {
           sub: `${f.active} в экспл.`,
           info: leftByUnit[f.id] ?? EMPTY_INFO,
           used: usedFor(f.id),
-          capacity: capacityByUnit[f.id] ?? 0,
-          capacityDiesel: capacityByUnitDiesel[f.id] ?? 0,
-          capacityPetrol: capacityByUnitPetrol[f.id] ?? 0,
+          capStats: capacityStatsByUnit[f.id] ?? EMPTY_CAPACITY,
         }))
       : vehRows
           .filter((r) => r.is_active)
-          .map((r) => {
-            const kind = normalizeFuelType(r.fuel_type)
-            const cap = Number(r.tank_capacity || 0)
-            return {
-              id: r.vehicle_id,
-              label: r.plate,
-              sub: r.brand,
-              info: leftByVehicle[r.vehicle_id] ?? EMPTY_INFO,
-              used: usedFor(r.vehicle_id),
-              capacity: cap,
-              capacityDiesel: kind === 'diesel' ? cap : 0,
-              capacityPetrol: kind === 'petrol' ? cap : 0,
-            }
-          })
+          .map((r) => ({
+            id: r.vehicle_id,
+            label: r.plate,
+            sub: r.brand,
+            info: leftByVehicle[r.vehicle_id] ?? EMPTY_INFO,
+            used: usedFor(r.vehicle_id),
+            capStats: capacityStatsByVehicle[r.vehicle_id] ?? EMPTY_CAPACITY,
+          }))
     return items.sort(
       (a, b) => Math.max(b.info.diesel, b.info.petrol) - Math.max(a.info.diesel, a.info.petrol)
     )
-    }, [byUnitMode, fleet, vehRows, leftByUnit, leftByVehicle, capacityByUnit, capacityByUnitDiesel, capacityByUnitPetrol, partById])
+  }, [byUnitMode, fleet, vehRows, leftByUnit, leftByVehicle, capacityStatsByUnit, capacityStatsByVehicle, partById])
 
   const aDieselUsed = useCountUp(fuelSplit.diesel.used)
   const aPetrolUsed = useCountUp(fuelSplit.petrol.used)
@@ -741,7 +766,7 @@ export default function StatsPage() {
   const dieselShare = totalUsed > 0 ? (fuelSplit.diesel.used / totalUsed) * 100 : 0
   const petrolShare = totalUsed > 0 ? 100 - dieselShare : 0
   const coverage = totalUsed > 0 ? (totalFilled / totalUsed) * 100 : null
-  const tankPct = totalCapacity > 0 ? Math.min(100, (totalLeft / totalCapacity) * 100) : 0
+  const tankPct = totalCapacity > 0 ? Math.min(100, (totalCapacityStats.knownLeft / totalCapacity) * 100) : null
   const activePct = vehRows.length > 0 ? Math.min(100, (activeVehicles / vehRows.length) * 100) : 0
   const usedDelta = prevTotals.used > 0 ? ((totalUsed - prevTotals.used) / prevTotals.used) * 100 : null
   const filledDelta = prevTotals.filled > 0 ? ((totalFilled - prevTotals.filled) / prevTotals.filled) * 100 : null
@@ -928,9 +953,20 @@ export default function StatsPage() {
           accent={DIESEL_COLOR}
           delay={140}
           footer={
-            <div className="flex items-center justify-between gap-2 text-[11px] text-stone-600 dark:text-stone-300">
-              <span>Объём баков</span>
-              <b className="font-bold">{num(totalCapacity)} л</b>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-stone-600 dark:text-stone-300">
+                <span>{capacityComplete ? 'Объём баков' : 'Известный объём баков'}</span>
+                <b className="font-bold">{totalCapacity > 0 ? `${num(totalCapacity)} л` : '—'}</b>
+              </div>
+              {!capacityComplete && (
+                <div className="text-[10px] font-medium text-stone-500 dark:text-stone-400">
+                  {totalCapacityStats.total === 0
+                    ? 'нет данных о технике'
+                    : totalCapacityStats.withCapacity === 0
+                      ? 'ёмкость баков не указана'
+                      : `ёмкость указана у ${totalCapacityStats.withCapacity} из ${totalCapacityStats.total} ед.`}
+                </div>
+              )}
             </div>
           }
         >
@@ -951,16 +987,27 @@ export default function StatsPage() {
           <div className="mt-3">
             <div
               className="flex items-center justify-between gap-2 text-[10px] font-semibold text-stone-600 dark:text-stone-300"
-              title="Остаток топлива относительно общего объёма баков"
+              title="Остаток топлива относительно объёма баков (по машинам с указанной ёмкостью)"
             >
-              <span>Заполнено баков</span>
-              <span className="tabular-nums">{Math.round(tankPct)}%</span>
+              <span>{capacityComplete ? 'Заполнено баков' : 'Заполнено известных баков'}</span>
+              <span className="tabular-nums">
+                {tankPct === null ? '—' : `${capacityComplete ? '' : '≈ '}${Math.round(tankPct)}%`}
+              </span>
             </div>
-            <div className="mt-1.5">
-              <MiniBar value={totalLeft} max={Math.max(totalCapacity, 1)} color={DIESEL_COLOR} />
-            </div>
+            {tankPct !== null && (
+              <div className="mt-1.5">
+                <MiniBar
+                  value={totalCapacityStats.knownLeft}
+                  max={Math.max(totalCapacity, 1)}
+                  color={DIESEL_COLOR}
+                />
+              </div>
+            )}
             <div className="mt-1.5 text-[10px] font-medium text-stone-500 dark:text-stone-400">
               {num(totalLeft)} л в баках
+              {!capacityComplete && totalCapacity > 0 && (
+                <span> · по известной ёмкости {num(totalCapacityStats.knownLeft)} л</span>
+              )}
             </div>
           </div>
         </KpiCard>
@@ -1271,8 +1318,9 @@ export default function StatsPage() {
             {balanceItems.length > 0 && (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {balanceItems.map((b, idx) => {
-              const total = b.info.diesel + b.info.petrol
-              const pct = b.capacity > 0 ? fillOf(total, b.capacity) : null
+              const capStats = b.capStats
+              const capComplete = isCapacityComplete(capStats)
+              const pct = capStats.capacity > 0 ? fillOf(capStats.knownLeft, capStats.capacity) : null
               const low = pct !== null && pct < 15
               return (
                 <div
@@ -1327,13 +1375,14 @@ export default function StatsPage() {
                       </div>
                     </div>
                     {pct !== null && (
-                      <div className="mt-1.5 flex items-center gap-2">
+                      <div className="mt-1.5 flex items-center gap-2" title={capacityTitle(capStats)}>
                         <MiniBar
-                          value={total}
-                          max={Math.max(b.capacity, 1)}
+                          value={capStats.knownLeft}
+                          max={Math.max(capStats.capacity, 1)}
                           color={pct < 15 ? PETROL_COLOR : FILLED_COLOR}
                         />
-                        <span className="w-8 shrink-0 text-right text-[10px] font-bold tabular-nums text-stone-600 dark:text-stone-300">
+                        <span className="w-10 shrink-0 text-right text-[10px] font-bold tabular-nums text-stone-600 dark:text-stone-300">
+                          {capComplete ? '' : '≈ '}
                           {Math.round(pct)}%
                         </span>
                       </div>
@@ -1500,8 +1549,9 @@ export default function StatsPage() {
               {sortedParts.map((p, idx) => {
                 const info = infoFor(p)
                 const activeCount = byUnitMode ? (fleetById[p.id]?.active ?? 0) : 1
-                const capacity = capacityFor(p.id)
-                const pct = capacity > 0 ? fillOf(info.diesel + info.petrol, capacity) : null
+                const capInfo = capacityInfoFor(p.id)
+                const capComplete = isCapacityComplete(capInfo)
+                const pct = capInfo.capacity > 0 ? fillOf(capInfo.knownLeft, capInfo.capacity) : null
                 return (
                   <div
                     key={p.id}
@@ -1553,14 +1603,17 @@ export default function StatsPage() {
                       </div>
                     </div>
                     {pct !== null && (
-                      <div className="border-t border-gray-100 pt-2">
+                      <div className="border-t border-gray-100 pt-2" title={capacityTitle(capInfo)}>
                         <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-semibold text-stone-500 dark:text-stone-400">
-                          <span>Заполнение баков</span>
-                          <span>{Math.round(pct)}%</span>
+                          <span>{capComplete ? 'Заполнение баков' : 'Заполнение известных баков'}</span>
+                          <span>
+                            {capComplete ? '' : '≈ '}
+                            {Math.round(pct)}%
+                          </span>
                         </div>
                         <MiniBar
-                          value={info.diesel + info.petrol}
-                          max={Math.max(capacity, 1)}
+                          value={capInfo.knownLeft}
+                          max={Math.max(capInfo.capacity, 1)}
                           color={pct < 15 ? PETROL_COLOR : FILLED_COLOR}
                         />
                       </div>
@@ -1618,7 +1671,12 @@ export default function StatsPage() {
                     <button className="stats-sort" onClick={() => toggleSort('petrol_left')}>Бенз {sortIcon('petrol_left')}</button>
                   </span>
                 </div>
-                <div className="col-span-2 text-right">Баки</div>
+                <div
+                  className="col-span-2 text-right"
+                  title="Заполнение по машинам с указанной ёмкостью бака; ≈ — ёмкость указана не для всей техники"
+                >
+                  Баки
+                </div>
                 <div className="col-span-1 text-right">Ед.</div>
               </div>
 
@@ -1626,8 +1684,9 @@ export default function StatsPage() {
                 {sortedParts.map((p, idx) => {
                   const info = infoFor(p)
                   const activeCount = byUnitMode ? (fleetById[p.id]?.active ?? 0) : 1
-                  const capacity = capacityFor(p.id)
-                  const pct = capacity > 0 ? fillOf(info.diesel + info.petrol, capacity) : null
+                  const capInfo = capacityInfoFor(p.id)
+                  const capComplete = isCapacityComplete(capInfo)
+                  const pct = capInfo.capacity > 0 ? fillOf(capInfo.knownLeft, capInfo.capacity) : null
                   return (
                     <div
                       key={p.id}
@@ -1671,7 +1730,11 @@ export default function StatsPage() {
                         <FuelCellLarge diesel={info.diesel} petrol={info.petrol} />
                       </div>
                       <div className="col-span-2">
-                        <FillCell pct={pct} />
+                        <FillCell
+                          pct={pct}
+                          approx={pct !== null && !capComplete}
+                          title={capacityTitle(capInfo)}
+                        />
                       </div>
                       <div className="col-span-1 text-right text-sm font-extrabold text-stone-700 dark:text-stone-200">
                         {activeCount}
@@ -1693,7 +1756,11 @@ export default function StatsPage() {
                   <FuelCellLarge diesel={totalDiesel} petrol={totalPetrol} />
                 </div>
                 <div className="col-span-2">
-                  <FillCell pct={totalCapacity > 0 ? fillOf(totalLeft, totalCapacity) : null} />
+                  <FillCell
+                    pct={tankPct}
+                    approx={tankPct !== null && !capacityComplete}
+                    title={capacityTitle(totalCapacityStats)}
+                  />
                 </div>
                 <div className="col-span-1 text-right text-base font-extrabold text-stone-800 dark:text-stone-100">
                   {activeVehicles}

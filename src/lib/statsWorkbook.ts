@@ -29,6 +29,7 @@ export type ReportTotals = {
   capacity: number
   fillPct: number | null
   active: number
+  withCapacity: number
   total: number
   trips: number
 }
@@ -81,6 +82,12 @@ export function makeTotals(rows: ReportVehicle[]): ReportTotals {
     }
   )
 
+  const leftWithCapacity = rows.reduce(
+    (sum, row) => (row.capacity > 0 ? sum + row.dieselLeft + row.petrolLeft : sum),
+    0
+  )
+  const withCapacity = rows.filter((row) => row.capacity > 0).length
+
   return {
     dieselUsed: round3(acc.dieselUsed),
     petrolUsed: round3(acc.petrolUsed),
@@ -89,8 +96,9 @@ export function makeTotals(rows: ReportVehicle[]): ReportTotals {
     dieselLeft: round3(acc.dieselLeft),
     petrolLeft: round3(acc.petrolLeft),
     capacity: round3(acc.capacity),
-    fillPct: computeFillPct(acc.dieselLeft + acc.petrolLeft, acc.capacity),
+    fillPct: computeFillPct(leftWithCapacity, acc.capacity),
     active: acc.active,
+    withCapacity,
     total: rows.length,
     trips: acc.trips,
   }
@@ -178,6 +186,12 @@ export function buildStatsWorkbook(
     ],
   ]
 
+  if (overall.withCapacity < overall.active) {
+    summaryRows.push([], [
+      `Примечание: ёмкость баков указана для ${overall.withCapacity} из ${overall.active} ед. в эксплуатации. Процент заполнения рассчитан только по машинам с указанной ёмкостью.`,
+    ])
+  }
+
   const summarySheet = xlsx.utils.aoa_to_sheet(summaryRows)
   summarySheet['!cols'] = [
     { wch: 34 },
@@ -249,6 +263,12 @@ export function buildStatsWorkbook(
         report.totals.trips,
       ],
     ]
+
+    if (report.totals.withCapacity < report.totals.active) {
+      rows.push([], [
+        `Примечание: ёмкость баков указана для ${report.totals.withCapacity} из ${report.totals.active} ед. в эксплуатации. Процент заполнения рассчитан только по машинам с указанной ёмкостью.`,
+      ])
+    }
 
     const ws = xlsx.utils.aoa_to_sheet(rows)
     ws['!cols'] = [
