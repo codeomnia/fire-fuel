@@ -108,7 +108,7 @@ export default function TripEntryPage() {
   }, [vehicles, vehicleParam, month, setSearchParams])
 
   const canEditVehicle = !!activeVehicle && (isAdmin || (!!activeVehicle.unit_id && accessibleUnitIds.includes(activeVehicle.unit_id)))
-  const canBulkShift = !!profile?.is_active && ['admin', 'upo_chief', 'chief', 'deputy'].includes(profile?.role ?? '')
+  const canBulkShift = !!profile?.is_active
   const canEditTrip = (trip: VehicleCardTrip) => isAdmin || isChief || (!!user?.id && trip.created_by === user.id)
 
   const selectVehicle = (id: string) => { setEditingTrip(null); setSearchParams({ m: month, v: id }) }
