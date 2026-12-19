@@ -63,6 +63,8 @@ type FleetRow = { id: string; name: string; active: number }
 type FuelAmounts = { filled: number; used: number }
 type FuelSplit = { diesel: FuelAmounts; petrol: FuelAmounts }
 type FuelRow = { kind: string; filled: number; used: number }
+type ChartSegment = { value: number; color: string; name: string }
+type ChartBar = { name: string; total: number; segments: ChartSegment[] }
 
 const EMPTY_INFO: LeftInfo = { diesel: 0, petrol: 0 }
 const EMPTY_SPLIT: FuelSplit = { diesel: { filled: 0, used: 0 }, petrol: { filled: 0, used: 0 } }
@@ -76,6 +78,7 @@ const PETROL_FILL_COLOR = '#10b981'
 const ACTIVE_COLOR = '#10b981'
 
 const num = (v: number) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 2 })
+const chartLabel = (v: number) => num(Math.round(v * 10) / 10)
 
 const TABS: { id: Gran; label: string }[] = [
   { id: 'day', label: 'Сутки' },
@@ -85,15 +88,6 @@ const TABS: { id: Gran; label: string }[] = [
   { id: 'halfyear', label: '6 мес.' },
   { id: 'year', label: 'Год' },
 ]
-
-function periodLabel(g: Gran): string {
-  if (g === 'day') return 'за сегодня'
-  if (g === 'week') return 'за 7 дней'
-  if (g === 'month') return 'за месяц'
-  if (g === 'quarter') return 'за 3 месяца'
-  if (g === 'halfyear') return 'за 6 месяцев'
-  return 'за год'
-}
 
 function rpcGran(g: Gran): 'day' | 'week' | 'month' | 'year' {
   if (g === 'quarter' || g === 'halfyear') return 'month'
@@ -166,110 +160,6 @@ function useCountUp(target: number, duration = 700) {
   return value
 }
 
-function Ring({
-  value,
-  label,
-  color,
-  color2,
-  gradientId,
-  size = 60,
-  stroke = 7,
-}: {
-  value: number
-  label: string
-  color: string
-  color2: string
-  gradientId: string
-  size?: number
-  stroke?: number
-}) {
-  const safe = Number.isFinite(value) ? value : 0
-  const pct = Math.max(0, Math.min(100, safe))
-  const r = (size - stroke) / 2
-  const circumference = 2 * Math.PI * r
-
-  return (
-    <div className="flex shrink-0 flex-col items-center gap-1" role="img" aria-label={`${label}: ${Math.round(pct)}%`}>
-      <div className="relative" style={{ width: size, height: size }}>
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
-          <defs>
-            <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor={color} />
-              <stop offset="100%" stopColor={color2} />
-            </linearGradient>
-          </defs>
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={r}
-            fill="none"
-            strokeWidth={stroke}
-            stroke="currentColor"
-            className="text-stone-100 dark:text-[#332c29]"
-          />
-          <circle
-            cx={size / 2}
-            cy={size / 2}
-            r={r}
-            fill="none"
-            stroke={`url(#${gradientId})`}
-            strokeWidth={stroke}
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={circumference - (pct / 100) * circumference}
-            style={{ transition: 'stroke-dashoffset 900ms cubic-bezier(0.22, 1, 0.36, 1)' }}
-          />
-        </svg>
-        <div className="absolute inset-0 grid place-items-center" aria-hidden="true">
-          <span className="text-[13px] font-extrabold leading-none tabular-nums">
-            {Math.round(pct)}
-            <span className="text-[8px] font-bold">%</span>
-          </span>
-        </div>
-      </div>
-      <span className="text-[9px] font-bold uppercase tracking-wide text-gray-400">{label}</span>
-    </div>
-  )
-}
-
-function DualRing({ prefix, a, b }: { prefix: string; a: { pct: number; cap: string }; b: { pct: number; cap: string } }) {
-  return (
-    <div className="flex shrink-0 items-center gap-2.5">
-      <Ring value={a.pct} label={a.cap} color={DIESEL_COLOR} color2={DIESEL_FILL_COLOR} gradientId={`${prefix}-d`} size={48} stroke={6} />
-      <Ring value={b.pct} label={b.cap} color={PETROL_COLOR} color2={PETROL_FILL_COLOR} gradientId={`${prefix}-p`} size={48} stroke={6} />
-    </div>
-  )
-}
-
-function CompareBar({ label, filled, used, dotColor }: { label: string; filled: number; used: number; dotColor: string }) {
-  const max = Math.max(filled, used, 1)
-  const fillPct = (filled / max) * 100
-  const usePct = (used / max) * 100
-  const diff = filled - used
-  const ok = diff >= 0
-  return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-gray-500">
-          <i className="h-2 w-2 shrink-0 rounded-full" style={{ background: dotColor }} />
-          {label}
-        </span>
-        <span className={`text-[11px] font-extrabold tabular-nums ${ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
-          {ok ? '+' : '−'}{num(Math.abs(diff))} л
-        </span>
-      </div>
-      <div className="relative h-2.5 overflow-hidden rounded-full bg-gray-100 dark:bg-[#332c29]">
-        <div className="h-full rounded-full transition-all duration-500" style={{ width: `${fillPct}%`, background: ok ? FILLED_COLOR : USED_COLOR }} />
-        <div className="absolute inset-y-[-2px] w-[2px] bg-gray-800 dark:bg-white" style={{ left: `calc(${usePct}% - 1px)` }} title={`расход: ${num(used)} л`} />
-      </div>
-      <div className="flex justify-between text-[9px] font-semibold text-gray-400">
-        <span>заправлено {num(filled)} л</span>
-        <span>расход {num(used)} л</span>
-      </div>
-    </div>
-  )
-}
-
 function MiniBar({
   value,
   max,
@@ -293,17 +183,54 @@ function MiniBar({
   )
 }
 
-function KpiFuelRow({ label, value, color }: { label: string; value: number; color: string }) {
+function KpiFuelStat({
+  label,
+  value,
+  color,
+  textColor,
+}: {
+  label: string
+  value: number
+  color: string
+  textColor: string
+}) {
   return (
-    <div className="flex items-baseline justify-between gap-2">
-      <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-gray-500">
-        <i className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
+    <div className="flex min-w-0 items-baseline justify-between gap-2">
+      <span className="flex shrink-0 items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">
+        <i className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} aria-hidden="true" />
         {label}
       </span>
-      <span className="text-[19px] font-extrabold leading-none tabular-nums" style={{ color }}>
-        {num(value)}
-        <span className="ml-0.5 text-[10px] font-bold opacity-70">л</span>
+      <span className="flex min-w-0 items-baseline gap-1 whitespace-nowrap">
+        <span className="stats-big-value" style={{ color: textColor }}>
+          {num(value)}
+        </span>
+        <span className="text-[11px] font-bold text-stone-500 dark:text-stone-400">л</span>
       </span>
+    </div>
+  )
+}
+
+function SplitBar({ parts }: { parts: { value: number; color: string; label: string }[] }) {
+  const total = parts.reduce((sum, p) => sum + Math.max(0, p.value), 0)
+  return (
+    <div
+      className="flex h-2.5 w-full overflow-hidden rounded-full bg-stone-100 dark:bg-[#332c29]"
+      role="img"
+      aria-label={parts.map((p) => `${p.label}: ${num(p.value)} л`).join(', ')}
+    >
+      {total > 0 &&
+        parts.map((p) => {
+          const share = (Math.max(0, p.value) / total) * 100
+          if (share <= 0) return null
+          return (
+            <div
+              key={p.label}
+              className="h-full first:rounded-l-full last:rounded-r-full"
+              style={{ width: `${share}%`, background: p.color }}
+              title={`${p.label}: ${num(p.value)} л (${Math.round(share)}%)`}
+            />
+          )
+        })}
     </div>
   )
 }
@@ -313,7 +240,6 @@ function KpiCard({
   icon,
   accent,
   badge,
-  ring,
   footer,
   delay = 0,
   children,
@@ -322,7 +248,6 @@ function KpiCard({
   icon: ReactNode
   accent: string
   badge?: string
-  ring?: ReactNode
   footer?: ReactNode
   delay?: number
   children: ReactNode
@@ -336,14 +261,11 @@ function KpiCard({
             <span className="stats-icon" style={{ color: accent, background: `${accent}18` }}>
               {icon}
             </span>
-            <span className="truncate text-[13px] font-bold text-gray-600">{title}</span>
+            <span className="truncate text-[13px] font-bold text-stone-700 dark:text-stone-200">{title}</span>
           </div>
           {badge && <span className="stats-mini-badge">{badge}</span>}
         </div>
-        <div className="mt-3 flex items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">{children}</div>
-          {ring}
-        </div>
+        <div className="mt-3">{children}</div>
         {footer && <div className="mt-3 border-t border-gray-100/80 pt-2.5">{footer}</div>}
       </div>
     </div>
@@ -352,10 +274,10 @@ function KpiCard({
 
 function TrendBadge({ delta, goodWhenDown = false }: { delta: number | null; goodWhenDown?: boolean }) {
   if (delta === null) {
-    return <span className="text-[11px] font-medium text-gray-400">нет данных за прошлый период</span>
+    return <span className="text-[11px] font-medium text-stone-500 dark:text-stone-400">нет данных за прошлый период</span>
   }
   if (Math.abs(delta) < 0.5) {
-    return <span className="text-[11px] font-semibold text-gray-500">без изменений</span>
+    return <span className="text-[11px] font-semibold text-stone-600 dark:text-stone-300">без изменений</span>
   }
   const up = delta > 0
   const good = goodWhenDown ? !up : up
@@ -379,14 +301,32 @@ function TrendBadge({ delta, goodWhenDown = false }: { delta: number | null; goo
 function FuelCellLarge({ diesel, petrol }: { diesel: number; petrol: number }) {
   return (
     <div className="space-y-0.5 leading-tight tabular-nums">
-      <div className="text-base font-extrabold" style={{ color: DIESEL_COLOR }}>
+      <div className="text-base font-extrabold" style={{ color: 'var(--fuel-diesel-text)' }}>
         <span className="mr-1 text-[11px] font-bold opacity-80">ДТ</span>
         {num(diesel)}
       </div>
-      <div className="text-base font-extrabold" style={{ color: PETROL_COLOR }}>
+      <div className="text-base font-extrabold" style={{ color: 'var(--fuel-petrol-text)' }}>
         <span className="mr-1 text-[11px] font-bold opacity-80">Бенз</span>
         {num(petrol)}
       </div>
+    </div>
+  )
+}
+
+function FillCell({ pct }: { pct: number | null }) {
+  if (pct === null) return <span className="text-xs text-stone-500 dark:text-stone-400">—</span>
+  const shown = Math.max(0, Math.min(100, pct))
+  return (
+    <div className="flex items-center justify-end gap-2">
+      <div className="h-1.5 w-full max-w-[70px] overflow-hidden rounded-full bg-gray-100 dark:bg-[#332c29]">
+        <div
+          className="soft-bar h-full rounded-full"
+          style={{ width: `${shown}%`, background: shown < 15 ? PETROL_COLOR : FILLED_COLOR }}
+        />
+      </div>
+      <span className="w-9 text-right text-xs font-bold tabular-nums text-stone-700 dark:text-stone-300">
+        {Math.round(shown)}%
+      </span>
     </div>
   )
 }
@@ -549,19 +489,77 @@ export default function StatsPage() {
     }
   }, [gran, scopeUnitIds, from, to, prevFrom, prevTo])
 
-  const maxBar = useMemo(() => {
-    const vals = series.flatMap((r) => {
-      if (chartFuel === 'diesel') return [Number(r.diesel_used), Number(r.diesel_filled)]
-      if (chartFuel === 'petrol') return [Number(r.petrol_used), Number(r.petrol_filled)]
-      return [
-        Number(r.diesel_used),
-        Number(r.diesel_filled),
-        Number(r.petrol_used),
-        Number(r.petrol_filled),
-      ]
+  const chartRows = useMemo(() => {
+    return series.map((r) => {
+      const dUsed = Number(r.diesel_used)
+      const pUsed = Number(r.petrol_used)
+      const dFilled = Number(r.diesel_filled)
+      const pFilled = Number(r.petrol_filled)
+
+      if (chartFuel === 'diesel') {
+        return {
+          bucket: r.bucket,
+          bars: [
+            {
+              name: 'Дизель расход',
+              total: dUsed,
+              segments: [{ value: dUsed, color: DIESEL_COLOR, name: 'Дизель расход' }],
+            },
+            {
+              name: 'Дизель заправка',
+              total: dFilled,
+              segments: [{ value: dFilled, color: DIESEL_FILL_COLOR, name: 'Дизель заправка' }],
+            },
+          ] satisfies ChartBar[],
+        }
+      }
+
+      if (chartFuel === 'petrol') {
+        return {
+          bucket: r.bucket,
+          bars: [
+            {
+              name: 'Бензин расход',
+              total: pUsed,
+              segments: [{ value: pUsed, color: PETROL_COLOR, name: 'Бензин расход' }],
+            },
+            {
+              name: 'Бензин заправка',
+              total: pFilled,
+              segments: [{ value: pFilled, color: PETROL_FILL_COLOR, name: 'Бензин заправка' }],
+            },
+          ] satisfies ChartBar[],
+        }
+      }
+
+      return {
+        bucket: r.bucket,
+        bars: [
+          {
+            name: 'Расход',
+            total: dUsed + pUsed,
+            segments: [
+              { value: dUsed, color: DIESEL_COLOR, name: 'ДТ расход' },
+              { value: pUsed, color: PETROL_COLOR, name: 'Бензин расход' },
+            ],
+          },
+          {
+            name: 'Заправка',
+            total: dFilled + pFilled,
+            segments: [
+              { value: dFilled, color: DIESEL_FILL_COLOR, name: 'ДТ заправка' },
+              { value: pFilled, color: PETROL_FILL_COLOR, name: 'Бензин заправка' },
+            ],
+          },
+        ] satisfies ChartBar[],
+      }
     })
-    return Math.max(1, ...vals)
   }, [series, chartFuel])
+
+  const maxBar = useMemo(
+    () => Math.max(1, ...chartRows.flatMap((row) => row.bars.map((bar) => bar.total))),
+    [chartRows]
+  )
 
   const chartTicks = useMemo(
     () =>
@@ -611,16 +609,6 @@ export default function StatsPage() {
     [vehRows]
   )
 
-  const capacityByKind = useMemo(() => {
-    let d = 0
-    let p = 0
-    for (const r of vehRows) {
-      if (!r.is_active) continue
-      if (normalizeFuelType(r.fuel_type) === 'diesel') d += Number(r.tank_capacity || 0)
-      else p += Number(r.tank_capacity || 0)
-    }
-    return { diesel: d, petrol: p }
-  }, [vehRows])
   const capacityByUnitDiesel = useMemo(() => {
     const m: Record<string, number> = {}
     for (const r of vehRows) {
@@ -741,6 +729,8 @@ export default function StatsPage() {
 
   const aDieselUsed = useCountUp(fuelSplit.diesel.used)
   const aPetrolUsed = useCountUp(fuelSplit.petrol.used)
+  const aDieselFilled = useCountUp(fuelSplit.diesel.filled)
+  const aPetrolFilled = useCountUp(fuelSplit.petrol.filled)
   const aDieselLeft = useCountUp(totalDiesel)
   const aPetrolLeft = useCountUp(totalPetrol)
   const aActiveVehicles = useCountUp(activeVehicles, 500)
@@ -748,13 +738,10 @@ export default function StatsPage() {
   const totalUsed = fuelSplit.diesel.used + fuelSplit.petrol.used
   const totalFilled = fuelSplit.diesel.filled + fuelSplit.petrol.filled
   const totalLeft = totalDiesel + totalPetrol
-
-  const dieselSharePct = totalUsed > 0 ? (fuelSplit.diesel.used / totalUsed) * 100 : 0
-  const petrolSharePct = totalUsed > 0 ? (fuelSplit.petrol.used / totalUsed) * 100 : 0
-  const tankPctDiesel = capacityByKind.diesel > 0 ? (totalDiesel / capacityByKind.diesel) * 100 : 0
-  const tankPctPetrol = capacityByKind.petrol > 0 ? (totalPetrol / capacityByKind.petrol) * 100 : 0
-
-  const avgConsumption = activeVehicles > 0 ? totalUsed / activeVehicles : 0
+  const dieselShare = totalUsed > 0 ? (fuelSplit.diesel.used / totalUsed) * 100 : 0
+  const petrolShare = totalUsed > 0 ? 100 - dieselShare : 0
+  const coverage = totalUsed > 0 ? (totalFilled / totalUsed) * 100 : null
+  const tankPct = totalCapacity > 0 ? Math.min(100, (totalLeft / totalCapacity) * 100) : 0
   const activePct = vehRows.length > 0 ? Math.min(100, (activeVehicles / vehRows.length) * 100) : 0
   const usedDelta = prevTotals.used > 0 ? ((totalUsed - prevTotals.used) / prevTotals.used) * 100 : null
   const filledDelta = prevTotals.filled > 0 ? ((totalFilled - prevTotals.filled) / prevTotals.filled) * 100 : null
@@ -807,7 +794,7 @@ export default function StatsPage() {
           <div className="min-w-0">
             <h1 className="page-title">Расход и заправка топлива</h1>
             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-gray-500">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-stone-600 dark:text-stone-300">
                 <Building2 size={14} className="shrink-0" />
                 {scopeName}
               </span>
@@ -816,7 +803,7 @@ export default function StatsPage() {
                 {rangeLabel}
               </span>
               {!global && accessibleUnitIds.length > 1 && (
-                <span className="text-[11px] text-gray-400">с учётом дополнительных доступов</span>
+                <span className="text-[11px] text-stone-500 dark:text-stone-400">с учётом дополнительных доступов</span>
               )}
             </div>
           </div>
@@ -825,7 +812,7 @@ export default function StatsPage() {
           <div className="relative w-full sm:w-64">
             <Building2
               size={16}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 dark:text-stone-400"
             />
             <select
               className="input stats-unit-select pl-9 pr-8 text-sm"
@@ -851,27 +838,43 @@ export default function StatsPage() {
           title="Расход"
           icon={<Fuel size={18} />}
           accent={USED_COLOR}
-          badge={periodLabel(gran)}
           delay={0}
-          ring={
-            <DualRing
-              prefix="kpi-usage"
-              a={{ pct: dieselSharePct, cap: 'ДТ' }}
-              b={{ pct: petrolSharePct, cap: 'Бенз' }}
-            />
-          }
-          footer={
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <TrendBadge delta={usedDelta} goodWhenDown />
-              <span className="text-[10px] font-semibold text-gray-500">
-                в среднем <b className="text-gray-700 dark:text-gray-300">{num(avgConsumption)} л/ед.</b>
-              </span>
-            </div>
-          }
+          footer={<TrendBadge delta={usedDelta} goodWhenDown />}
         >
           <div className="space-y-1.5">
-            <KpiFuelRow label="ДТ" value={aDieselUsed} color={DIESEL_COLOR} />
-            <KpiFuelRow label="Бензин" value={aPetrolUsed} color={PETROL_COLOR} />
+            <KpiFuelStat
+              label="ДТ"
+              value={aDieselUsed}
+              color={DIESEL_COLOR}
+              textColor="var(--fuel-diesel-text)"
+            />
+            <KpiFuelStat
+              label="Бензин"
+              value={aPetrolUsed}
+              color={PETROL_COLOR}
+              textColor="var(--fuel-petrol-text)"
+            />
+          </div>
+          <div className="mt-3">
+            <SplitBar
+              parts={[
+                { value: fuelSplit.diesel.used, color: DIESEL_COLOR, label: 'ДТ' },
+                { value: fuelSplit.petrol.used, color: PETROL_COLOR, label: 'Бензин' },
+              ]}
+            />
+            <div
+              className="mt-2 flex items-center justify-between gap-2 text-[10px] font-semibold text-stone-600 dark:text-stone-300"
+              title="Доля топлива в общем расходе за выбранный период"
+            >
+              <span className="flex items-center gap-1.5">
+                <i className="h-2 w-2 rounded-full" style={{ background: DIESEL_COLOR }} aria-hidden="true" />
+                ДТ {Math.round(dieselShare)}%
+              </span>
+              <span className="flex items-center gap-1.5">
+                <i className="h-2 w-2 rounded-full" style={{ background: PETROL_COLOR }} aria-hidden="true" />
+                Бензин {Math.round(petrolShare)}%
+              </span>
+            </div>
           </div>
         </KpiCard>
 
@@ -880,13 +883,41 @@ export default function StatsPage() {
           title="Заправлено"
           icon={<Droplets size={18} />}
           accent={FILLED_COLOR}
-          badge={periodLabel(gran)}
           delay={70}
           footer={<TrendBadge delta={filledDelta} />}
         >
-          <div className="space-y-2.5">
-            <CompareBar label="ДТ" filled={fuelSplit.diesel.filled} used={fuelSplit.diesel.used} dotColor={DIESEL_COLOR} />
-            <CompareBar label="Бензин" filled={fuelSplit.petrol.filled} used={fuelSplit.petrol.used} dotColor={PETROL_COLOR} />
+          <div className="space-y-1.5">
+            <KpiFuelStat
+              label="ДТ"
+              value={aDieselFilled}
+              color={DIESEL_COLOR}
+              textColor="var(--fuel-fill-diesel-text)"
+            />
+            <KpiFuelStat
+              label="Бензин"
+              value={aPetrolFilled}
+              color={PETROL_COLOR}
+              textColor="var(--fuel-fill-petrol-text)"
+            />
+          </div>
+          <div className="mt-3">
+            <div
+              className="flex items-center justify-between gap-2 text-[10px] font-semibold text-stone-600 dark:text-stone-300"
+              title="Сколько топлива заправлено относительно израсходованного за период"
+            >
+              <span>Покрытие расхода</span>
+              <span className="tabular-nums">{coverage === null ? '—' : `${Math.round(coverage)}%`}</span>
+            </div>
+            <div className="mt-1.5">
+              <MiniBar
+                value={Math.min(totalFilled, totalUsed)}
+                max={Math.max(totalUsed, 1)}
+                color={FILLED_COLOR}
+              />
+            </div>
+            <div className="mt-1.5 text-[10px] font-medium text-stone-500 dark:text-stone-400">
+              Заправлено {num(totalFilled)} л из {num(totalUsed)} л
+            </div>
           </div>
         </KpiCard>
 
@@ -895,28 +926,42 @@ export default function StatsPage() {
           title="Остаток в баках"
           icon={<Gauge size={18} />}
           accent={DIESEL_COLOR}
-          badge="сейчас"
           delay={140}
-          ring={
-            <DualRing
-              prefix="kpi-tank"
-              a={{ pct: tankPctDiesel, cap: 'ДТ' }}
-              b={{ pct: tankPctPetrol, cap: 'Бенз' }}
-            />
-          }
           footer={
-            <>
-              <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-gray-500">
-                <span>Объём баков</span>
-                <b className="font-bold text-gray-700">{num(totalCapacity)} л</b>
-              </div>
-              <MiniBar value={totalLeft} max={Math.max(totalCapacity, 1)} color={DIESEL_COLOR} />
-            </>
+            <div className="flex items-center justify-between gap-2 text-[11px] text-stone-600 dark:text-stone-300">
+              <span>Объём баков</span>
+              <b className="font-bold">{num(totalCapacity)} л</b>
+            </div>
           }
         >
           <div className="space-y-1.5">
-            <KpiFuelRow label="ДТ" value={aDieselLeft} color={DIESEL_COLOR} />
-            <KpiFuelRow label="Бензин" value={aPetrolLeft} color={PETROL_COLOR} />
+            <KpiFuelStat
+              label="ДТ"
+              value={aDieselLeft}
+              color={DIESEL_COLOR}
+              textColor="var(--fuel-diesel-text)"
+            />
+            <KpiFuelStat
+              label="Бензин"
+              value={aPetrolLeft}
+              color={PETROL_COLOR}
+              textColor="var(--fuel-petrol-text)"
+            />
+          </div>
+          <div className="mt-3">
+            <div
+              className="flex items-center justify-between gap-2 text-[10px] font-semibold text-stone-600 dark:text-stone-300"
+              title="Остаток топлива относительно общего объёма баков"
+            >
+              <span>Заполнено баков</span>
+              <span className="tabular-nums">{Math.round(tankPct)}%</span>
+            </div>
+            <div className="mt-1.5">
+              <MiniBar value={totalLeft} max={Math.max(totalCapacity, 1)} color={DIESEL_COLOR} />
+            </div>
+            <div className="mt-1.5 text-[10px] font-medium text-stone-500 dark:text-stone-400">
+              {num(totalLeft)} л в баках
+            </div>
           </div>
         </KpiCard>
 
@@ -925,44 +970,36 @@ export default function StatsPage() {
           title="В эксплуатации"
           icon={<CheckCircle size={18} />}
           accent={ACTIVE_COLOR}
-          badge="парк"
           delay={210}
-          ring={
-            <Ring
-              value={activePct}
-              label="парка"
-              color={ACTIVE_COLOR}
-              color2="#84cc16"
-              gradientId="kpi-active"
-            />
-          }
           footer={
-            <>
-              <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-gray-500">
-                <span>Подразделений: {fleet.length}</span>
-                <b className="font-bold text-gray-700">
-                  {activeVehicles} из {vehRows.length} ед.
-                </b>
-              </div>
-              <MiniBar value={activeVehicles} max={Math.max(vehRows.length, 1)} color={ACTIVE_COLOR} />
-            </>
+            <div className="flex items-center justify-between gap-2 text-[11px] text-stone-600 dark:text-stone-300">
+              <span>Подразделений: {fleet.length}</span>
+              <b className="font-bold">{vehRows.length > 0 ? `${Math.round(activePct)}% парка` : 'нет данных'}</b>
+            </div>
           }
         >
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-[30px] font-extrabold leading-none tabular-nums text-gray-800">
+          <div className="flex items-baseline gap-2">
+            <span className="stats-big-value text-stone-800 dark:text-stone-100">
               {Math.round(aActiveVehicles)}
             </span>
-            <span className="text-[10px] font-semibold text-gray-400">ед. техники</span>
+            <span className="text-sm font-bold text-stone-500 dark:text-stone-400">
+              из {vehRows.length} ед.
+            </span>
           </div>
-          <div className="mt-1 text-[10px] font-medium text-gray-400">
-            {vehRows.length > 0 ? `${Math.round(activePct)}% от парка` : 'нет данных о парке'}
+          <div className="mt-3">
+            <MiniBar value={activeVehicles} max={Math.max(vehRows.length, 1)} color={ACTIVE_COLOR} />
+            <div className="mt-1.5 text-[10px] font-medium text-stone-500 dark:text-stone-400">
+              {vehRows.length > 0
+                ? `${activeVehicles} ед. в работе, ${Math.max(0, vehRows.length - activeVehicles)} не в эксплуатации`
+                : 'нет данных о парке'}
+            </div>
           </div>
         </KpiCard>
       </div>
 
-      {/* График + оперативная информация */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-5">
-        <div className="card min-w-0 lg:col-span-2">
+      {/* График */}
+      <div className="grid grid-cols-1 gap-4 lg:gap-5">
+        <div className="card min-w-0">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <span className="stats-icon" style={{ color: '#0ea5e9', background: '#0ea5e918' }}>
@@ -970,7 +1007,7 @@ export default function StatsPage() {
               </span>
               <div className="min-w-0">
                 <h2 className="text-lg font-extrabold leading-tight">Динамика расхода и заправок</h2>
-                <p className="mt-0.5 text-[11px] text-gray-400">Сравнение по выбранному периоду</p>
+                <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">Сравнение по выбранному периоду</p>
               </div>
             </div>
             <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
@@ -986,7 +1023,7 @@ export default function StatsPage() {
                     className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition-all duration-200 ${
                       chartFuel === f.id
                         ? 'bg-white text-[#8a1c2b] shadow-soft dark:bg-[#3a2a28] dark:text-[#ffb4a8]'
-                        : 'text-gray-500 hover:text-gray-700 dark:hover:text-slate-200'
+                        : 'text-stone-600 hover:text-stone-800 dark:text-stone-300 dark:hover:text-white'
                     }`}
                   >
                     {f.label}
@@ -1001,7 +1038,7 @@ export default function StatsPage() {
                     className={`rounded-lg px-2 py-1.5 text-xs font-bold transition-all duration-200 sm:text-sm ${
                       gran === t.id
                         ? 'bg-white text-[#8a1c2b] shadow-soft dark:bg-[#3a2a28] dark:text-[#ffb4a8]'
-                        : 'text-gray-500 hover:text-gray-700 dark:hover:text-slate-200'
+                        : 'text-stone-600 hover:text-stone-800 dark:text-stone-300 dark:hover:text-white'
                     }`}
                   >
                     {t.label}
@@ -1011,7 +1048,7 @@ export default function StatsPage() {
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] font-semibold text-gray-500">
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] font-semibold text-stone-600 dark:text-stone-300">
             {chartFuel !== 'petrol' && (
               <>
                 <span className="flex items-center gap-1.5">
@@ -1025,7 +1062,7 @@ export default function StatsPage() {
             {chartFuel !== 'diesel' && (
               <>
                 <span className="flex items-center gap-1.5">
-                  <i className="h-2.5 w-2.5 rounded-sm" style={{ background: USED_COLOR }} /> Бензин расход
+                  <i className="h-2.5 w-2.5 rounded-sm" style={{ background: PETROL_COLOR }} /> Бензин расход
                 </span>
                 <span className="flex items-center gap-1.5">
                   <i className="h-2.5 w-2.5 rounded-sm" style={{ background: PETROL_FILL_COLOR }} /> Бензин заправка
@@ -1048,14 +1085,14 @@ export default function StatsPage() {
           ) : series.length === 0 ? (
             <div className="mt-3 grid h-64 place-items-center text-center">
               <div>
-                <BarChart3 className="mx-auto mb-2 text-gray-300" size={28} />
-                <p className="text-sm text-gray-400">Нет данных за выбранный период</p>
+                <BarChart3 className="mx-auto mb-2 text-stone-400 dark:text-stone-500" size={28} />
+                <p className="text-sm text-stone-500 dark:text-stone-400">Нет данных за выбранный период</p>
               </div>
             </div>
           ) : (
             <div className="chart-fade mt-4" key={`${gran}-${chartFuel}-${series.length}`}>
               <div className="flex min-w-0 gap-2">
-                <div className="flex h-64 w-9 shrink-0 flex-col justify-between pb-0 pt-5 text-right text-[9px] font-semibold tabular-nums text-gray-400">
+                <div className="flex h-64 w-9 shrink-0 flex-col justify-between pb-0 pt-8 text-right text-[10px] font-semibold tabular-nums text-stone-500 dark:text-stone-400">
                   {chartTicks.map((t) => (
                     <span key={t.top} className="leading-none">
                       {num(Math.round(t.value))}
@@ -1063,9 +1100,9 @@ export default function StatsPage() {
                   ))}
                 </div>
                 <div className="stats-scroll min-w-0 flex-1 overflow-x-auto pb-1">
-                  <div style={{ minWidth: Math.max(series.length * 52, 300) }}>
-                    <div className="relative h-64 pt-5">
-                      <div className="absolute inset-x-0 bottom-0 top-5">
+                  <div style={{ minWidth: Math.max(series.length * 62, 300) }}>
+                    <div className="relative h-64 pt-8">
+                      <div className="absolute inset-x-0 bottom-0 top-8">
                         {chartTicks.map((t) => (
                           <div
                             key={t.top}
@@ -1073,64 +1110,83 @@ export default function StatsPage() {
                             style={{ top: `${t.top}%` }}
                           />
                         ))}
-                        <div className="absolute inset-0 flex items-end gap-2">
-                          {series.map((r, idx) => {
-                            const bars = [
-                              ...(chartFuel !== 'petrol'
-                                ? [
-                                    { v: Number(r.diesel_used), c: DIESEL_COLOR, name: 'Дизель расход' },
-                                    { v: Number(r.diesel_filled), c: DIESEL_FILL_COLOR, name: 'Дизель заправка' },
-                                  ]
-                                : []),
-                              ...(chartFuel !== 'diesel'
-                                ? [
-                                    { v: Number(r.petrol_used), c: USED_COLOR, name: 'Бензин расход' },
-                                    { v: Number(r.petrol_filled), c: PETROL_FILL_COLOR, name: 'Бензин заправка' },
-                                  ]
-                                : []),
-                            ]
-                            return (
-                              <div
-                                key={r.bucket}
-                                className="flex h-full min-w-[44px] flex-1 items-end justify-center gap-0.5 animate-growUp"
-                                style={{ animationDelay: `${idx * 25}ms` }}
-                              >
-                                {bars.map((b, i) => {
-                                  const showLabel = b.v > 0 && series.length <= 14
-                                  return (
-                                    <div
-                                      key={i}
-                                      className="flex h-full max-w-[24px] flex-1 flex-col items-center justify-end"
-                                    >
-                                      {showLabel && (
-                                        <span className="mb-0.5 text-[9px] font-bold tabular-nums text-gray-600 dark:text-gray-300">
-                                          {num(Math.round(b.v))}
-                                        </span>
-                                      )}
+                        <div className="absolute inset-0 flex items-end gap-1">
+                          {chartRows.map((row, idx) => (
+                            <div
+                              key={row.bucket}
+                              className="flex h-full min-w-[58px] flex-1 items-end justify-center gap-1.5 animate-growUp"
+                              style={{ animationDelay: `${idx * 25}ms` }}
+                            >
+                              {row.bars.map((bar) => {
+                                return (
+                                <div
+                                  key={bar.name}
+                                  className="group relative flex h-full max-w-[26px] flex-1 flex-col items-center justify-end"
+                                  title={`${bar.name}: ${num(bar.total)} л`}
+                                >
+                                  {bar.total > 0 && (
+                                    <>
+                                      <span
+                                        className="pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded bg-white/85 px-0.5 text-[9px] font-bold leading-[1.3] tabular-nums text-stone-700 dark:bg-[#1d1917]/85 dark:text-stone-100"
+                                        style={{ bottom: `calc(${(bar.total / maxBar) * 100}% + 4px)` }}
+                                      >
+                                        {chartLabel(bar.total)}
+                                      </span>
                                       <div
-                                        className="w-full rounded-t-[4px] transition-all duration-200 hover:brightness-110"
+                                        className="flex w-full flex-col-reverse overflow-hidden rounded-t-[5px] transition-all duration-200 hover:brightness-110"
                                         style={{
-                                          height: `${(b.v / maxBar) * 100}%`,
-                                          minHeight: b.v > 0 ? 4 : 0,
-                                          background: b.c,
+                                          height: `${(bar.total / maxBar) * 100}%`,
+                                          minHeight: 3,
                                           boxShadow: 'inset 0 1px 0 rgba(255,255,255,.25)',
                                         }}
-                                        title={`${b.name}: ${num(b.v)} л`}
-                                      />
+                                      >
+                                        {bar.segments.map((seg) => {
+                                          if (seg.value <= 0) return null
+                                          return (
+                                            <div
+                                              key={seg.name}
+                                              style={{
+                                                height: `${(seg.value / bar.total) * 100}%`,
+                                                background: seg.color,
+                                              }}
+                                            />
+                                          )
+                                        })}
+                                      </div>
+                                    </>
+                                  )}
+                                  <div
+                                    className="pointer-events-none absolute left-1/2 z-30 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-gray-900 px-2.5 py-1.5 text-[10px] font-semibold text-white shadow-lg group-hover:block dark:bg-black"
+                                    style={{ bottom: `calc(${(bar.total / maxBar) * 100}% + 16px)` }}
+                                  >
+                                    <div className="mb-0.5 font-bold">
+                                      {bar.name}: {num(bar.total)} л
                                     </div>
-                                  )
-                                })}
-                              </div>
-                            )
-                          })}
+                                    {bar.segments
+                                      .filter((seg) => seg.value > 0)
+                                      .map((seg) => (
+                                        <div key={seg.name} className="flex items-center gap-1.5">
+                                          <i
+                                            className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                            style={{ background: seg.color }}
+                                          />
+                                          {seg.name}: {num(seg.value)} л
+                                        </div>
+                                      ))}
+                                  </div>
+                                </div>
+                                )
+                              })}
+                            </div>
+                          ))}
                         </div>
                       </div>
                     </div>
-                    <div className="flex gap-2 pl-0">
+                    <div className="flex gap-1 pl-0">
                       {series.map((r) => (
                         <div
                           key={r.bucket}
-                          className="min-w-[44px] flex-1 pt-1.5 text-center text-[11px] font-semibold text-gray-500"
+                          className="min-w-[58px] flex-1 pt-1.5 text-center text-[11px] font-semibold text-stone-600 dark:text-stone-300"
                         >
                           {bucketLabel(r.bucket, gran)}
                         </div>
@@ -1145,19 +1201,19 @@ export default function StatsPage() {
           <div className="mt-4 grid grid-cols-1 gap-2.5 border-t border-gray-100 pt-4 sm:grid-cols-2">
             <div className="stats-period-card stats-period-card--diesel">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-wide text-gray-500">Дизель за период</span>
+                <span className="text-[10px] font-bold uppercase tracking-wide text-stone-600 dark:text-stone-300">Дизель за период</span>
                 <Fuel size={14} style={{ color: DIESEL_COLOR }} />
               </div>
               <div className="mt-1.5 grid grid-cols-2 gap-2">
                 <div>
-                  <div className="text-[10px] font-medium text-gray-400">Расход</div>
-                  <div className="text-base font-extrabold tabular-nums" style={{ color: DIESEL_COLOR }}>
+                  <div className="text-[10px] font-medium text-stone-500 dark:text-stone-400">Расход</div>
+                  <div className="text-base font-extrabold tabular-nums" style={{ color: 'var(--fuel-diesel-text)' }}>
                     {num(fuelSplit.diesel.used)} л
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] font-medium text-gray-400">Заправлено</div>
-                  <div className="text-base font-extrabold tabular-nums" style={{ color: FILLED_COLOR }}>
+                  <div className="text-[10px] font-medium text-stone-500 dark:text-stone-400">Заправлено</div>
+                  <div className="text-base font-extrabold tabular-nums" style={{ color: 'var(--fuel-fill-diesel-text)' }}>
                     {num(fuelSplit.diesel.filled)} л
                   </div>
                 </div>
@@ -1165,19 +1221,19 @@ export default function StatsPage() {
             </div>
             <div className="stats-period-card stats-period-card--petrol">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-wide text-gray-500">Бензин за период</span>
+                <span className="text-[10px] font-bold uppercase tracking-wide text-stone-600 dark:text-stone-300">Бензин за период</span>
                 <Droplets size={14} style={{ color: PETROL_COLOR }} />
               </div>
               <div className="mt-1.5 grid grid-cols-2 gap-2">
                 <div>
-                  <div className="text-[10px] font-medium text-gray-400">Расход</div>
-                  <div className="text-base font-extrabold tabular-nums" style={{ color: PETROL_COLOR }}>
+                  <div className="text-[10px] font-medium text-stone-500 dark:text-stone-400">Расход</div>
+                  <div className="text-base font-extrabold tabular-nums" style={{ color: 'var(--fuel-petrol-text)' }}>
                     {num(fuelSplit.petrol.used)} л
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] font-medium text-gray-400">Заправлено</div>
-                  <div className="text-base font-extrabold tabular-nums" style={{ color: FILLED_COLOR }}>
+                  <div className="text-[10px] font-medium text-stone-500 dark:text-stone-400">Заправлено</div>
+                  <div className="text-base font-extrabold tabular-nums" style={{ color: 'var(--fuel-fill-petrol-text)' }}>
                     {num(fuelSplit.petrol.filled)} л
                   </div>
                 </div>
@@ -1194,164 +1250,135 @@ export default function StatsPage() {
             </span>
             <div className="min-w-0">
               <h2 className="text-lg font-extrabold leading-tight">Оперативная информация</h2>
-              <p className="mt-0.5 text-[11px] text-gray-400">
-                Остатки по {byUnitMode ? 'подразделениям' : 'машинам'} · {balanceItems.length}
+              <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
+                Расход и остатки по {byUnitMode ? 'подразделениям' : 'машинам'} · {balanceItems.length}
               </p>
             </div>
           </div>
 
-          <div className="stats-scroll mt-3 max-h-[25rem] flex-1 overflow-y-auto pr-1">
+          <div className="stats-scroll mt-3 max-h-[30rem] overflow-y-auto pr-1">
             {loading && balanceItems.length === 0 && (
-              <div className="space-y-3">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <div key={i} className="space-y-2 py-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div key={i} className="space-y-2 rounded-xl border border-gray-100 p-3 dark:border-[#332c29]">
                     <Skeleton className="h-4 w-2/3" />
                     <Skeleton className="h-3 w-1/2" />
                   </div>
                 ))}
               </div>
             )}
-            {!loading && balanceItems.length === 0 && <p className="py-4 text-sm text-gray-400">Нет данных</p>}
+            {!loading && balanceItems.length === 0 && <p className="py-4 text-sm text-stone-500 dark:text-stone-400">Нет данных</p>}
+            {balanceItems.length > 0 && (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {balanceItems.map((b, idx) => {
-  const total = b.info.diesel + b.info.petrol
-  const pct = b.capacity > 0 ? fillOf(total, b.capacity) : null
-  const low = pct !== null && pct < 15
-  const dieselPct = b.capacityDiesel > 0 ? fillOf(b.info.diesel, b.capacityDiesel) : null
-  const petrolPct = b.capacityPetrol > 0 ? fillOf(b.info.petrol, b.capacityPetrol) : null
-
-  return (
-    <div
-      key={b.id}
-      className="stats-op-row animate-slideUp"
-      style={{ animationDelay: `${idx * 30}ms` }}
-    >
-      <span
-        className="stats-icon-sm shrink-0"
-        style={{ color: USED_COLOR, background: `${USED_COLOR}18` }}
-      >
-        <Fuel size={15} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <span className="truncate text-sm font-bold">{b.label}</span>
-          {low && (
-            <AlertTriangle
-              size={12}
-              className="shrink-0 text-amber-500"
-              aria-label="Низкий остаток"
-            />
-          )}
-        </div>
-        <div className="truncate text-[11px] text-gray-400">{b.sub}</div>
-      </div>
-
-      {/* ДТ */}
-      <div className="flex shrink-0 flex-col items-end gap-0.5 min-w-[56px] sm:min-w-[64px]">
-        <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-gray-400">
-          <i className="h-1.5 w-1.5 rounded-full" style={{ background: DIESEL_COLOR }} />
-          ДТ
-        </div>
-        <div
-          className="text-lg sm:text-xl font-extrabold leading-none tabular-nums"
-          style={{ color: DIESEL_COLOR }}
-          title={`Остаток ДТ: ${num(b.info.diesel)} л`}
-        >
-          {num(b.info.diesel)}
-          <span className="ml-0.5 text-[9px] font-semibold text-gray-400">л</span>
-        </div>
-        {dieselPct !== null && (
-          <div className="flex items-center gap-1.5 w-full">
-            <div className="flex-1 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-[#332c29]">
-              <div
-                className="h-full rounded-full transition-all"
-                style={{
-                  width: `${dieselPct}%`,
-                  background: dieselPct < 15 ? '#f59e0b' : DIESEL_COLOR,
-                }}
-              />
+              const total = b.info.diesel + b.info.petrol
+              const pct = b.capacity > 0 ? fillOf(total, b.capacity) : null
+              const low = pct !== null && pct < 15
+              return (
+                <div
+                  key={b.id}
+                  className="stats-op-row items-start rounded-xl border border-gray-100 bg-stone-50/50 dark:border-[#332c29] dark:bg-[#241f1c]/60 animate-slideUp"
+                  style={{ animationDelay: `${idx * 30}ms` }}
+                >
+                  <span
+                    className="stats-icon-sm mt-0.5 shrink-0"
+                    style={{ color: USED_COLOR, background: `${USED_COLOR}18` }}
+                  >
+                    <Fuel size={15} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-bold">{b.label}</span>
+                      {low && (
+                        <AlertTriangle
+                          size={12}
+                          className="shrink-0 text-amber-500"
+                          aria-label="Низкий остаток"
+                        />
+                      )}
+                    </div>
+                    <div className="truncate text-[11px] text-stone-500 dark:text-stone-400">{b.sub}</div>
+                    <div className="mt-1.5 grid grid-cols-2 gap-2">
+                      <div>
+                        <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">
+                          <i className="h-1.5 w-1.5 rounded-full" style={{ background: DIESEL_COLOR }} />
+                          ДТ
+                        </div>
+                        <div className="text-base font-extrabold leading-tight tabular-nums" style={{ color: 'var(--fuel-diesel-text)' }}>
+                          {num(b.used.diesel)}
+                          <span className="ml-0.5 text-[10px] font-semibold text-stone-500 dark:text-stone-400">л</span>
+                        </div>
+                        <div className="text-[10px] font-semibold text-stone-500 dark:text-stone-400">
+                          ост. {num(b.info.diesel)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">
+                          <i className="h-1.5 w-1.5 rounded-full" style={{ background: PETROL_COLOR }} />
+                          Бензин
+                        </div>
+                        <div className="text-base font-extrabold leading-tight tabular-nums" style={{ color: 'var(--fuel-petrol-text)' }}>
+                          {num(b.used.petrol)}
+                          <span className="ml-0.5 text-[10px] font-semibold text-stone-500 dark:text-stone-400">л</span>
+                        </div>
+                        <div className="text-[10px] font-semibold text-stone-500 dark:text-stone-400">
+                          ост. {num(b.info.petrol)}
+                        </div>
+                      </div>
+                    </div>
+                    {pct !== null && (
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <MiniBar
+                          value={total}
+                          max={Math.max(b.capacity, 1)}
+                          color={pct < 15 ? PETROL_COLOR : FILLED_COLOR}
+                        />
+                        <span className="w-8 shrink-0 text-right text-[10px] font-bold tabular-nums text-stone-600 dark:text-stone-300">
+                          {Math.round(pct)}%
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
             </div>
-            <span className="text-[9px] font-bold tabular-nums text-gray-500">
-              {Math.round(dieselPct)}%
-            </span>
-          </div>
-        )}
-        <div className="text-[10px] text-gray-400 tabular-nums">
-          расход {num(b.used.diesel)} л
-        </div>
-      </div>
-
-      {/* Бензин */}
-      <div className="flex shrink-0 flex-col items-end gap-0.5 min-w-[56px] sm:min-w-[64px]">
-        <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-gray-400">
-          <i className="h-1.5 w-1.5 rounded-full" style={{ background: PETROL_COLOR }} />
-          Бенз
-        </div>
-        <div
-          className="text-lg sm:text-xl font-extrabold leading-none tabular-nums"
-          style={{ color: PETROL_COLOR }}
-          title={`Остаток бензина: ${num(b.info.petrol)} л`}
-        >
-          {num(b.info.petrol)}
-          <span className="ml-0.5 text-[9px] font-semibold text-gray-400">л</span>
-        </div>
-        {petrolPct !== null && (
-          <div className="flex items-center gap-1.5 w-full">
-            <div className="flex-1 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-[#332c29]">
-              <div
-                className="h-full rounded-full transition-all"
-                style={{
-                  width: `${petrolPct}%`,
-                  background: petrolPct < 15 ? '#f59e0b' : PETROL_COLOR,
-                }}
-              />
-            </div>
-            <span className="text-[9px] font-bold tabular-nums text-gray-500">
-              {Math.round(petrolPct)}%
-            </span>
-          </div>
-        )}
-        <div className="text-[10px] text-gray-400 tabular-nums">
-          расход {num(b.used.petrol)} л
-        </div>
-      </div>
-    </div>
-  )
-})}
+            )}
           </div>
 
           <div className="mt-3 rounded-xl border border-gray-100 bg-stone-50/80 p-3 dark:border-[#332c29] dark:bg-[#241f1c]">
-  <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">
-    Остаток в баках
-  </div>
-  <div className="mt-2 grid grid-cols-2 gap-2">
-    <div className="rounded-lg border border-gray-100 bg-white/80 p-2.5 dark:border-[#3a322d] dark:bg-[#2a2421]">
-      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-gray-500">
-        <i className="h-1.5 w-1.5 rounded-full" style={{ background: DIESEL_COLOR }} />
-        ДТ
-      </div>
-      <div className="mt-0.5 text-xl font-extrabold leading-tight tabular-nums" style={{ color: DIESEL_COLOR }}>
-        {num(aDieselLeft)}
-        <span className="ml-0.5 text-[10px] font-semibold text-gray-400">л</span>
-      </div>
-      <div className="mt-0.5 text-[9px] font-semibold text-gray-400">
-        расход {num(aDieselUsed)} л
-      </div>
-    </div>
-    <div className="rounded-lg border border-gray-100 bg-white/80 p-2.5 dark:border-[#3a322d] dark:bg-[#2a2421]">
-      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-gray-500">
-        <i className="h-1.5 w-1.5 rounded-full" style={{ background: PETROL_COLOR }} />
-        Бензин
-      </div>
-      <div className="mt-0.5 text-xl font-extrabold leading-tight tabular-nums" style={{ color: PETROL_COLOR }}>
-        {num(aPetrolLeft)}
-        <span className="ml-0.5 text-[10px] font-semibold text-gray-400">л</span>
-      </div>
-      <div className="mt-0.5 text-[9px] font-semibold text-gray-400">
-        расход {num(aPetrolUsed)} л
-      </div>
-    </div>
-  </div>
-</div>
+            <div className="text-[10px] font-bold uppercase tracking-wide text-stone-600 dark:text-stone-300">
+              Расход за период
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="rounded-lg border border-gray-100 bg-white/80 p-2.5 dark:border-[#3a322d] dark:bg-[#2a2421]">
+                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-stone-600 dark:text-stone-300">
+                  <i className="h-1.5 w-1.5 rounded-full" style={{ background: DIESEL_COLOR }} />
+                  ДТ
+                </div>
+                <div className="mt-0.5 text-xl font-extrabold leading-tight tabular-nums" style={{ color: 'var(--fuel-diesel-text)' }}>
+                  {num(aDieselUsed)}
+                  <span className="ml-0.5 text-[10px] font-semibold text-stone-500 dark:text-stone-400">л</span>
+                </div>
+                <div className="mt-0.5 text-[9px] font-semibold text-stone-500 dark:text-stone-400">
+                  остаток {num(aDieselLeft)} л
+                </div>
+              </div>
+              <div className="rounded-lg border border-gray-100 bg-white/80 p-2.5 dark:border-[#3a322d] dark:bg-[#2a2421]">
+                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-stone-600 dark:text-stone-300">
+                  <i className="h-1.5 w-1.5 rounded-full" style={{ background: PETROL_COLOR }} />
+                  Бензин
+                </div>
+                <div className="mt-0.5 text-xl font-extrabold leading-tight tabular-nums" style={{ color: 'var(--fuel-petrol-text)' }}>
+                  {num(aPetrolUsed)}
+                  <span className="ml-0.5 text-[10px] font-semibold text-stone-500 dark:text-stone-400">л</span>
+                </div>
+                <div className="mt-0.5 text-[9px] font-semibold text-stone-500 dark:text-stone-400">
+                  остаток {num(aPetrolLeft)} л
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1366,7 +1393,7 @@ export default function StatsPage() {
               <h2 className="text-lg font-extrabold leading-tight">
                 {byUnitMode ? 'Подразделения' : 'Машины'}
               </h2>
-              <p className="mt-0.5 text-[11px] text-gray-400">
+              <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
                 {search ? `Найдено: ${sortedParts.length}` : `Записей: ${sortedParts.length}`}
               </p>
             </div>
@@ -1420,7 +1447,7 @@ export default function StatsPage() {
               </button>
             )}
             <div className="relative w-full sm:w-64">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 dark:text-stone-400" />
               <input
                 className="input pl-9 pr-9 text-sm"
                 placeholder={byUnitMode ? 'Поиск подразделения...' : 'Поиск машины...'}
@@ -1431,7 +1458,7 @@ export default function StatsPage() {
               {search && (
                 <button
                   onClick={() => setSearch('')}
-                  className="absolute right-2 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-[#332c29]"
+                  className="absolute right-2 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-stone-500 dark:text-stone-400 transition hover:bg-gray-100 hover:text-stone-700 dark:text-stone-300 dark:hover:bg-[#332c29]"
                   aria-label="Сбросить поиск"
                 >
                   <X size={14} />
@@ -1455,8 +1482,8 @@ export default function StatsPage() {
           </div>
         ) : sortedParts.length === 0 ? (
           <div className="py-10 text-center">
-            <Search className="mx-auto mb-2 text-gray-300" size={24} />
-            <p className="text-sm text-gray-400">{search ? 'Ничего не найдено' : 'Нет данных за период'}</p>
+            <Search className="mx-auto mb-2 text-stone-400 dark:text-stone-500" size={24} />
+            <p className="text-sm text-stone-500 dark:text-stone-400">{search ? 'Ничего не найдено' : 'Нет данных за период'}</p>
             {search && (
               <button
                 className="mt-2 text-xs font-bold text-[#8a1c2b] hover:underline dark:text-[#ffa294]"
@@ -1484,7 +1511,7 @@ export default function StatsPage() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="truncate text-base font-bold">{p.label}</div>
-                        {p.sublabel && <div className="truncate text-xs text-gray-400">{p.sublabel}</div>}
+                        {p.sublabel && <div className="truncate text-xs text-stone-500 dark:text-stone-400">{p.sublabel}</div>}
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         {byUnitMode && (
@@ -1513,21 +1540,21 @@ export default function StatsPage() {
                     </div>
                     <div className="grid grid-cols-3 gap-2 border-t border-gray-100 pt-1">
                       <div>
-                        <div className="mb-1 text-[11px] font-bold uppercase text-gray-400">Расход</div>
+                        <div className="mb-1 text-[11px] font-bold uppercase text-stone-500 dark:text-stone-400">Расход</div>
                         <FuelCellLarge diesel={p.diesel_used} petrol={p.petrol_used} />
                       </div>
                       <div>
-                        <div className="mb-1 text-[11px] font-bold uppercase text-gray-400">Заправка</div>
+                        <div className="mb-1 text-[11px] font-bold uppercase text-stone-500 dark:text-stone-400">Заправка</div>
                         <FuelCellLarge diesel={p.diesel_filled} petrol={p.petrol_filled} />
                       </div>
                       <div>
-                        <div className="mb-1 text-[11px] font-bold uppercase text-gray-400">Остаток</div>
+                        <div className="mb-1 text-[11px] font-bold uppercase text-stone-500 dark:text-stone-400">Остаток</div>
                         <FuelCellLarge diesel={info.diesel} petrol={info.petrol} />
                       </div>
                     </div>
                     {pct !== null && (
                       <div className="border-t border-gray-100 pt-2">
-                        <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-semibold text-gray-400">
+                        <div className="mb-1 flex items-center justify-between gap-2 text-[10px] font-semibold text-stone-500 dark:text-stone-400">
                           <span>Заполнение баков</span>
                           <span>{Math.round(pct)}%</span>
                         </div>
@@ -1544,20 +1571,20 @@ export default function StatsPage() {
 
               <div className="space-y-2 rounded-xl border-2 border-gray-200 bg-stone-50 p-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-base font-extrabold text-gray-800">Итого:</span>
+                  <span className="text-base font-extrabold text-stone-800 dark:text-stone-100">Итого:</span>
                   <span className="stats-mini-badge">в экспл.: {activeVehicles}</span>
                 </div>
                 <div className="grid grid-cols-3 gap-2 pt-1">
                   <div>
-                    <div className="mb-1 text-[11px] font-bold uppercase text-gray-500">Расход</div>
+                    <div className="mb-1 text-[11px] font-bold uppercase text-stone-600 dark:text-stone-300">Расход</div>
                     <FuelCellLarge diesel={fuelSplit.diesel.used} petrol={fuelSplit.petrol.used} />
                   </div>
                   <div>
-                    <div className="mb-1 text-[11px] font-bold uppercase text-gray-500">Заправка</div>
+                    <div className="mb-1 text-[11px] font-bold uppercase text-stone-600 dark:text-stone-300">Заправка</div>
                     <FuelCellLarge diesel={fuelSplit.diesel.filled} petrol={fuelSplit.petrol.filled} />
                   </div>
                   <div>
-                    <div className="mb-1 text-[11px] font-bold uppercase text-gray-500">Остаток</div>
+                    <div className="mb-1 text-[11px] font-bold uppercase text-stone-600 dark:text-stone-300">Остаток</div>
                     <FuelCellLarge diesel={totalDiesel} petrol={totalPetrol} />
                   </div>
                 </div>
@@ -1565,204 +1592,113 @@ export default function StatsPage() {
             </div>
 
             {/* Десктопная таблица */}
-            <div className="mt-4 hidden md:block overflow-x-auto">
-              <style>{`
-                @keyframes statsRowIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-                .stats-row-in { animation: statsRowIn .4s cubic-bezier(.22,1,.36,1) both; }
-                .group-header { background: #f3f4f6; font-weight: 700; text-transform: uppercase; font-size: 0.65rem; letter-spacing: 0.08em; color: #6b7280; }
-                .sub-header-dt { background: #eff6ff; color: #1d4ed8; font-weight: 700; font-size: 0.7rem; }
-                .sub-header-petrol { background: #fffbeb; color: #b45309; font-weight: 700; font-size: 0.7rem; }
-                .val-dt { color: #1d4ed8; font-weight: 700; }
-                .val-petrol { color: #d97706; font-weight: 700; }
-                .border-group { border-right: 2px solid #9ca3af !important; }
-                @media (prefers-color-scheme: dark) {
-                  .group-header { background: #2a2421; color: #b3a49e; }
-                  .sub-header-dt { background: #1e3a5f; color: #7dd3fc; }
-                  .sub-header-petrol { background: #3a2a12; color: #fcd34d; }
-                  .val-dt { color: #7dd3fc; }
-                  .val-petrol { color: #fcd34d; }
-                  .border-group { border-right-color: #6b7280 !important; }
-                }
-              `}</style>
-              <table className="table-bordered table-hoverable w-full text-sm">
-                <thead>
-                  <tr>
-                    <th className="group-header text-left align-middle border-group" rowSpan={2} style={{ width: '28%' }}>
-                      <button className="flex items-center gap-1 hover:opacity-70" onClick={() => toggleSort('label')}>
-                        Машина {sortIcon('label')}
-                      </button>
-                    </th>
-                    <th className="group-header text-center border-group" colSpan={2}>Расход, л</th>
-                    <th className="group-header text-center border-group" colSpan={2}>Заправка, л</th>
-                    <th className="group-header text-center border-group" colSpan={2}>Остаток, л</th>
-                    <th className="group-header text-center border-group" rowSpan={2} style={{ width: '10%' }}>Баки</th>
-                    <th className="group-header text-center" rowSpan={2} style={{ width: '5%' }}>Ед.</th>
-                  </tr>
-                  <tr>
-                    <th className="sub-header-dt text-center border-group">
-                      <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('diesel_used')}>
-                        ДТ {sortIcon('diesel_used')}
-                      </button>
-                    </th>
-                    <th className="sub-header-petrol text-center border-group">
-                      <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('petrol_used')}>
-                        Бенз {sortIcon('petrol_used')}
-                      </button>
-                    </th>
-                    <th className="sub-header-dt text-center border-group">
-                      <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('diesel_filled')}>
-                        ДТ {sortIcon('diesel_filled')}
-                      </button>
-                    </th>
-                    <th className="sub-header-petrol text-center border-group">
-                      <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('petrol_filled')}>
-                        Бенз {sortIcon('petrol_filled')}
-                      </button>
-                    </th>
-                    <th className="sub-header-dt text-center border-group">
-                      <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('diesel_left')}>
-                        ДТ {sortIcon('diesel_left')}
-                      </button>
-                    </th>
-                    <th className="sub-header-petrol text-center border-group">
-                      <button className="flex items-center justify-center gap-1 hover:opacity-70" onClick={() => toggleSort('petrol_left')}>
-                        Бенз {sortIcon('petrol_left')}
-                      </button>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedParts.map((p, idx) => {
-                    const info = infoFor(p)
-                    const activeCount = byUnitMode ? (fleetById[p.id]?.active ?? 0) : 1
-                    const capacity = capacityFor(p.id)
-                    const pct = capacity > 0 ? fillOf(info.diesel + info.petrol, capacity) : null
-                    const zebra = idx % 2 === 1 ? 'zebra-row' : ''
-                    return (
-                      <tr
-                        key={p.id}
-                        className={`stats-row-in ${zebra}`}
-                        style={{ animationDelay: `${idx * 25}ms` }}
-                      >
-                        <td className="text-left border-group">
-                          <div className="flex items-center gap-1.5">
-                            <span className="block min-w-0 truncate text-sm font-bold">{p.label}</span>
-                            {byUnitMode && (
-                              <button
-                                type="button"
-                                className="stats-row-export"
-                                onClick={() =>
-                                  runExport(
-                                    [{ id: p.id, name: fleetById[p.id]?.name ?? p.label }],
-                                    `row-${p.id}`
-                                  )
-                                }
-                                disabled={Boolean(exporting)}
-                                title="Скачать отчёт по подразделению"
-                                aria-label={`Скачать отчёт: ${p.label}`}
-                              >
-                                {exporting === `row-${p.id}` ? (
-                                  <Loader2 size={13} className="animate-spin" />
-                                ) : (
-                                  <Download size={13} />
-                                )}
-                              </button>
-                            )}
-                          </div>
-                          {p.sublabel && <span className="block truncate text-xs text-gray-400">{p.sublabel}</span>}
-                        </td>
-                        <td className="text-center val-dt tabular-nums border-group">
-                          {p.diesel_used > 0 ? num(p.diesel_used) : '—'}
-                        </td>
-                        <td className="text-center val-petrol tabular-nums border-group">
-                          {p.petrol_used > 0 ? num(p.petrol_used) : '—'}
-                        </td>
-                        <td className="text-center val-dt tabular-nums border-group">
-                          {p.diesel_filled > 0 ? num(p.diesel_filled) : '—'}
-                        </td>
-                        <td className="text-center val-petrol tabular-nums border-group">
-                          {p.petrol_filled > 0 ? num(p.petrol_filled) : '—'}
-                        </td>
-                        <td className="text-center val-dt tabular-nums border-group">
-                          {info.diesel > 0 ? num(info.diesel) : '—'}
-                        </td>
-                        <td className="text-center val-petrol tabular-nums border-group">
-                          {info.petrol > 0 ? num(info.petrol) : '—'}
-                        </td>
-                        <td className="text-center border-group">
-                          {pct !== null ? (
-                            <div className="flex items-center justify-center gap-2">
-                              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-gray-100 dark:bg-[#332c29]">
-                                <div
-                                  className="h-full rounded-full"
-                                  style={{
-                                    width: `${pct}%`,
-                                    background: pct < 15 ? '#f59e0b' : '#10b981',
-                                  }}
-                                />
-                              </div>
-                              <span className="text-xs font-bold tabular-nums text-gray-600 dark:text-[#b3a49e]">
-                                {Math.round(pct)}%
-                              </span>
-                            </div>
-                          ) : (
-                            <span className="text-gray-400">—</span>
+            <div className="mt-4 hidden md:block">
+              <div className="grid grid-cols-12 items-center gap-2 border-b border-gray-100 px-2 pb-2 text-[10px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">
+                <button className="col-span-3 flex items-center gap-1 text-left hover:text-stone-700 dark:text-stone-200" onClick={() => toggleSort('label')}>
+                  {byUnitMode ? 'Подразделение' : 'Машина'} {sortIcon('label')}
+                </button>
+                <div className="col-span-2 text-right">
+                  <span className="block text-[10px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">Расход, л</span>
+                  <span className="flex justify-end gap-1">
+                    <button className="stats-sort" onClick={() => toggleSort('diesel_used')}>ДТ {sortIcon('diesel_used')}</button>
+                    <button className="stats-sort" onClick={() => toggleSort('petrol_used')}>Бенз {sortIcon('petrol_used')}</button>
+                  </span>
+                </div>
+                <div className="col-span-2 text-right">
+                  <span className="block text-[10px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">Заправка, л</span>
+                  <span className="flex justify-end gap-1">
+                    <button className="stats-sort" onClick={() => toggleSort('diesel_filled')}>ДТ {sortIcon('diesel_filled')}</button>
+                    <button className="stats-sort" onClick={() => toggleSort('petrol_filled')}>Бенз {sortIcon('petrol_filled')}</button>
+                  </span>
+                </div>
+                <div className="col-span-2 text-right">
+                  <span className="block text-[10px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">Остаток, л</span>
+                  <span className="flex justify-end gap-1">
+                    <button className="stats-sort" onClick={() => toggleSort('diesel_left')}>ДТ {sortIcon('diesel_left')}</button>
+                    <button className="stats-sort" onClick={() => toggleSort('petrol_left')}>Бенз {sortIcon('petrol_left')}</button>
+                  </span>
+                </div>
+                <div className="col-span-2 text-right">Баки</div>
+                <div className="col-span-1 text-right">Ед.</div>
+              </div>
+
+              <div className="mt-1">
+                {sortedParts.map((p, idx) => {
+                  const info = infoFor(p)
+                  const activeCount = byUnitMode ? (fleetById[p.id]?.active ?? 0) : 1
+                  const capacity = capacityFor(p.id)
+                  const pct = capacity > 0 ? fillOf(info.diesel + info.petrol, capacity) : null
+                  return (
+                    <div
+                      key={p.id}
+                      className="stats-table-row grid grid-cols-12 items-center gap-2 px-2 py-2.5 animate-slideUp"
+                      style={{ animationDelay: `${idx * 25}ms` }}
+                    >
+                      <div className="col-span-3 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="block min-w-0 truncate text-sm font-bold">{p.label}</span>
+                          {byUnitMode && (
+                            <button
+                              type="button"
+                              className="stats-row-export"
+                              onClick={() =>
+                                runExport(
+                                  [{ id: p.id, name: fleetById[p.id]?.name ?? p.label }],
+                                  `row-${p.id}`
+                                )
+                              }
+                              disabled={Boolean(exporting)}
+                              title="Скачать отчёт по подразделению"
+                              aria-label={`Скачать отчёт: ${p.label}`}
+                            >
+                              {exporting === `row-${p.id}` ? (
+                                <Loader2 size={13} className="animate-spin" />
+                              ) : (
+                                <Download size={13} />
+                              )}
+                            </button>
                           )}
-                        </td>
-                        <td className="text-center tabular-nums font-extrabold text-gray-700 dark:text-[#ded2cc]">
-                          {activeCount}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-                <tfoot>
-                  <tr className="bg-stone-100 dark:bg-[#2a2421] font-extrabold">
-                    <td className="text-left text-base border-group">Итого:</td>
-                    <td className="text-center val-dt tabular-nums border-group">
-                      {fuelSplit.diesel.used > 0 ? num(fuelSplit.diesel.used) : '—'}
-                    </td>
-                    <td className="text-center val-petrol tabular-nums border-group">
-                      {fuelSplit.petrol.used > 0 ? num(fuelSplit.petrol.used) : '—'}
-                    </td>
-                    <td className="text-center val-dt tabular-nums border-group">
-                      {fuelSplit.diesel.filled > 0 ? num(fuelSplit.diesel.filled) : '—'}
-                    </td>
-                    <td className="text-center val-petrol tabular-nums border-group">
-                      {fuelSplit.petrol.filled > 0 ? num(fuelSplit.petrol.filled) : '—'}
-                    </td>
-                    <td className="text-center val-dt tabular-nums border-group">
-                      {totalDiesel > 0 ? num(totalDiesel) : '—'}
-                    </td>
-                    <td className="text-center val-petrol tabular-nums border-group">
-                      {totalPetrol > 0 ? num(totalPetrol) : '—'}
-                    </td>
-                    <td className="text-center border-group">
-                      {totalCapacity > 0 ? (
-                        <div className="flex items-center justify-center gap-2">
-                          <div className="h-1.5 w-16 overflow-hidden rounded-full bg-gray-100 dark:bg-[#332c29]">
-                            <div
-                              className="h-full rounded-full"
-                              style={{
-                                width: `${fillOf(totalLeft, totalCapacity)}%`,
-                                background: fillOf(totalLeft, totalCapacity) < 15 ? '#f59e0b' : '#10b981',
-                              }}
-                            />
-                          </div>
-                          <span className="text-xs font-bold tabular-nums">
-                            {Math.round(fillOf(totalLeft, totalCapacity))}%
-                          </span>
                         </div>
-                      ) : (
-                        <span className="text-gray-400">—</span>
-                      )}
-                    </td>
-                    <td className="text-center tabular-nums text-base">
-                      {activeVehicles}
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
+                        {p.sublabel && <span className="block truncate text-xs text-stone-500 dark:text-stone-400">{p.sublabel}</span>}
+                      </div>
+                      <div className="col-span-2 text-right">
+                        <FuelCellLarge diesel={p.diesel_used} petrol={p.petrol_used} />
+                      </div>
+                      <div className="col-span-2 text-right">
+                        <FuelCellLarge diesel={p.diesel_filled} petrol={p.petrol_filled} />
+                      </div>
+                      <div className="col-span-2 text-right">
+                        <FuelCellLarge diesel={info.diesel} petrol={info.petrol} />
+                      </div>
+                      <div className="col-span-2">
+                        <FillCell pct={pct} />
+                      </div>
+                      <div className="col-span-1 text-right text-sm font-extrabold text-stone-700 dark:text-stone-200">
+                        {activeCount}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+
+              <div className="mt-2 grid grid-cols-12 items-center gap-2 rounded-xl bg-stone-50 px-2 py-3 dark:bg-[#241f1c]">
+                <div className="col-span-3 text-base font-extrabold text-stone-800 dark:text-stone-100">Итого:</div>
+                <div className="col-span-2 text-right">
+                  <FuelCellLarge diesel={fuelSplit.diesel.used} petrol={fuelSplit.petrol.used} />
+                </div>
+                <div className="col-span-2 text-right">
+                  <FuelCellLarge diesel={fuelSplit.diesel.filled} petrol={fuelSplit.petrol.filled} />
+                </div>
+                <div className="col-span-2 text-right">
+                  <FuelCellLarge diesel={totalDiesel} petrol={totalPetrol} />
+                </div>
+                <div className="col-span-2">
+                  <FillCell pct={totalCapacity > 0 ? fillOf(totalLeft, totalCapacity) : null} />
+                </div>
+                <div className="col-span-1 text-right text-base font-extrabold text-stone-800 dark:text-stone-100">
+                  {activeVehicles}
+                </div>
+              </div>
             </div>
           </>
         )}

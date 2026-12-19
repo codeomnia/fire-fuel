@@ -5,6 +5,20 @@
 @layer base {
   html { -webkit-tap-highlight-color: transparent; }
   html.dark { color-scheme: dark; }
+  :root {
+    --fuel-diesel-text: #1d4ed8;
+    --fuel-petrol-text: #b45309;
+    --fuel-fill-diesel-text: #0e7490;
+    --fuel-fill-petrol-text: #047857;
+    --fuel-filled-text: #0f766e;
+  }
+  .dark {
+    --fuel-diesel-text: #93c5fd;
+    --fuel-petrol-text: #fbbf24;
+    --fuel-fill-diesel-text: #67e8f9;
+    --fuel-fill-petrol-text: #6ee7b7;
+    --fuel-filled-text: #5eead4;
+  }
   body {
     @apply bg-[#f7f3f2] text-[#2a1a1d] antialiased font-sans;
     padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
@@ -331,6 +345,14 @@
   pointer-events: none;
   transition: opacity 350ms ease, transform 350ms ease;
   will-change: opacity, transform;
+}
+
+.stats-big-value {
+  font-size: clamp(1.5rem, 2.1vw, 1.95rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
 }
 .dark .stats-kpi-glow {
   opacity: 0.12;

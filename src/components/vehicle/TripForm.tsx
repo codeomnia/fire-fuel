@@ -53,6 +53,7 @@ type Props = {
   onSubmit: (payload: TripPayload) => Promise<void>
   onCancelEdit: () => void
   onAddShiftDuty?: () => Promise<void>
+  shiftBusy?: boolean
   eligibleCount?: number
   onChangeMonth?: (month: string) => void
 }
@@ -106,6 +107,7 @@ export default function TripForm({
   onSubmit,
   onCancelEdit,
   onAddShiftDuty,
+  shiftBusy,
   eligibleCount,
   onChangeMonth,
 }: Props) {
@@ -328,15 +330,25 @@ export default function TripForm({
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {onAddShiftDuty && !editing && (
+            {onAddShiftDuty && canEdit && !editing && (
               <button
                 type="button"
                 onClick={onAddShiftDuty}
-                className="inline-flex items-center gap-2 min-h-[42px] rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-4 py-2 text-sm font-bold text-white shadow-md hover:shadow-lg hover:from-amber-500 hover:to-orange-600 active:scale-95 transition"
-                title="Создаст запись «Смена караула» на сегодня для всех ваших машин. Уже проставленные смены и легковые без нормы пропускаются."
+                disabled={busy || shiftBusy || (eligibleCount !== undefined && eligibleCount <= 0)}
+                aria-busy={shiftBusy || undefined}
+                className="inline-flex items-center gap-2 min-h-[42px] rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-4 py-2 text-sm font-bold text-white shadow-md hover:shadow-lg hover:from-amber-500 hover:to-orange-600 active:scale-95 transition disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100"
+                title={
+                  eligibleCount === 0
+                    ? 'Нет техники с нормой смены'
+                    : 'Создаст запись «Смена караула» на сегодня для машин с нормой смены. Уже проставленные смены, закрытые месяцы и техника без нормы пропускаются.'
+                }
               >
-                <Zap size={16} />
-                Смена на сегодня
+                {shiftBusy ? (
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />
+                ) : (
+                  <Zap size={16} />
+                )}
+                {shiftBusy ? 'Создаём…' : 'Смена на сегодня'}
                 {eligibleCount !== undefined && (
                   <span className="ml-1 rounded-full bg-white/30 px-2 py-0.5 text-xs font-bold">
                     {eligibleCount}

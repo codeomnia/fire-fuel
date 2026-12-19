@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { AlertCircle, RefreshCw } from 'lucide-react'
@@ -17,6 +17,15 @@ function errorText(message: string): string {
   if (message.includes('закрыт')) return 'Период закрыт для редактирования'
   if (message.includes('больше, чем на начало')) return 'Спидометр на конец меньше, чем на начало'
   return message
+}
+
+/** Локальная дата пользователя в формате ГГГГ-ММ-ДД (без UTC-сдвига). */
+function localToday(): { iso: string; label: string } {
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return { iso: `${y}-${m}-${d}`, label: `${d}.${m}.${y}` }
 }
 
 // Прокрутка к форме ввода (не к заголовку страницы)
@@ -44,6 +53,8 @@ export default function TripEntryPage() {
   const [loadingVehicles, setLoadingVehicles] = useState(true)
   const [loadingCards, setLoadingCards] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [addingShift, setAddingShift] = useState(false)
+  const addingShiftRef = useRef(false)
   const [editingTrip, setEditingTrip] = useState<VehicleCardTrip | null>(null)
   const [justSavedId, setJustSavedId] = useState<string | null>(null)
   const [formToken, setFormToken] = useState(0)
@@ -97,6 +108,7 @@ export default function TripEntryPage() {
   }, [vehicles, vehicleParam, month, setSearchParams])
 
   const canEditVehicle = !!activeVehicle && (isAdmin || (!!activeVehicle.unit_id && accessibleUnitIds.includes(activeVehicle.unit_id)))
+  const canBulkShift = !!profile?.is_active && ['admin', 'upo_chief', 'chief', 'deputy'].includes(profile?.role ?? '')
   const canEditTrip = (trip: VehicleCardTrip) => isAdmin || isChief || (!!user?.id && trip.created_by === user.id)
 
   const selectVehicle = (id: string) => { setEditingTrip(null); setSearchParams({ m: month, v: id }) }
@@ -150,28 +162,53 @@ export default function TripEntryPage() {
     await reloadCards()
   }
   const handleAddShiftDuty = async () => {
-    const today = new Date().toISOString().split('T')[0]
-    const todayFormatted = new Date().toLocaleDateString('ru-RU')
+    if (addingShiftRef.current || !canBulkShift || !canEditVehicle) return
 
+    const { iso: today, label: todayFormatted } = localToday()
     const eligible = vehicles.filter((v) => (v.shift_minutes ?? 0) > 0)
-    const skipped = vehicles.length - eligible.length
 
-    if (!window.confirm(`Создать смену на ${todayFormatted} для ${eligible.length} машин (${skipped} легковых пропущено)?`)) {
+    if (eligible.length === 0) {
+      toast('Нет техники с нормой смены')
       return
     }
 
-    const { data, error } = await supabase.rpc('bulk_shift_duty', {
-      p_vehicle_ids: vehicles.map((v) => v.id),
-      p_trip_date: today,
-    })
-
-    if (error) {
-      toast.error(`Ошибка: ${error.message}`)
+    if (!window.confirm(
+      `Создать смену караула на ${todayFormatted} для техники с нормой смены (${eligible.length} ед.)?\n` +
+      'Уже проставленные смены, закрытые месяцы и недоступная техника будут пропущены.'
+    )) {
       return
     }
 
-    toast.success(`Создано: ${data.created} · Пропущено: ${data.skipped}`)
-    await reloadCards()
+    addingShiftRef.current = true
+    setAddingShift(true)
+    try {
+      const { data, error } = await supabase.rpc('bulk_shift_duty', {
+        p_vehicle_ids: eligible.map((v) => v.id),
+        p_trip_date: today,
+      })
+
+      if (error) {
+        toast.error(`Ошибка: ${error.message}`)
+        return
+      }
+
+      const created = Number(data?.created ?? 0)
+      const skipped = Number(data?.skipped ?? 0)
+      if (created > 0) {
+        toast.success(`Создано смен: ${created}${skipped > 0 ? ` · пропущено: ${skipped}` : ''}`)
+      } else {
+        toast(`Смены не созданы: пропущено ${skipped}`)
+      }
+
+      if (month !== currentMonth()) {
+        changeMonth(currentMonth())
+      } else {
+        await reloadCards()
+      }
+    } finally {
+      addingShiftRef.current = false
+      setAddingShift(false)
+    }
   }
   const handleSaveOpening = async (payload: MonthOpeningSave) => {
     if (!activeVehicle) return
@@ -241,7 +278,8 @@ export default function TripEntryPage() {
               busy={saving}
               onSubmit={handleSubmit}
               onCancelEdit={() => setEditingTrip(null)}
-              onAddShiftDuty={handleAddShiftDuty}
+              onAddShiftDuty={canBulkShift && canEditVehicle ? handleAddShiftDuty : undefined}
+              shiftBusy={addingShift}
               onChangeMonth={changeMonth}
               eligibleCount={vehicles.filter((v) => (v.shift_minutes ?? 0) > 0).length}
             />
