@@ -272,9 +272,18 @@
 .stats-icon-sm {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+}
+
+.stats-panel {
+  padding: 0.9rem;
+}
+@media (min-width: 640px) {
+  .stats-panel {
+    padding: 1.1rem 1.25rem;
+  }
 }
 
 .stats-mini-badge {
@@ -326,12 +335,20 @@
 .stats-kpi {
   position: relative;
   overflow: hidden;
-  padding: 1rem;
+  padding: 0.65rem;
 }
 @media (min-width: 640px) {
   .stats-kpi {
-    padding: 1.1rem;
+    padding: 0.9rem 0.95rem;
   }
+}
+.stats-kpi-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 8px;
 }
 .stats-kpi-glow {
   position: absolute;
@@ -348,7 +365,7 @@
 }
 
 .stats-big-value {
-  font-size: clamp(1.5rem, 2.1vw, 1.95rem);
+  font-size: clamp(1.35rem, 1.9vw, 1.75rem);
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.03em;
@@ -371,28 +388,6 @@
 .dark .stats-seg {
   background: #2b2521;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
-}
-
-.stats-period-card {
-  border-radius: 0.9rem;
-  border: 1px solid transparent;
-  padding: 0.65rem 0.75rem;
-}
-.stats-period-card--diesel {
-  background: linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(14, 165, 233, 0.04));
-  border-color: rgba(59, 130, 246, 0.14);
-}
-.stats-period-card--petrol {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(16, 185, 129, 0.05));
-  border-color: rgba(245, 158, 11, 0.16);
-}
-.dark .stats-period-card--diesel {
-  background: linear-gradient(135deg, rgba(59, 130, 246, 0.16), rgba(14, 165, 233, 0.06));
-  border-color: rgba(59, 130, 246, 0.24);
-}
-.dark .stats-period-card--petrol {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(16, 185, 129, 0.07));
-  border-color: rgba(245, 158, 11, 0.24);
 }
 
 .stats-op-row {
