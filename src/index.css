@@ -162,9 +162,10 @@
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.45), 0 12px 28px -16px rgb(0 0 0 / 0.75);
 }
 
-/* Логотип и активный пункт в шапке остаются белыми */
-.dark header .bg-white { background-color: #ffffff; }
-.dark header .text-\[\#8a1c2b\] { color: #8a1c2b; }
+/* Логотип и активный пункт в шапке остаются белыми.
+   Селектор привязан к .app-header, чтобы Tailwind @apply не переносил правило на другие элементы. */
+.dark .app-header .bg-white { background-color: #ffffff; }
+.dark .app-header .text-\[\#8a1c2b\] { color: #8a1c2b; }
 .dark .login-logo { background-color: #ffffff; }
 
 /* Подсветка активного пункта нижнего меню */

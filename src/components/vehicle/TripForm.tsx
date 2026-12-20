@@ -407,7 +407,7 @@ export default function TripForm({
           <Field icon={Timer} label="Смена, мин">
             <input type="number" inputMode="decimal" min="0" step="0.001" className={`${inputCls} transition-all duration-500 ${autoFillFlash ? 'ring-2 ring-emerald-400 bg-emerald-50 dark:bg-emerald-900/20' : ''}`} placeholder="0" value={shiftMin} onChange={(e) => setShiftMin(e.target.value)} />
           </Field>
-          <Field icon={Gauge} label="Показания спидометра" required>
+          <Field icon={Gauge} label="Спидометр, км" required>
             <input
               type="text"
               readOnly

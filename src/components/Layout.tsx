@@ -32,7 +32,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen flex flex-col">
       <header
-        className="sticky top-0 z-40 bg-gradient-to-r from-[#7a1524] to-[#b8272f] text-white shadow-soft no-print"
+        className="app-header sticky top-0 z-40 bg-gradient-to-r from-[#7a1524] to-[#b8272f] text-white shadow-soft no-print"
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
       >
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
