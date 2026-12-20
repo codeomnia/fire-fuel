@@ -1,13 +1,13 @@
 -- ============================================================
--- Диагностика методики расчёта топлива (эксплуатационная карточка)
+-- Диагностика методики расчёта топлива
 --
 -- Запускать в Supabase → SQL Editor после миграции
--- 20261210000001_ek_method_no_rounding.sql. SQL Editor показывает
+-- 20261220000001_exact_fuel_left.sql. SQL Editor показывает
 -- результат только последнего запроса, поэтому выполняйте блоки по одному.
 -- ============================================================
 
 -- ------------------------------------------------------------
--- 1. Типы колонок: расход должен быть с 6 знаками, остатки — с 2.
+-- 1. Типы колонок: расход и остатки — numeric без фиксированного масштаба.
 -- ------------------------------------------------------------
 SELECT column_name, data_type, numeric_precision, numeric_scale
 FROM information_schema.columns
@@ -82,7 +82,7 @@ ORDER BY v.plate, t.trip_date, t.created_at
 LIMIT 200;
 
 -- ------------------------------------------------------------
--- 5. Выезды, где остаток не равен «начало + заправлено − расход» (до сотых).
+-- 5. Выезды, где остаток не равен «начало + заправлено − расход» точно.
 --    После миграции результат должен быть пустым.
 -- ------------------------------------------------------------
 SELECT v.plate,
@@ -91,19 +91,19 @@ SELECT v.plate,
        t.fuel_filled,
        t.fuel_used,
        t.fuel_left,
-       ROUND(t.fuel_start + COALESCE(t.fuel_filled, 0) - COALESCE(t.fuel_used, 0), 2) AS control_left
+       t.fuel_start + COALESCE(t.fuel_filled, 0) - COALESCE(t.fuel_used, 0) AS control_left
 FROM trips t
 JOIN vehicles v ON v.id = t.vehicle_id
 WHERE t.fuel_left_manual = FALSE
   AND t.fuel_left IS DISTINCT FROM
-      ROUND(t.fuel_start + COALESCE(t.fuel_filled, 0) - COALESCE(t.fuel_used, 0), 2)
+      (t.fuel_start + COALESCE(t.fuel_filled, 0) - COALESCE(t.fuel_used, 0))
 ORDER BY v.plate, t.trip_date
 LIMIT 200;
 
 -- ------------------------------------------------------------
 -- 6. Итоги месяца по машинам: начало, заправлено, израсходовано, остаток.
---    Разница «начало − расход» и последний остаток может составлять 0,01 л:
---    в карточке остаток округляется до сотых в каждой строке.
+--    Остаток хранится точным, поэтому closing_fuel должен совпадать
+--    с control_closing точно (без округления).
 --    Замените дату месяца при необходимости.
 -- ------------------------------------------------------------
 WITH params AS (SELECT DATE '2026-12-01' AS month_start),
@@ -120,8 +120,8 @@ SELECT v.plate,
        COALESCE(SUM(mt.fuel_filled), 0) AS filled_total,
        COALESCE(SUM(mt.fuel_used), 0) AS used_total,
        MAX(CASE WHEN mt.rn = 1 THEN mt.fuel_left END) AS closing_fuel,
-       ROUND(COALESCE(b.opening_fuel, 0) + COALESCE(SUM(mt.fuel_filled), 0)
-             - COALESCE(SUM(mt.fuel_used), 0), 2) AS control_closing
+       COALESCE(b.opening_fuel, 0) + COALESCE(SUM(mt.fuel_filled), 0)
+             - COALESCE(SUM(mt.fuel_used), 0) AS control_closing
 FROM vehicles v
 CROSS JOIN params p
 LEFT JOIN vehicle_monthly_balances b

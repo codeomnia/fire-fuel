@@ -223,7 +223,7 @@ export default function TripForm({
 
   const usedVal = preview?.fuelUsed ?? 0
   const startVal = num(startFuel)
-  const calcLeft = Math.round((startVal + num(filled) - usedVal) * 100) / 100
+  const calcLeft = startVal + num(filled) - usedVal
   const odoEnd = num(odoStart) + num(km)
 
   const warnings = useMemo(() => {

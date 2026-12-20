@@ -46,7 +46,7 @@ export function plural(n: number, forms: [string, string, string]): string {
 /**
  * Формат чисел как в эксплуатационной карточке: литры и километры —
  * два знака после запятой. Округление только для показа; в базе расход
- * хранится точным, остаток — до сотых.
+ * и остаток хранятся точными, без фиксированного масштаба.
  */
 export function fmtNum(value: number | null | undefined, digits = 2): string {
   if (value == null || Number.isNaN(value)) return '—'
