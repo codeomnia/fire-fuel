@@ -72,13 +72,10 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
         .trip-editing { animation: tripEditGlow 1.4s ease-in-out infinite; background: rgba(138,28,43,.06); }
         .trip-hoverable { transition: background .18s ease; }
         .trip-hoverable:hover { background: rgba(138,28,43,.05); }
-        @media (prefers-color-scheme: dark) { .trip-hoverable:hover { background: rgba(184,39,47,.10); } }
-        .table-bordered { border-collapse: collapse; }
-        .table-bordered th, .table-bordered td { border: 1px solid #d1d5db; }
-        .table-bordered th { border-bottom-width: 2px; }
-        @media (prefers-color-scheme: dark) {
-          .table-bordered th, .table-bordered td { border-color: #4b5563; }
-        }
+        .dark .trip-hoverable:hover { background: rgba(184,39,47,.10); }
+        .dark .trip-editing { background: rgba(184,39,47,.12); }
+        .dark .trip-flash { animation-name: tripFlashDark; }
+        @keyframes tripFlashDark { 0% { background: rgba(16,185,129,.32); } 60% { background: rgba(16,185,129,.16); } 100% { background: transparent; } }
       `}</style>
 
       <div className="border-b-2 border-gray-300 dark:border-gray-600 px-4 py-3">

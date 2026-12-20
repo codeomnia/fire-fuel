@@ -129,6 +129,19 @@
 .dark .text-violet-700 { color: #c4b5fd; }
 .dark .text-\[\#8a1c2b\] { color: #ffa294; }
 
+/* Дополнительные цвета, которых нет в явных dark:-вариантах.
+   :where() оставляет приоритет явным dark:-классам, если они заданы в разметке. */
+.dark :where(.bg-blue-50) { background-color: #12283a; }
+.dark :where(.text-blue-600) { color: #93c5fd; }
+.dark :where(.text-blue-800) { color: #bfdbfe; }
+.dark :where(.text-red-800) { color: #fecaca; }
+.dark :where(.text-emerald-600) { color: #6ee7b7; }
+.dark :where(.text-amber-500) { color: #f6c96f; }
+.dark :where(.border-blue-200) { border-color: #1f4d6b; }
+.dark :where(.border-amber-200) { border-color: #6b5420; }
+.dark :where(.border-emerald-200) { border-color: #1f5a45; }
+.dark :where(.border-gray-100\/80) { border-color: #332c29; }
+
 /* Границы без явного цвета (border, border-b, ...) */
 .dark :where(.border, .border-t, .border-b, .border-l, .border-r) { border-color: #3d342f; }
 .dark .border-gray-100 { border-color: #332c29; }
@@ -584,15 +597,13 @@
   letter-spacing: 0.05em;
 }
 
-@media (prefers-color-scheme: dark) {
-  .table-bordered th,
-  .table-bordered td {
-    border-color: #4b5563 !important;
-  }
-  .table-bordered th {
-    background-color: #2a2421;
-    color: #d6cbc6;
-  }
+.dark .table-bordered th,
+.dark .table-bordered td {
+  border-color: #4b5563 !important;
+}
+.dark .table-bordered th {
+  background-color: #2a2421;
+  color: #d6cbc6;
 }
 
 /* Zebra-строки */
@@ -600,10 +611,8 @@
   background-color: rgba(249, 250, 251, 0.6) !important;
 }
 
-@media (prefers-color-scheme: dark) {
-  .zebra-row:nth-child(even) {
-    background-color: rgba(34, 29, 26, 0.6) !important;
-  }
+.dark .zebra-row:nth-child(even) {
+  background-color: rgba(34, 29, 26, 0.6) !important;
 }
 
 /* Анимация появления строк */
@@ -632,10 +641,8 @@
   background-color: rgba(138, 28, 43, 0.05) !important;
 }
 
-@media (prefers-color-scheme: dark) {
-  .table-hoverable tr:hover {
-    background-color: rgba(184, 39, 47, 0.10) !important;
-  }
+.dark .table-hoverable tr:hover {
+  background-color: rgba(184, 39, 47, 0.10) !important;
 }
 
 /* Цветные бейджи характера выезда */
@@ -655,14 +662,12 @@
 .badge-ptz { background-color: #d1fae5; color: #047857; }
 .badge-other { background-color: #f3f4f6; color: #4b5563; }
 
-@media (prefers-color-scheme: dark) {
-  .badge-shift { background-color: #16303a; color: #7dd3fc; }
-  .badge-fire { background-color: #3a1515; color: #fca5a5; }
-  .badge-ptu { background-color: #2a2340; color: #c4b5fd; }
-  .badge-training { background-color: #3a2a12; color: #fcd34d; }
-  .badge-ptz { background-color: #123328; color: #6ee7b7; }
-  .badge-other { background-color: #2b2521; color: #b3a49e; }
-}
+.dark .badge-shift { background-color: #16303a; color: #7dd3fc; }
+.dark .badge-fire { background-color: #3a1515; color: #fca5a5; }
+.dark .badge-ptu { background-color: #2a2340; color: #c4b5fd; }
+.dark .badge-training { background-color: #3a2a12; color: #fcd34d; }
+.dark .badge-ptz { background-color: #123328; color: #6ee7b7; }
+.dark .badge-other { background-color: #2b2521; color: #b3a49e; }
 
 /* Цветовое кодирование значений */
 .value-used { color: #b91c1c !important; font-weight: 700; }
@@ -670,9 +675,7 @@
 .value-left-positive { color: #047857 !important; font-weight: 700; }
 .value-left-negative { color: #b91c1c !important; font-weight: 700; }
 
-@media (prefers-color-scheme: dark) {
-  .value-used { color: #ffa294 !important; }
-  .value-filled { color: #7dd3fc !important; }
-  .value-left-positive { color: #86efac !important; }
-  .value-left-negative { color: #fca5a5 !important; }
-}
+.dark .value-used { color: #ffa294 !important; }
+.dark .value-filled { color: #7dd3fc !important; }
+.dark .value-left-positive { color: #86efac !important; }
+.dark .value-left-negative { color: #fca5a5 !important; }

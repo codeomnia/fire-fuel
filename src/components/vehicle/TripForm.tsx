@@ -453,7 +453,7 @@ export default function TripForm({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-4 text-sm">
               <div className="flex items-center gap-2">
-                <Fuel size={16} className={calcLeft < 0 ? 'text-red-600' : 'text-emerald-600'} />
+                <Fuel size={16} className={calcLeft < 0 ? 'text-red-600 dark:text-[#fca5a5]' : 'text-emerald-600 dark:text-emerald-400'} />
                 <span className="text-gray-600 dark:text-[#c9bbb5]">Расход:</span>
                 <span className={`font-bold text-base ${calcLeft < 0 ? 'text-red-700' : 'text-emerald-700 dark:text-emerald-400'}`}>{fmt(usedVal)} л</span>
               </div>

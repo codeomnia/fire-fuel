@@ -597,28 +597,28 @@ export default function TripsJournalPage() {
 
               {/* НОВЫЙ БЛОК: Превью расчёта и предупреждения */}
               {prevFuelLeft !== null && (
-                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 space-y-2">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-blue-800">
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 space-y-2 dark:bg-[#12283a] dark:border-[#1f4d6b]">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-blue-800 dark:text-[#bfdbfe]">
                     <Info size={16} />
                     Прогноз после сохранения
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-sm">
                     <div>
-                      <div className="text-xs text-blue-600">Предыдущий остаток</div>
+                      <div className="text-xs text-blue-600 dark:text-[#93c5fd]">Предыдущий остаток</div>
                       <div className="font-bold tabular-nums">{prevFuelLeft.toFixed(2)} л</div>
                     </div>
                     <div>
-                      <div className="text-xs text-blue-600">Заправлено</div>
+                      <div className="text-xs text-blue-600 dark:text-[#93c5fd]">Заправлено</div>
                       <div className="font-bold tabular-nums">+{(parseFloat(eFilled) || 0).toFixed(3)} л</div>
                     </div>
                     <div>
-                      <div className="text-xs text-blue-600">Расход (расчётный)</div>
+                      <div className="text-xs text-blue-600 dark:text-[#93c5fd]">Расход (расчётный)</div>
                       <div className="font-bold tabular-nums text-red-700">
                         −{previewUsed !== null ? previewUsed.toFixed(2) : '—'} л
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-blue-600">Итоговый остаток</div>
+                      <div className="text-xs text-blue-600 dark:text-[#93c5fd]">Итоговый остаток</div>
                       <div className={`font-bold tabular-nums ${
                         previewLeft !== null && previewLeft < 0
                           ? 'text-red-700'
@@ -633,7 +633,7 @@ export default function TripsJournalPage() {
 
                   {/* Предупреждения */}
                   {previewLeft !== null && previewLeft < 0 && (
-                    <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded p-2 text-xs text-red-800">
+                    <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded p-2 text-xs text-red-800 dark:bg-[#3a1515] dark:border-[#7f1d1d] dark:text-[#fecaca]">
                       <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                       <div>
                         <div className="font-semibold">Отрицательный остаток</div>
@@ -642,7 +642,7 @@ export default function TripsJournalPage() {
                     </div>
                   )}
                   {previewLeft !== null && tankCapacity !== null && previewLeft > tankCapacity && (
-                    <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded p-2 text-xs text-amber-800">
+                    <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded p-2 text-xs text-amber-800 dark:bg-[#3a2a12] dark:border-[#6b5420] dark:text-[#ffdb92]">
                       <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                       <div>
                         <div className="font-semibold">Превышение ёмкости бака</div>
@@ -651,7 +651,7 @@ export default function TripsJournalPage() {
                     </div>
                   )}
                   {tankCapacity !== null && (
-                    <div className="text-xs text-blue-600">
+                    <div className="text-xs text-blue-600 dark:text-[#93c5fd]">
                       Ёмкость бака: {tankCapacity} л
                     </div>
                   )}
