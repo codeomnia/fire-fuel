@@ -107,7 +107,7 @@ export default function HelpPage() {
   }
 
   return (
-    <article className="help-page print-area mx-auto max-w-4xl space-y-5" aria-labelledby="help-title">
+    <article className="help-page print-area mx-auto max-w-6xl space-y-5" aria-labelledby="help-title">
       <header className="card">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
@@ -311,7 +311,7 @@ export default function HelpPage() {
         <ol className="mt-4 space-y-4">
           <Step n={1} title="Выберите отчётный месяц">
             Нажмите на поле месяца и выберите нужный период. Список машин покажет остатки на конец месяца
-            по последнему выезду. Администратор может дополнительно отфильтровать машины
+            по последнему выезду. Машины можно отфильтровать по номеру, а администратор — ещё и
             по подразделению.
           </Step>
           <Step n={2} title="Проверьте начальные значения">

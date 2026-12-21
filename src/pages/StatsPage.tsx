@@ -17,7 +17,6 @@ import {
   ArrowUp,
   ArrowDown,
   Building2,
-  Car,
   BarChart3,
   CalendarRange,
   Truck,
@@ -26,6 +25,7 @@ import {
   Loader2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import FireTruckIcon from '@/components/icons/FireTruckIcon'
 
 type Gran = 'day' | 'week' | 'month' | 'quarter' | 'halfyear' | 'year'
 type ChartFuel = 'all' | 'diesel' | 'petrol'
@@ -1424,7 +1424,7 @@ export default function StatsPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="stats-icon" style={{ color: USED_COLOR, background: `${USED_COLOR}18` }}>
-              {byUnitMode ? <Truck size={18} /> : <Car size={18} />}
+              {byUnitMode ? <Truck size={18} /> : <FireTruckIcon size={18} />}
             </span>
             <div className="min-w-0">
               <h2 className="text-lg font-extrabold leading-tight">
@@ -1634,126 +1634,140 @@ export default function StatsPage() {
 
             {/* Десктопная таблица */}
             <div className="mt-4 hidden md:block">
-              <div className="grid grid-cols-12 items-center gap-2 border-b border-gray-100 px-2 pb-2 text-[10px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">
-                <button className="col-span-3 flex items-center gap-1 text-left hover:text-stone-700 dark:text-stone-200" onClick={() => toggleSort('label')}>
-                  {byUnitMode ? 'Подразделение' : 'Машина'} {sortIcon('label')}
-                </button>
-                <div className="col-span-2 text-right">
-                  <span className="block text-[10px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">Расход, л</span>
-                  <span className="flex justify-end gap-1">
-                    <button className="stats-sort" onClick={() => toggleSort('diesel_used')}>ДТ {sortIcon('diesel_used')}</button>
-                    <button className="stats-sort" onClick={() => toggleSort('petrol_used')}>Бенз {sortIcon('petrol_used')}</button>
-                  </span>
-                </div>
-                <div className="col-span-2 text-right">
-                  <span className="block text-[10px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">Заправка, л</span>
-                  <span className="flex justify-end gap-1">
-                    <button className="stats-sort" onClick={() => toggleSort('diesel_filled')}>ДТ {sortIcon('diesel_filled')}</button>
-                    <button className="stats-sort" onClick={() => toggleSort('petrol_filled')}>Бенз {sortIcon('petrol_filled')}</button>
-                  </span>
-                </div>
-                <div className="col-span-2 text-right">
-                  <span className="block text-[10px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">Остаток, л</span>
-                  <span className="flex justify-end gap-1">
-                    <button className="stats-sort" onClick={() => toggleSort('diesel_left')}>ДТ {sortIcon('diesel_left')}</button>
-                    <button className="stats-sort" onClick={() => toggleSort('petrol_left')}>Бенз {sortIcon('petrol_left')}</button>
-                  </span>
-                </div>
-                <div
-                  className="col-span-2 text-right"
-                  title="Заполнение по машинам с указанной ёмкостью бака; ≈ — ёмкость указана не для всей техники"
-                >
-                  Баки
-                </div>
-                <div className="col-span-1 text-right">Ед.</div>
-              </div>
-
-              <div className="mt-1">
-                {sortedParts.map((p, idx) => {
-                  const info = infoFor(p)
-                  const activeCount = byUnitMode ? (fleetById[p.id]?.active ?? 0) : 1
-                  const capInfo = capacityInfoFor(p.id)
-                  const capComplete = isCapacityComplete(capInfo)
-                  const pct = capInfo.capacity > 0 ? fillOf(capInfo.knownLeft, capInfo.capacity) : null
-                  return (
-                    <div
-                      key={p.id}
-                      className="stats-table-row grid grid-cols-12 items-center gap-2 px-2 py-2.5 animate-slideUp"
-                      style={{ animationDelay: `${idx * 25}ms` }}
+              <table className="table-bordered table-hoverable w-full text-sm">
+                <thead>
+                  <tr>
+                    <th className="text-left">
+                      <button
+                        type="button"
+                        className="flex items-center gap-1 text-left hover:text-stone-700 dark:hover:text-stone-200"
+                        onClick={() => toggleSort('label')}
+                      >
+                        {byUnitMode ? 'Подразделение' : 'Машина'} {sortIcon('label')}
+                      </button>
+                    </th>
+                    <th className="text-center">
+                      <span className="block">Расход, л</span>
+                      <span className="mt-0.5 flex justify-center gap-1 normal-case">
+                        <button type="button" className="stats-sort" onClick={() => toggleSort('diesel_used')}>ДТ {sortIcon('diesel_used')}</button>
+                        <button type="button" className="stats-sort" onClick={() => toggleSort('petrol_used')}>Бенз {sortIcon('petrol_used')}</button>
+                      </span>
+                    </th>
+                    <th className="text-center">
+                      <span className="block">Заправка, л</span>
+                      <span className="mt-0.5 flex justify-center gap-1 normal-case">
+                        <button type="button" className="stats-sort" onClick={() => toggleSort('diesel_filled')}>ДТ {sortIcon('diesel_filled')}</button>
+                        <button type="button" className="stats-sort" onClick={() => toggleSort('petrol_filled')}>Бенз {sortIcon('petrol_filled')}</button>
+                      </span>
+                    </th>
+                    <th className="text-center">
+                      <span className="block">Остаток, л</span>
+                      <span className="mt-0.5 flex justify-center gap-1 normal-case">
+                        <button type="button" className="stats-sort" onClick={() => toggleSort('diesel_left')}>ДТ {sortIcon('diesel_left')}</button>
+                        <button type="button" className="stats-sort" onClick={() => toggleSort('petrol_left')}>Бенз {sortIcon('petrol_left')}</button>
+                      </span>
+                    </th>
+                    <th
+                      className="text-center"
+                      title="Заполнение по машинам с указанной ёмкостью бака; ≈ — ёмкость указана не для всей техники"
                     >
-                      <div className="col-span-3 min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="block min-w-0 truncate text-sm font-bold">{p.label}</span>
-                          {byUnitMode && (
-                            <button
-                              type="button"
-                              className="stats-row-export"
-                              onClick={() =>
-                                runExport(
-                                  [{ id: p.id, name: fleetById[p.id]?.name ?? p.label }],
-                                  `row-${p.id}`
-                                )
-                              }
-                              disabled={Boolean(exporting)}
-                              title="Скачать отчёт по подразделению"
-                              aria-label={`Скачать отчёт: ${p.label}`}
-                            >
-                              {exporting === `row-${p.id}` ? (
-                                <Loader2 size={13} className="animate-spin" />
-                              ) : (
-                                <Download size={13} />
-                              )}
-                            </button>
+                      Баки
+                    </th>
+                    <th className="text-center">Ед.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortedParts.map((p, idx) => {
+                    const info = infoFor(p)
+                    const activeCount = byUnitMode ? (fleetById[p.id]?.active ?? 0) : 1
+                    const capInfo = capacityInfoFor(p.id)
+                    const capComplete = isCapacityComplete(capInfo)
+                    const pct = capInfo.capacity > 0 ? fillOf(capInfo.knownLeft, capInfo.capacity) : null
+                    return (
+                      <tr
+                        key={p.id}
+                        className={`row-animate ${idx % 2 === 1 ? 'zebra-row' : ''}`}
+                        style={{ animationDelay: `${idx * 25}ms` }}
+                      >
+                        <td className="text-left">
+                          <div className="flex items-center gap-1.5">
+                            <span className="block min-w-0 truncate text-sm font-bold">{p.label}</span>
+                            {byUnitMode && (
+                              <button
+                                type="button"
+                                className="stats-row-export"
+                                onClick={() =>
+                                  runExport(
+                                    [{ id: p.id, name: fleetById[p.id]?.name ?? p.label }],
+                                    `row-${p.id}`
+                                  )
+                                }
+                                disabled={Boolean(exporting)}
+                                title="Скачать отчёт по подразделению"
+                                aria-label={`Скачать отчёт: ${p.label}`}
+                              >
+                                {exporting === `row-${p.id}` ? (
+                                  <Loader2 size={13} className="animate-spin" />
+                                ) : (
+                                  <Download size={13} />
+                                )}
+                              </button>
+                            )}
+                          </div>
+                          {p.sublabel && (
+                            <span className="block truncate text-xs font-normal text-stone-500 dark:text-stone-400">
+                              {p.sublabel}
+                            </span>
                           )}
-                        </div>
-                        {p.sublabel && <span className="block truncate text-xs text-stone-500 dark:text-stone-400">{p.sublabel}</span>}
-                      </div>
-                      <div className="col-span-2 text-right">
-                        <FuelCellLarge diesel={p.diesel_used} petrol={p.petrol_used} />
-                      </div>
-                      <div className="col-span-2 text-right">
-                        <FuelCellLarge diesel={p.diesel_filled} petrol={p.petrol_filled} />
-                      </div>
-                      <div className="col-span-2 text-right">
-                        <FuelCellLarge diesel={info.diesel} petrol={info.petrol} />
-                      </div>
-                      <div className="col-span-2">
-                        <FillCell
-                          pct={pct}
-                          approx={pct !== null && !capComplete}
-                          title={capacityTitle(capInfo)}
-                        />
-                      </div>
-                      <div className="col-span-1 text-right text-sm font-extrabold text-stone-700 dark:text-stone-200">
-                        {activeCount}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-
-              <div className="mt-2 grid grid-cols-12 items-center gap-2 rounded-xl bg-stone-50 px-2 py-3 dark:bg-[#241f1c]">
-                <div className="col-span-3 text-base font-extrabold text-stone-800 dark:text-stone-100">Итого:</div>
-                <div className="col-span-2 text-right">
-                  <FuelCellLarge diesel={fuelSplit.diesel.used} petrol={fuelSplit.petrol.used} />
-                </div>
-                <div className="col-span-2 text-right">
-                  <FuelCellLarge diesel={fuelSplit.diesel.filled} petrol={fuelSplit.petrol.filled} />
-                </div>
-                <div className="col-span-2 text-right">
-                  <FuelCellLarge diesel={totalDiesel} petrol={totalPetrol} />
-                </div>
-                <div className="col-span-2">
-                  <FillCell
-                    pct={tankPct}
-                    approx={tankPct !== null && !capacityComplete}
-                    title={capacityTitle(totalCapacityStats)}
-                  />
-                </div>
-                <div className="col-span-1 text-right text-base font-extrabold text-stone-800 dark:text-stone-100">
-                  {activeVehicles}
-                </div>
-              </div>
+                        </td>
+                        <td className="text-right">
+                          <FuelCellLarge diesel={p.diesel_used} petrol={p.petrol_used} />
+                        </td>
+                        <td className="text-right">
+                          <FuelCellLarge diesel={p.diesel_filled} petrol={p.petrol_filled} />
+                        </td>
+                        <td className="text-right">
+                          <FuelCellLarge diesel={info.diesel} petrol={info.petrol} />
+                        </td>
+                        <td className="text-center">
+                          <FillCell
+                            pct={pct}
+                            approx={pct !== null && !capComplete}
+                            title={capacityTitle(capInfo)}
+                          />
+                        </td>
+                        <td className="text-center text-sm font-extrabold text-stone-700 dark:text-stone-200">
+                          {activeCount}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-stone-50 font-bold dark:bg-[#241f1c]">
+                    <td className="text-left text-base font-extrabold text-stone-800 dark:text-stone-100">Итого:</td>
+                    <td className="text-right">
+                      <FuelCellLarge diesel={fuelSplit.diesel.used} petrol={fuelSplit.petrol.used} />
+                    </td>
+                    <td className="text-right">
+                      <FuelCellLarge diesel={fuelSplit.diesel.filled} petrol={fuelSplit.petrol.filled} />
+                    </td>
+                    <td className="text-right">
+                      <FuelCellLarge diesel={totalDiesel} petrol={totalPetrol} />
+                    </td>
+                    <td className="text-center">
+                      <FillCell
+                        pct={tankPct}
+                        approx={tankPct !== null && !capacityComplete}
+                        title={capacityTitle(totalCapacityStats)}
+                      />
+                    </td>
+                    <td className="text-center text-base font-extrabold text-stone-800 dark:text-stone-100">
+                      {activeVehicles}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
             </div>
           </>
         )}

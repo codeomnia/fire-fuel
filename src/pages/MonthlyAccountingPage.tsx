@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Fuel, Gauge, Info, RefreshCw, Save } from 'lucide-react'
+import { Fuel, Gauge, Info, RefreshCw, Save, Search, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
+import { normalizePlate } from '@/lib/vehicleCard'
 
 type Vehicle = {
   id: string
@@ -96,6 +97,8 @@ export default function MonthlyBalance() {
   // Фильтр по подразделению
   const [filterUnitId, setFilterUnitId] = useState('')
   const [units, setUnits] = useState<{ id: string; name: string }[]>([])
+  // Поиск по госномеру (доступен всем)
+  const [plateQuery, setPlateQuery] = useState('')
 
   const canFilterUnits = isAdmin
 
@@ -235,6 +238,15 @@ export default function MonthlyBalance() {
     return result
   }, [trips])
 
+  // Фильтр по номеру: работает и для водителей, и для администраторов
+  const visibleVehicles = useMemo(() => {
+    const q = normalizePlate(plateQuery)
+    if (!q) return vehicles
+    return vehicles.filter(
+      v => normalizePlate(v.plate).includes(q) || normalizePlate(v.brand).includes(q),
+    )
+  }, [vehicles, plateQuery])
+
   const updateNotes = (vehicleId: string, value: string) => {
     setDrafts(current => ({ ...current, [vehicleId]: { ...(current[vehicleId] ?? EMPTY_DRAFT), notes: value } }))
   }
@@ -272,7 +284,7 @@ export default function MonthlyBalance() {
     }
   }
 
-  const totalClosing = vehicles.reduce((sum, v) => {
+  const totalClosing = visibleVehicles.reduce((sum, v) => {
     const last = tripByVehicle[v.id]
     const draft = drafts[v.id]
     if (last?.fuel_left != null) return sum + Number(last.fuel_left)
@@ -288,6 +300,26 @@ export default function MonthlyBalance() {
         <p className="text-sm text-gray-500">Начальные остатки топлива и показания спидометра по каждой машине</p>
       </div>
       <div className="flex flex-wrap sm:flex-nowrap gap-2 items-center sm:shrink-0">
+        <div className="relative w-full sm:w-52">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            aria-label="Поиск по номеру машины"
+            className="input pl-9 pr-9"
+            placeholder="Поиск по номеру..."
+            value={plateQuery}
+            onChange={e => setPlateQuery(e.target.value)}
+          />
+          {plateQuery && (
+            <button
+              type="button"
+              onClick={() => setPlateQuery('')}
+              className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-[#332c29] dark:hover:text-[#d6cbc6]"
+              aria-label="Сбросить поиск"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
         {canFilterUnits && (
           <select
             className="input max-w-48"
@@ -316,8 +348,13 @@ export default function MonthlyBalance() {
       <div className="text-right"><div className="text-xs text-gray-500">Отчётный период</div><div className="font-bold capitalize">{monthLabel(month)}</div></div>
     </div>
 
-    {vehicles.length === 0 ? <div className="card text-center text-gray-500 py-10">Нет доступной техники</div> : <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-      {vehicles.map(vehicle => {
+    {visibleVehicles.length === 0 ? <div className="card text-center text-gray-500 py-10">
+      <div>{vehicles.length === 0 ? 'Нет доступной техники' : 'Ничего не найдено по заданному фильтру'}</div>
+      {vehicles.length > 0 && (plateQuery || filterUnitId) && (
+        <button type="button" className="btn-secondary mt-3 !px-3" onClick={() => { setPlateQuery(''); setFilterUnitId('') }}>Сбросить фильтры</button>
+      )}
+    </div> : <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+      {visibleVehicles.map(vehicle => {
         const draft = drafts[vehicle.id] ?? EMPTY_DRAFT
         const last = tripByVehicle[vehicle.id]
         const closingFuel = last?.fuel_left ?? fmtNum(draft.openingFuel)
@@ -342,6 +379,9 @@ export default function MonthlyBalance() {
       })}
     </div>}
     
-    <div className="text-xs text-gray-400 text-center">Данные за {monthLabel(month)}. Конечные показатели берутся из последнего зарегистрированного выезда месяца.</div>
+    <div className="text-xs text-gray-400 text-center">
+      {visibleVehicles.length !== vehicles.length && <>Показано машин: {visibleVehicles.length} из {vehicles.length}. </>}
+      Данные за {monthLabel(month)}. Конечные показатели берутся из последнего зарегистрированного выезда месяца.
+    </div>
   </div>
 }
