@@ -174,7 +174,7 @@ export default function TripEntryPage() {
 
     if (!window.confirm(
       `Создать смену караула на ${todayFormatted} для техники с нормой смены (${eligible.length} ед.)?\n` +
-      'Уже проставленные смены, закрытые месяцы и недоступная техника будут пропущены.'
+      'Уже проставленные смены, закрытые месяцы, недоступная техника и машины без остатка топлива будут пропущены.'
     )) {
       return
     }
@@ -182,22 +182,63 @@ export default function TripEntryPage() {
     addingShiftRef.current = true
     setAddingShift(true)
     try {
+      let created = 0
+      let skipped = 0
+      let noFuel = 0
+      let failed = 0
+      let lastError = ''
+      const applyResult = (data: unknown) => {
+        const res = data as { created?: number; skipped?: number; skipped_no_fuel?: number; skipped_error?: number } | null
+        created += Number(res?.created ?? 0)
+        skipped += Number(res?.skipped ?? 0)
+        noFuel += Number(res?.skipped_no_fuel ?? 0)
+        failed += Number(res?.skipped_error ?? 0)
+      }
+
       const { data, error } = await supabase.rpc('bulk_shift_duty', {
         p_vehicle_ids: eligible.map((v) => v.id),
         p_trip_date: today,
       })
 
-      if (error) {
-        toast.error(`Ошибка: ${error.message}`)
-        return
+      if (!error) {
+        applyResult(data)
+      } else {
+        // Пакетный вызов мог упасть целиком из-за одной машины (например,
+        // в баке 0 л). Повторяем по одной, чтобы остальным смены создались.
+        console.warn('bulk_shift_duty:', error.message)
+        for (const v of eligible) {
+          const one = await supabase.rpc('bulk_shift_duty', {
+            p_vehicle_ids: [v.id],
+            p_trip_date: today,
+          })
+          if (!one.error) {
+            applyResult(one.data)
+          } else if (one.error.message.includes('отрицательным')) {
+            skipped += 1
+            noFuel += 1
+          } else {
+            skipped += 1
+            failed += 1
+            lastError = one.error.message
+            console.warn('bulk_shift_duty:', v.plate, one.error.message)
+          }
+        }
       }
 
-      const created = Number(data?.created ?? 0)
-      const skipped = Number(data?.skipped ?? 0)
+      const details = [
+        noFuel > 0 ? `без топлива: ${noFuel}` : '',
+        failed > 0 ? `не удалось: ${failed}` : '',
+      ].filter(Boolean).join(', ')
+      const skippedText = `пропущено: ${skipped}${details ? ` (${details})` : ''}`
+
       if (created > 0) {
-        toast.success(`Создано смен: ${created}${skipped > 0 ? ` · пропущено: ${skipped}` : ''}`)
+        toast.success(`Создано смен: ${created}${skipped > 0 ? ` · ${skippedText}` : ''}`)
+      } else if (failed > 0 && lastError) {
+        toast.error(`Ошибка: ${errorText(lastError)}`)
+      } else if (noFuel > 0) {
+        toast(`Смены не созданы: нет топлива (${noFuel} ед.)`)
       } else {
-        toast(`Смены не созданы: пропущено ${skipped}`)
+        toast(`Смены не созданы: ${skippedText}`)
       }
 
       if (month !== currentMonth()) {
