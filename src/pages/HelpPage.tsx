@@ -273,7 +273,7 @@ export default function HelpPage() {
         </Note>
         <Note>
           Начало месяца — это контрольная точка. Если поменять остаток или спидометр на 1 число,
-          приложение пересчитает все последующие выезды этой машины.
+          приложение пересчитает все последующие выезды этой машины, включая цепочку спидометра.
         </Note>
       </section>
 
@@ -292,7 +292,7 @@ export default function HelpPage() {
         <ul className="mt-3 space-y-2 text-sm text-gray-700 dark:text-[#ded2cc]">
           <li className="flex gap-2"><CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-700 dark:text-[#6ee7b7]" aria-hidden="true" /> Сотрудник может редактировать и удалять только свои выезды; руководитель — выезды своего подразделения; администратор — любые.</li>
           <li className="flex gap-2"><CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-700 dark:text-[#6ee7b7]" aria-hidden="true" /> В окне правки блок «Прогноз после сохранения» показывает предыдущий остаток, заправку, расчётный расход и итоговый остаток. Если остаток отрицательный или превышает ёмкость бака, приложение предупредит перед сохранением.</li>
-          <li className="flex gap-2"><CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-700 dark:text-[#6ee7b7]" aria-hidden="true" /> После изменения или удаления выезда расход и остаток следующих выездов пересчитываются автоматически.</li>
+          <li className="flex gap-2"><CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-700 dark:text-[#6ee7b7]" aria-hidden="true" /> После изменения или удаления выезда расход, остаток и цепочка спидометра следующих выездов пересчитываются автоматически.</li>
           <li className="flex gap-2"><AlertTriangle size={17} className="mt-0.5 shrink-0 text-amber-700 dark:text-[#f6c96f]" aria-hidden="true" /> Если период закрыт, редактирование недоступно — обратитесь к руководителю.</li>
         </ul>
       </section>
@@ -440,7 +440,7 @@ export default function HelpPage() {
           </details>
           <details className="rounded-xl border border-gray-200 px-4 py-3 dark:border-[#3d342f]">
             <summary className="cursor-pointer font-bold">Что будет, если исправить прошлый выезд?</summary>
-            <p className="mt-2 text-sm text-gray-700 dark:text-[#ded2cc]">Расход и остаток всех последующих выездов этой машины пересчитаются автоматически. Месячный учёт также обновится, если начальные значения не были зафиксированы вручную.</p>
+            <p className="mt-2 text-sm text-gray-700 dark:text-[#ded2cc]">Расход, остаток и спидометр всех последующих выездов этой машины пересчитаются автоматически. Месячный учёт также обновится, если начальные значения не были зафиксированы вручную.</p>
           </details>
           <details className="rounded-xl border border-gray-200 px-4 py-3 dark:border-[#3d342f]">
             <summary className="cursor-pointer font-bold">Кому доступна кнопка «Смена на сегодня»?</summary>
