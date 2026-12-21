@@ -15,8 +15,32 @@ import {
   Printer,
   ShieldCheck,
   Sun,
-  Truck,
 } from 'lucide-react'
+
+function FireTruckIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M14 17V7.5a1 1 0 0 0-1-1H4a1.5 1.5 0 0 0-1.5 1.5V16a1 1 0 0 0 1 1h1.2" />
+      <path d="M15 17H9.2" />
+      <path d="M19 17h1.7a1.3 1.3 0 0 0 1.3-1.3v-3.3a1 1 0 0 0-.22-.62l-3.1-3.9a1 1 0 0 0-.78-.38H14" />
+      <circle cx="7" cy="18" r="2" />
+      <circle cx="17" cy="18" r="2" />
+      <path d="M4 3.8h7" />
+      <path d="M5 3.8V6.5M10 3.8V6.5" />
+      <path d="M15.4 8V6.8h1.8V8" />
+    </svg>
+  )
+}
 
 type ShotProps = {
   src: string
@@ -435,7 +459,7 @@ export default function HelpPage() {
 
       <footer className="card text-center text-sm text-gray-600 dark:text-[#c9bbb5]">
         <div className="mb-2 flex items-center justify-center gap-2 font-bold text-gray-800 dark:text-[#f1e9e5]">
-          <Truck size={18} aria-hidden="true" /> Учёт работы пожарной техники
+          <FireTruckIcon size={18} /> Учёт расхода топлива пожарной техники
         </div>
         <p>Если что-то работает не так — опишите шаги и сделайте скриншот. Так проблему можно исправить быстрее.</p>
         <div className="mt-3 flex flex-wrap justify-center gap-2 no-print">
