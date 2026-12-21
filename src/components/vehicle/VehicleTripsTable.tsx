@@ -24,8 +24,8 @@ function tripKind(description: string): { label: string; cls: string } {
   return { label: 'Прочее', cls: 'bg-gray-100 text-gray-600 dark:bg-[#2b2521] dark:text-[#b3a49e]' }
 }
 
-const th = 'px-2 py-2.5 text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-[#d6cbc6] border-b-2 border-gray-300 dark:border-gray-600'
-const td = 'px-2 py-2.5 text-xs whitespace-nowrap tabular-nums border-b border-gray-200 dark:border-gray-700'
+const th = '!px-2 py-2.5 text-[11px] font-bold uppercase tracking-wide text-gray-600 dark:text-[#d6cbc6] border-b-2 border-gray-300 dark:border-gray-600'
+const td = '!px-2 py-2.5 text-xs whitespace-nowrap tabular-nums border-b border-gray-200 dark:border-gray-700'
 
 export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId, justSavedId, onEdit, onDelete }: Props) {
   const { decimals } = usePrecision()
@@ -90,7 +90,7 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
       ) : (
         <>
           {/* МОБИЛЬНЫЕ КАРТОЧКИ */}
-          <div className="divide-y divide-gray-200 dark:divide-gray-700 md:hidden">
+          <div className="divide-y divide-gray-200 dark:divide-gray-700 lg:hidden">
             {trips.map((t, i) => {
               const kind = tripKind(t.work_description)
               return (
@@ -144,7 +144,7 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
           </div>
 
           {/* ДЕСКТОПНАЯ ТАБЛИЦА */}
-          <div className="hidden md:block overflow-x-auto">
+          <div className="hidden lg:block">
             <table className="table-bordered w-full table-fixed text-sm">
               <thead className="bg-gray-100 dark:bg-[#2a2421]">
                 <tr>
@@ -153,9 +153,9 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
                   <th className={`${th} w-[110px] text-center`}>Характер</th>
                   <th className={`${th} text-left`}>Место работы / описание</th>
                   <th className={`${th} w-[64px] text-center`}>Км</th>
-                  <th className={`${th} w-[58px] text-center`}>Насос</th>
-                  <th className={`${th} w-[66px] text-center`}>Без нас.</th>
-                  <th className={`${th} w-[62px] text-center`}>Смена</th>
+                  <th className={`${th} hidden w-[58px] text-center xl:table-cell`}>Насос</th>
+                  <th className={`${th} hidden w-[66px] text-center xl:table-cell`}>Без нас.</th>
+                  <th className={`${th} hidden w-[62px] text-center xl:table-cell`}>Смена</th>
                   <th className={`${th} w-[92px] text-center`}>Спидометр</th>
                   <th className={`${th} w-[80px] text-center`}>Заправл.</th>
                   <th className={`${th} w-[78px] text-center`}>Расход</th>
@@ -181,13 +181,13 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
                       <td className={`${td} text-center`}>
                         <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${kind.cls}`}>{kind.label}</span>
                       </td>
-                      <td className="truncate px-2 py-2.5 text-xs text-gray-700 dark:text-[#ded2cc]" title={t.work_description}>
+                      <td className="truncate !px-2 py-2.5 text-xs text-gray-700 dark:text-[#ded2cc]" title={t.work_description}>
                         {kind.label === 'Прочее' ? t.work_description : (t.work_description.includes(': ') ? t.work_description.split(': ').slice(1).join(': ') : '—')}
                       </td>
                       <td className={`${td} text-center font-semibold`}>{t.distance ? fmt(t.distance, 0) : '—'}</td>
-                      <td className={`${td} text-center`}>{t.pump_min ? fmt(t.pump_min, 0) : '—'}</td>
-                      <td className={`${td} text-center`}>{t.no_pump_min ? fmt(t.no_pump_min, 0) : '—'}</td>
-                      <td className={`${td} text-center`}>{t.shift_duty_min ? fmt(t.shift_duty_min, 0) : '—'}</td>
+                      <td className={`${td} hidden text-center xl:table-cell`}>{t.pump_min ? fmt(t.pump_min, 0) : '—'}</td>
+                      <td className={`${td} hidden text-center xl:table-cell`}>{t.no_pump_min ? fmt(t.no_pump_min, 0) : '—'}</td>
+                      <td className={`${td} hidden text-center xl:table-cell`}>{t.shift_duty_min ? fmt(t.shift_duty_min, 0) : '—'}</td>
                       <td className={`${td} text-center`}>{fmt(t.odometer, 0)}</td>
                       <td className={`${td} text-center font-semibold ${t.fuel_filled ? 'text-sky-700 dark:text-[#7dd3fc]' : 'text-gray-400'}`}>{t.fuel_filled ? fmt(t.fuel_filled) : '—'}</td>
                       <td className={`${td} text-center font-bold text-primary-700 dark:text-[#ffa294]`}>{fmt(t.fuel_used)}</td>
