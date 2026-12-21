@@ -287,7 +287,7 @@ export default function VehiclesPage() {
         </div>
       </div>
       <div className="flex flex-col gap-3 sm:flex-row">
-        <div className="relative flex-1">
+        <div className="relative flex-1 sm:max-w-2xl">
           <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
           <input className="input pl-12 w-full" type="search" placeholder="Поиск: номер, марка, подразделение" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>

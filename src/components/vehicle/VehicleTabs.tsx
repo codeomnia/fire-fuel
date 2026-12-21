@@ -61,8 +61,8 @@ export default function VehicleTabs({ vehicles, cards, activeId, onSelect }: Pro
         </div>
       </div>
 
-      {/* Десктоп: сетка 8 колонок */}
-      <div className="hidden md:grid md:grid-cols-8 gap-2">
+      {/* Десктоп: сетка с адаптивным числом колонок */}
+      <div className="hidden md:grid md:grid-cols-8 lg:grid-cols-10 xl:grid-cols-12 gap-2">
         {filtered.map((v) => {
           const active = v.id === activeId
           const count = cards[v.id]?.trips_count ?? 0

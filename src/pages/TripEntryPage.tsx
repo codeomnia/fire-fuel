@@ -282,7 +282,7 @@ export default function TripEntryPage() {
   )
 
   const trips = activeCard?.trips ?? []
-   return (
+  return (
     <div className="space-y-3">
       {/* Чистый верх: только заголовок */}
       <div className="flex items-center justify-between">

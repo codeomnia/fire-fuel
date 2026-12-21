@@ -35,7 +35,7 @@ export default function Layout() {
         className="app-header sticky top-0 z-40 bg-gradient-to-r from-[#7a1524] to-[#b8272f] text-white shadow-soft no-print"
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
       >
-        <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+        <div className="w-full max-w-[1920px] mx-auto px-4 lg:px-6 xl:px-8 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0 max-w-[320px]">
             <div className="w-10 h-10 shrink-0 rounded-xl bg-white text-primary-600 grid place-items-center shadow-soft">
               <Flame size={22} />
@@ -71,41 +71,43 @@ export default function Layout() {
             ))}
           </nav>
 
-          <Link
-            to="/help"
-            className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 grid place-items-center rounded-xl bg-white/15 hover:bg-white/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80 transition"
-            aria-label="Инструкция по работе с приложением"
-            title="Инструкция"
-          >
-            <HelpCircle size={20} />
-          </Link>
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <Link
+              to="/help"
+              className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 grid place-items-center rounded-xl bg-white/15 hover:bg-white/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80 transition"
+              aria-label="Инструкция по работе с приложением"
+              title="Инструкция"
+            >
+              <HelpCircle size={20} />
+            </Link>
 
-          <button
-            onClick={() => {
-              const isDark = document.documentElement.classList.toggle('dark')
-              localStorage.setItem('theme', isDark ? 'dark' : 'light')
-              document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark ? '#12100f' : '#8a1c2b')
-            }}
-            className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 grid place-items-center rounded-xl bg-white/15 hover:bg-white/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80 transition"
-            aria-label="Сменить тему"
-            title="Светлая / тёмная тема"
-          >
-            <Sun size={20} className="dark:hidden" />
-            <Moon size={20} className="hidden dark:block" />
-          </button>
+            <button
+              onClick={() => {
+                const isDark = document.documentElement.classList.toggle('dark')
+                localStorage.setItem('theme', isDark ? 'dark' : 'light')
+                document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark ? '#12100f' : '#8a1c2b')
+              }}
+              className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 grid place-items-center rounded-xl bg-white/15 hover:bg-white/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80 transition"
+              aria-label="Сменить тему"
+              title="Светлая / тёмная тема"
+            >
+              <Sun size={20} className="dark:hidden" />
+              <Moon size={20} className="hidden dark:block" />
+            </button>
 
-          <button
-            onClick={handleSignOut}
-            className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 grid place-items-center rounded-xl bg-white/15 hover:bg-white/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80 transition"
-            aria-label="Выйти"
-            title="Выйти"
-          >
-            <LogOut size={20} />
-          </button>
+            <button
+              onClick={handleSignOut}
+              className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 grid place-items-center rounded-xl bg-white/15 hover:bg-white/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80 transition"
+              aria-label="Выйти"
+              title="Выйти"
+            >
+              <LogOut size={20} />
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 pt-5 pb-28 lg:pb-8">
+      <main className="flex-1 w-full max-w-[1920px] mx-auto px-4 lg:px-6 xl:px-8 pt-5 pb-28 lg:pb-8">
         {!profile && (
           <div className="card mb-4 border-primary-200 bg-primary-50 text-primary-800">
             <b>Профиль пользователя не загружен.</b> Выйдите и войдите снова.

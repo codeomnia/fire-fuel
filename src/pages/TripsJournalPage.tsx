@@ -501,7 +501,7 @@ export default function TripsJournalPage() {
                         <td className="text-center">
                           <span className={`badge ${kind.cls}`}>{kind.label}</span>
                         </td>
-                        <td className="text-left max-w-[240px] truncate" title={t.work_description}>
+                        <td className="text-left max-w-[420px] 2xl:max-w-[560px] truncate" title={t.work_description}>
                           {t.work_description}
                         </td>
                         <td className="text-center tabular-nums font-semibold">

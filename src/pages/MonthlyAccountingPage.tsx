@@ -316,7 +316,7 @@ export default function MonthlyBalance() {
       <div className="text-right"><div className="text-xs text-gray-500">Отчётный период</div><div className="font-bold capitalize">{monthLabel(month)}</div></div>
     </div>
 
-    {vehicles.length === 0 ? <div className="card text-center text-gray-500 py-10">Нет доступной техники</div> : <div className="space-y-3">
+    {vehicles.length === 0 ? <div className="card text-center text-gray-500 py-10">Нет доступной техники</div> : <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
       {vehicles.map(vehicle => {
         const draft = drafts[vehicle.id] ?? EMPTY_DRAFT
         const last = tripByVehicle[vehicle.id]
