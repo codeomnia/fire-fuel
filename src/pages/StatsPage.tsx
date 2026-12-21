@@ -1533,7 +1533,7 @@ export default function StatsPage() {
         ) : (
           <>
             {/* Мобильный вид */}
-            <div className="mt-4 space-y-3 md:hidden">
+            <div className="mt-4 space-y-3 lg:hidden">
               {sortedParts.map((p, idx) => {
                 const info = infoFor(p)
                 const activeCount = byUnitMode ? (fleetById[p.id]?.active ?? 0) : 1
@@ -1633,7 +1633,7 @@ export default function StatsPage() {
             </div>
 
             {/* Десктопная таблица */}
-            <div className="mt-4 hidden md:block">
+            <div className="mt-4 hidden lg:block">
               <table className="table-bordered table-hoverable w-full text-sm">
                 <thead>
                   <tr>
