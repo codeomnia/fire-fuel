@@ -35,7 +35,7 @@ export default function Layout() {
         className="app-header sticky top-0 z-40 bg-gradient-to-r from-[#7a1524] to-[#b8272f] text-white shadow-soft no-print"
         style={{ paddingTop: 'env(safe-area-inset-top)' }}
       >
-        <div className="w-full max-w-[1920px] mx-auto px-4 lg:px-6 xl:px-8 h-16 flex items-center justify-between gap-3">
+        <div className="w-full max-w-[1600px] mx-auto px-4 lg:px-6 xl:px-8 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0 max-w-[320px]">
             <div className="w-10 h-10 shrink-0 rounded-xl bg-white text-primary-600 grid place-items-center shadow-soft">
               <Flame size={22} />
@@ -107,7 +107,7 @@ export default function Layout() {
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-[1920px] mx-auto px-4 lg:px-6 xl:px-8 pt-5 pb-28 lg:pb-8">
+      <main className="flex-1 w-full max-w-[1600px] mx-auto px-4 lg:px-6 xl:px-8 pt-5 pb-28 lg:pb-8">
         {!profile && (
           <div className="card mb-4 border-primary-200 bg-primary-50 text-primary-800">
             <b>Профиль пользователя не загружен.</b> Выйдите и войдите снова.

@@ -424,7 +424,7 @@ export default function TripForm({
         {/* КНОПКА СОХРАНИТЬ */}
         <button
           type="submit"
-          className={`w-full sm:w-auto sm:min-w-[280px] !min-h-[52px] text-base font-bold relative overflow-hidden rounded-xl transition-all flex items-center justify-center gap-2 ${
+          className={`w-full !min-h-[52px] text-base font-bold relative overflow-hidden rounded-xl transition-all flex items-center justify-center gap-2 ${
             saveState === 'success'
               ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-500/30'
               : 'bg-primary-700 hover:bg-primary-800 text-white shadow-lg shadow-primary-500/30'
