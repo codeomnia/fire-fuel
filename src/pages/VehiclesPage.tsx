@@ -360,7 +360,7 @@ export default function VehiclesPage() {
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Топливо</th>
                   <th className="text-center px-4 py-3 font-medium text-gray-600">Смена, мин</th>
                   <th className="text-center px-4 py-3 font-medium text-gray-600">Статус</th>
-                  {canEdit && <th className="px-4 py-3" />}
+                  {canEdit && <th className="text-right px-4 py-3 font-medium text-gray-600">Действия</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
