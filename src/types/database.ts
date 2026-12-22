@@ -245,3 +245,43 @@ export interface MonthOpeningSave {
   monthFuelFilled?: number
   monthFuelFilledManual?: boolean
 }
+
+/** Контрольная точка месяца по машине (расчётная, фактическая, отклонение). */
+export interface MonthlyControlPoint {
+  vehicle_id: string
+  plate: string
+  balance_id: string | null
+  has_balance: boolean
+  fixed: boolean
+  fixed_at: string | null
+  notes: string | null
+  opening_fuel_calculated: number
+  opening_odometer_calculated: number
+  opening_fuel: number
+  opening_odometer: number
+  opening_fuel_manual: boolean
+  opening_odometer_manual: boolean
+  opening_fuel_delta: number
+  opening_odometer_delta: number
+  trips_count: number
+  closing_fuel: number
+  closing_odometer: number
+  last_trip_date: string | null
+}
+
+/** Одна машина с незафиксированной контрольной точкой. */
+export interface ControlPointWarningIssue {
+  vehicle_id: string
+  plate: string
+  trips_count: number
+  prev_trips_count: number
+  current_unfixed: boolean
+  prev_unfixed: boolean
+}
+
+/** Ответ проверки незафиксированных контрольных точек. */
+export interface ControlPointWarnings {
+  month: string
+  trips_count: number
+  issues: ControlPointWarningIssue[]
+}

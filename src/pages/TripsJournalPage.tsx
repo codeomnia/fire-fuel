@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, FormEvent } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
-import type { Trip, Vehicle } from '@/types/database'
+import type { ControlPointWarningIssue, ControlPointWarnings, Trip, Vehicle } from '@/types/database'
+import { currentMonth, monthLabel } from '@/lib/vehicleCard'
 import toast from 'react-hot-toast'
 import { format, parseISO } from 'date-fns'
 import { Search, ChevronLeft, ChevronRight, Filter, Trash2, Pencil, X, Save, AlertTriangle, Info } from 'lucide-react'
@@ -58,6 +59,7 @@ export default function TripsJournalPage() {
   const [tankCapacity, setTankCapacity] = useState<number | null>(null)
   const [previewUsed, setPreviewUsed] = useState<number | null>(null)
   const [previewLeft, setPreviewLeft] = useState<number | null>(null)
+  const [controlWarnings, setControlWarnings] = useState<ControlPointWarningIssue[]>([])
 
   const canEditTrip = (t: Trip) => {
     if (isAdmin || isChief) return true
@@ -299,6 +301,25 @@ export default function TripsJournalPage() {
     if (profile) loadTrips()
   }, [loadTrips, profile])
 
+  // Мягкое предупреждение: в текущем месяце уже есть выезды, а контрольная
+  // точка не зафиксирована автоматически и не скорректирована вручную.
+  useEffect(() => {
+    if (!profile) return
+    let cancelled = false
+    supabase
+      .rpc('get_unfixed_control_warnings', { p_month: `${currentMonth()}-01` })
+      .then(({ data, error }) => {
+        if (cancelled) return
+        if (error) {
+          console.warn('Не удалось проверить контрольные точки:', error)
+          return
+        }
+        const result = data as unknown as ControlPointWarnings | null
+        setControlWarnings(Array.isArray(result?.issues) ? result.issues : [])
+      })
+    return () => { cancelled = true }
+  }, [profile])
+
   const totalPages = Math.ceil(totalCount / PAGE_SIZE)
 
   const vehicleOptions: ComboOption[] = [
@@ -317,6 +338,23 @@ export default function TripsJournalPage() {
   return (
     <div className="space-y-4">
       <h2 className="page-title">Журнал выездов</h2>
+
+      {controlWarnings.length > 0 && (
+        <div className="card flex items-start gap-3 border border-amber-200 bg-amber-50 dark:border-[#6b5420] dark:bg-[#3a2a12]">
+          <AlertTriangle className="text-amber-700 dark:text-[#ffdb92] shrink-0 mt-0.5" size={19} />
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-amber-900 dark:text-[#ffe6b3]">Контрольная точка не зафиксирована</div>
+            <p className="mt-1 text-xs text-amber-800 dark:text-[#ffdb92]">
+              В {monthLabel(currentMonth())} уже есть выезды, но контрольная точка не зафиксирована и не скорректирована вручную:{' '}
+              {controlWarnings.map((w) => w.current_unfixed && w.prev_unfixed
+                ? `${w.plate} (текущий и прошлый месяц)`
+                : w.prev_unfixed
+                  ? `${w.plate} (прошлый месяц)`
+                  : w.plate).join('; ')}. Предупреждение не блокирует работу.
+            </p>
+          </div>
+        </div>
+      )}
 
       <div className="card space-y-3">
         <div className="flex items-center gap-2 text-sm font-medium text-gray-700">

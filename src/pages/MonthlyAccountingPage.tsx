@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Fuel, Gauge, Info, RefreshCw, Save } from 'lucide-react'
+import { Fuel, Gauge, Info, RefreshCw, Save, AlertTriangle, RotateCcw } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import { normalizePlate } from '@/lib/vehicleCard'
+import type {
+  ControlPointWarningIssue,
+  ControlPointWarnings,
+  MonthlyControlPoint,
+} from '@/types/database'
 import SearchCombobox, { type ComboOption } from '@/components/SearchCombobox'
 
 type Vehicle = {
@@ -16,25 +21,6 @@ type Vehicle = {
   odometer_start: number | null
   tank_capacity: number | null
   unit?: { name: string; short_name: string | null } | null
-}
-
-type MonthBalance = {
-  id: string
-  vehicle_id: string
-  month_start: string
-  opening_fuel: number
-  opening_odometer: number
-  opening_fuel_manual: boolean
-  opening_odometer_manual: boolean
-  notes: string | null
-}
-
-type TripSummary = {
-  id: string
-  vehicle_id: string
-  trip_date: string
-  fuel_left: number | null
-  odometer: number
 }
 
 type Draft = {
@@ -60,12 +46,6 @@ const currentMonthValue = () => {
 
 const monthStart = (month: string) => `${month}-01`
 
-const monthShift = (month: string, delta: number) => {
-  const [y, m] = month.split('-').map(Number)
-  const date = new Date(Date.UTC(y, m - 1 + delta, 1))
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
-}
-
 const MONTH_NAMES = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь']
 
 const monthLabel = (month: string) => {
@@ -73,9 +53,42 @@ const monthLabel = (month: string) => {
   return m >= 1 && m <= 12 ? `${MONTH_NAMES[m - 1]} ${y}` : month
 }
 
-const fmtNum = (v: unknown): number => {
+const fmtInput = (v: unknown): string => {
   const n = Number(v)
-  return Number.isFinite(n) ? n : 0
+  return Number.isFinite(n) ? String(n) : '0'
+}
+
+const fmtValue = (v: unknown, digits = 2): string => {
+  const n = Number(v)
+  return Number.isFinite(n) ? n.toFixed(digits) : '—'
+}
+
+/** Знаковое отклонение факт − расчёт: «+0.45», «−4.68», «0.00». */
+const fmtDelta = (value: number, unit: string, minDigits = 2, maxDigits = 3): string => {
+  if (!Number.isFinite(value)) return `— ${unit}`
+  const rounded = Math.round(value * 1000) / 1000
+  if (Math.abs(rounded) < 0.0005) {
+    return `${(0).toFixed(minDigits)} ${unit}`
+  }
+  let text = Math.abs(rounded).toFixed(maxDigits).replace(/0+$/, '')
+  if (text.endsWith('.')) text = text.slice(0, -1)
+  const [intPart, fracPart = ''] = text.split('.')
+  const frac = fracPart.padEnd(minDigits, '0')
+  const body = frac ? `${intPart}.${frac}` : intPart
+  return `${rounded > 0 ? '+' : '−'}${body} ${unit}`
+}
+
+const fmtDateTime = (iso: string | null): string => {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleString('ru-RU', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 }
 
 export default function MonthlyBalance() {
@@ -88,12 +101,13 @@ export default function MonthlyBalance() {
   )
   const [highlightId, setHighlightId] = useState<string | null>(paramVehicle)
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
-  const [balances, setBalances] = useState<Record<string, MonthBalance>>({})
-  const [trips, setTrips] = useState<TripSummary[]>([])
+  const [points, setPoints] = useState<Record<string, MonthlyControlPoint>>({})
+  const [warnings, setWarnings] = useState<ControlPointWarningIssue[]>([])
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [savingId, setSavingId] = useState<string | null>(null)
+  const [fixingPoints, setFixingPoints] = useState(false)
 
   // Фильтр по подразделению
   const [filterUnitId, setFilterUnitId] = useState('')
@@ -102,6 +116,7 @@ export default function MonthlyBalance() {
   const [plateQuery, setPlateQuery] = useState('')
 
   const canFilterUnits = isAdmin
+  const canEnsureCurrent = Boolean(profile?.is_active) && month === currentMonthValue()
 
   useEffect(() => {
     if (!canFilterUnits) {
@@ -147,58 +162,57 @@ export default function MonthlyBalance() {
       setVehicles(list)
       const ids = list.map(v => v.id)
       if (ids.length === 0) {
-        setBalances({})
-        setTrips([])
+        setPoints({})
+        setWarnings([])
         setDrafts({})
         return
       }
 
       const curStart = monthStart(month)
-      const prevMonth = monthShift(month, -1)
-      const prevStart = monthStart(prevMonth)
-      const olderMonth = monthShift(month, -2)
-      const olderStart = monthStart(olderMonth)
-
-      const [balanceResult, tripResult, prevBalanceResult, prevTripResult, olderTripResult] = await Promise.all([
-        supabase.from('vehicle_monthly_balances').select('id, vehicle_id, month_start, opening_fuel, opening_odometer, opening_fuel_manual, opening_odometer_manual, notes').eq('month_start', curStart).in('vehicle_id', ids),
-        supabase.from('trips').select('id, vehicle_id, trip_date, fuel_left, odometer').gte('trip_date', curStart).lt('trip_date', monthStart(monthShift(month, 1))).in('vehicle_id', ids).order('trip_date', { ascending: false }).order('created_at', { ascending: false }),
-        supabase.from('vehicle_monthly_balances').select('vehicle_id, opening_fuel, opening_odometer').eq('month_start', prevStart).in('vehicle_id', ids),
-        supabase.from('trips').select('vehicle_id, trip_date, fuel_left, odometer').gte('trip_date', prevStart).lt('trip_date', curStart).in('vehicle_id', ids).order('trip_date', { ascending: false }).order('created_at', { ascending: false }),
-        supabase.from('trips').select('vehicle_id, trip_date, fuel_left, odometer').gte('trip_date', olderStart).lt('trip_date', prevStart).in('vehicle_id', ids).order('trip_date', { ascending: false }).order('created_at', { ascending: false }),
+      const [pointsResult, warningsResult] = await Promise.all([
+        supabase.rpc('get_monthly_control_points', {
+          p_month: curStart,
+          p_vehicle_ids: ids,
+        }),
+        supabase.rpc('get_unfixed_control_warnings', {
+          p_month: curStart,
+        }),
       ])
-      if (balanceResult.error) throw balanceResult.error
-      if (tripResult.error) throw tripResult.error
-      if (prevBalanceResult.error) throw prevBalanceResult.error
-      if (prevTripResult.error) throw prevTripResult.error
-      if (olderTripResult.error) throw olderTripResult.error
+      if (pointsResult.error) throw pointsResult.error
+      if (warningsResult.error) {
+        console.warn('Не удалось проверить контрольные точки:', warningsResult.error)
+      }
 
-      const currentMap: Record<string, MonthBalance> = {}
-      for (const row of (balanceResult.data ?? [])) currentMap[row.vehicle_id] = row as MonthBalance
-      const prevBalances = new Map(((prevBalanceResult.data ?? []) as any[]).map((r) => [r.vehicle_id, r]))
-      const prevTrips = new Map<string, TripSummary>()
-      for (const t of (prevTripResult.data ?? [])) if (!prevTrips.has(t.vehicle_id)) prevTrips.set(t.vehicle_id, t as TripSummary)
-      const olderTrips = new Map<string, TripSummary>()
-      for (const t of (olderTripResult.data ?? [])) if (!olderTrips.has(t.vehicle_id)) olderTrips.set(t.vehicle_id, t as TripSummary)
-      const monthTrips = (tripResult.data ?? []) as TripSummary[]
+      const pointsList = Array.isArray(pointsResult.data)
+        ? (pointsResult.data as unknown as MonthlyControlPoint[])
+        : []
+      const pointMap: Record<string, MonthlyControlPoint> = {}
+      for (const point of pointsList) {
+        if (point?.vehicle_id) pointMap[point.vehicle_id] = point
+      }
+
+      const warningData = warningsResult.error
+        ? null
+        : (warningsResult.data as unknown as ControlPointWarnings | null)
+      setWarnings(Array.isArray(warningData?.issues) ? warningData.issues : [])
 
       setDrafts(current => {
         const nextDrafts: Record<string, Draft> = {}
         for (const vehicle of list) {
-          const saved = currentMap[vehicle.id]
-          const previousTrip = prevTrips.get(vehicle.id)
-          const olderTrip = olderTrips.get(vehicle.id)
-          const previousBalance = prevBalances.get(vehicle.id) as MonthBalance | undefined
-          const openingFuel = saved?.opening_fuel ?? previousTrip?.fuel_left ?? previousBalance?.opening_fuel ?? olderTrip?.fuel_left ?? vehicle.initial_fuel ?? 0
-          const openingOdometer = saved?.opening_odometer ?? previousTrip?.odometer ?? previousBalance?.opening_odometer ?? olderTrip?.odometer ?? vehicle.odometer_start ?? 0
+          const point = pointMap[vehicle.id]
+          const calcFuel = Number(point?.opening_fuel_calculated ?? vehicle.initial_fuel ?? 0)
+          const calcOdometer = Number(point?.opening_odometer_calculated ?? vehicle.odometer_start ?? 0)
+          const openingFuel = point ? Number(point.opening_fuel) : calcFuel
+          const openingOdometer = point ? Number(point.opening_odometer) : calcOdometer
           const fresh: Draft = {
-            openingFuel: String(openingFuel ?? 0),
-            openingOdometer: String(openingOdometer ?? 0),
-            notes: saved?.notes ?? '',
-            openingFuelManual: saved?.opening_fuel_manual ?? false,
-            openingOdometerManual: saved?.opening_odometer_manual ?? false,
+            openingFuel: fmtInput(openingFuel),
+            openingOdometer: fmtInput(openingOdometer),
+            notes: point?.notes ?? '',
+            openingFuelManual: Boolean(point?.opening_fuel_manual),
+            openingOdometerManual: Boolean(point?.opening_odometer_manual),
           }
           const existing = current[vehicle.id]
-          if (existing && !saved) {
+          if (existing && !point?.has_balance) {
             nextDrafts[vehicle.id] = {
               ...fresh,
               openingFuel: existing.openingFuelManual ? existing.openingFuel : fresh.openingFuel,
@@ -213,13 +227,13 @@ export default function MonthlyBalance() {
         }
         return nextDrafts
       })
-      setBalances(currentMap)
-      setTrips(monthTrips)
+      setPoints(pointMap)
     } catch (error: any) {
       console.error(error)
       toast.error(`Не удалось загрузить месячный учёт: ${error.message ?? 'ошибка'}`)
     } finally {
-      setLoading(false); setRefreshing(false)
+      setLoading(false)
+      setRefreshing(false)
     }
   }, [profile, isAdmin, month, filterUnitId, accessibleUnitIds])
 
@@ -232,12 +246,6 @@ export default function MonthlyBalance() {
     const timer = setTimeout(() => setHighlightId(null), 5000)
     return () => clearTimeout(timer)
   }, [highlightId, loading, vehicles.length])
-
-  const tripByVehicle = useMemo(() => {
-    const result: Record<string, TripSummary> = {}
-    for (const trip of trips) result[trip.vehicle_id] = trip
-    return result
-  }, [trips])
 
   // Фильтр по номеру: работает и для водителей, и для администраторов
   const visibleVehicles = useMemo(() => {
@@ -260,30 +268,83 @@ export default function MonthlyBalance() {
     setDrafts(current => ({ ...current, [vehicleId]: { ...(current[vehicleId] ?? EMPTY_DRAFT), notes: value } }))
   }
 
+  const setOpeningField = (
+    vehicleId: string,
+    field: 'openingFuel' | 'openingOdometer',
+    value: string,
+    calculated: number,
+  ) => {
+    const parsed = parseFloat(value)
+    const manual = !Number.isFinite(parsed) || Math.abs(parsed - calculated) > 1e-9
+    setDrafts(current => {
+      const prev = current[vehicleId] ?? EMPTY_DRAFT
+      const patch = field === 'openingFuel'
+        ? { openingFuel: value, openingFuelManual: manual }
+        : { openingOdometer: value, openingOdometerManual: manual }
+      return { ...current, [vehicleId]: { ...prev, ...patch } }
+    })
+  }
+
+  const resetOpeningField = (
+    vehicleId: string,
+    field: 'openingFuel' | 'openingOdometer',
+    calculated: number,
+  ) => {
+    setDrafts(current => {
+      const prev = current[vehicleId] ?? EMPTY_DRAFT
+      const patch = field === 'openingFuel'
+        ? { openingFuel: fmtInput(calculated), openingFuelManual: false }
+        : { openingOdometer: fmtInput(calculated), openingOdometerManual: false }
+      return { ...current, [vehicleId]: { ...prev, ...patch } }
+    })
+  }
+
   const save = async (vehicle: Vehicle) => {
     const draft = drafts[vehicle.id]
     if (!draft) { toast.error('Черновик не загружен, обновите страницу'); return }
-    const openingFuel = Number(draft.openingFuel)
-    const openingOdometer = Number(draft.openingOdometer)
-    if (!Number.isFinite(openingFuel) || openingFuel < 0 || !Number.isFinite(openingOdometer) || openingOdometer < 0) {
+    const point = points[vehicle.id]
+    const calcFuel = Number(point?.opening_fuel_calculated ?? vehicle.initial_fuel ?? 0)
+    const calcOdometer = Number(point?.opening_odometer_calculated ?? vehicle.odometer_start ?? 0)
+    const inputFuel = Number(draft.openingFuel)
+    const inputOdometer = Number(draft.openingOdometer)
+    if (!Number.isFinite(inputFuel) || inputFuel < 0 || !Number.isFinite(inputOdometer) || inputOdometer < 0) {
       toast.error('Начальные значения должны быть нулём или положительными числами'); return
     }
-    if (vehicle.tank_capacity != null && openingFuel > Number(vehicle.tank_capacity)) {
+    const actualFuel = draft.openingFuelManual ? inputFuel : calcFuel
+    const actualOdometer = draft.openingOdometerManual ? inputOdometer : calcOdometer
+    if (vehicle.tank_capacity != null && actualFuel > Number(vehicle.tank_capacity)) {
       toast.error(`Начальный остаток больше ёмкости бака (${vehicle.tank_capacity} л)`); return
     }
     setSavingId(vehicle.id)
     try {
       const payload = {
-        vehicle_id: vehicle.id, month_start: monthStart(month),
-        opening_fuel: openingFuel, opening_odometer: openingOdometer,
-        opening_fuel_manual: draft.openingFuelManual, opening_odometer_manual: draft.openingOdometerManual,
-        notes: draft.notes.trim() || null, updated_by: profile?.id,
-        ...(balances[vehicle.id]?.id ? { id: balances[vehicle.id].id } : { created_by: profile?.id }),
+        vehicle_id: vehicle.id,
+        month_start: monthStart(month),
+        opening_fuel: actualFuel,
+        opening_odometer: actualOdometer,
+        opening_fuel_manual: draft.openingFuelManual,
+        opening_odometer_manual: draft.openingOdometerManual,
+        notes: draft.notes.trim() || null,
+        updated_by: profile?.id ?? null,
+        ...(point?.balance_id ? { id: point.balance_id } : { created_by: profile?.id ?? null }),
       }
       const { error } = await supabase.from('vehicle_monthly_balances')
-        .upsert(payload as unknown as { vehicle_id: string; month_start: string; opening_fuel: number; opening_odometer: number; opening_fuel_manual: boolean; opening_odometer_manual: boolean; notes: string | null; updated_by: string | null; id?: string; created_by?: string }, { onConflict: 'vehicle_id,month_start' })
+        .upsert(payload as unknown as {
+          vehicle_id: string
+          month_start: string
+          opening_fuel: number
+          opening_odometer: number
+          opening_fuel_manual: boolean
+          opening_odometer_manual: boolean
+          notes: string | null
+          updated_by: string | null
+          id?: string
+          created_by?: string | null
+        }, { onConflict: 'vehicle_id,month_start' })
       if (error) { toast.error(`Не удалось сохранить: ${error.message}`); return }
-      toast.success(`${vehicle.plate}: начальные показатели сохранены. Выезды пересчитаны.`)
+      toast.success(
+        `${vehicle.plate}: сохранено. Отклонение: ${fmtDelta(actualFuel - calcFuel, 'л')} · ${fmtDelta(actualOdometer - calcOdometer, 'км', 0, 3)}`,
+      )
       await load(true)
     } catch (error: any) {
       console.error(error)
@@ -293,22 +354,61 @@ export default function MonthlyBalance() {
     }
   }
 
+  const ensureControlPoints = async () => {
+    setFixingPoints(true)
+    try {
+      const { data, error } = await supabase.rpc('ensure_monthly_control_points', {
+        p_month: monthStart(month),
+      })
+      if (error) { toast.error(`Не удалось зафиксировать: ${error.message}`); return }
+      const result = data as { fixed?: number; skipped?: boolean; reason?: string } | null
+      if (result?.skipped) {
+        const reasons: Record<string, string> = {
+          no_access: 'Нет доступа к фиксации контрольных точек',
+          not_current: 'Автофиксация доступна только для текущего месяца',
+        }
+        toast.error(reasons[result.reason ?? ''] ?? 'Фиксация недоступна')
+        return
+      }
+      const fixed = Number(result?.fixed ?? 0)
+      toast.success(fixed > 0 ? `Зафиксировано контрольных точек: ${fixed}` : 'Все контрольные точки уже зафиксированы')
+      await load(true)
+    } catch (error: any) {
+      console.error(error)
+      toast.error(`Не удалось зафиксировать: ${error.message ?? 'ошибка'}`)
+    } finally {
+      setFixingPoints(false)
+    }
+  }
+
   const totalClosing = visibleVehicles.reduce((sum, v) => {
-    const last = tripByVehicle[v.id]
+    const point = points[v.id]
     const draft = drafts[v.id]
-    if (last?.fuel_left != null) return sum + Number(last.fuel_left)
-    return sum + fmtNum(draft?.openingFuel)
+    if (point && point.trips_count > 0) return sum + Number(point.closing_fuel ?? 0)
+    const opening = parseFloat(draft?.openingFuel ?? '')
+    if (Number.isFinite(opening)) return sum + opening
+    return sum + Number(point?.closing_fuel ?? 0)
   }, 0)
+
+  const warningDescription = (issue: ControlPointWarningIssue): string => {
+    if (issue.current_unfixed && issue.prev_unfixed) {
+      return `${issue.plate} — контрольные точки этого и прошлого месяца не зафиксированы`
+    }
+    if (issue.current_unfixed) {
+      return `${issue.plate} — контрольная точка на 1-е число не зафиксирована`
+    }
+    return `${issue.plate} — контрольная точка прошлого месяца не зафиксирована`
+  }
 
   if (loading) return <div className="flex justify-center py-12"><div className="w-10 h-10 border-4 border-primary-200 border-t-primary-700 rounded-full animate-spin" /></div>
 
   return <div className="space-y-4">
-    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-      <div className="sm:flex-1 sm:min-w-0">
+    <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+      <div className="xl:flex-1 xl:min-w-0">
         <h2 className="page-title mb-1">Месячный учёт</h2>
-        <p className="text-sm text-gray-500">Начальные остатки топлива и показания спидометра по каждой машине</p>
+        <p className="text-sm text-gray-500 dark:text-[#b3a49e]">Контрольные точки на 1-е число: расчёт, фактическое значение и отклонение</p>
       </div>
-      <div className="flex flex-wrap sm:flex-nowrap gap-2 items-center sm:shrink-0">
+      <div className="flex flex-wrap xl:flex-nowrap gap-2 items-center xl:shrink-0">
         <SearchCombobox
           wrapperClassName="w-full sm:w-56"
           value={plateQuery}
@@ -338,17 +438,36 @@ export default function MonthlyBalance() {
       </div>
     </div>
 
-    <div className="card bg-primary-50 border border-primary-100 flex items-start gap-3">
-      <Info className="text-primary-700 shrink-0 mt-0.5" size={19} />
-      <p className="text-sm text-primary-900">Если для месяца ещё нет записи, начальные показатели подставляются из последнего выезда предыдущего месяца. После сохранения они становятся контрольной точкой для расчёта выездов этого месяца. Исправление начальных данных запускает пересчёт последующих выездов и цепочки спидометра.</p>
+    <div className="card bg-primary-50 border border-primary-100 flex items-start gap-3 dark:bg-[#2a1a18] dark:border-[#4a2a26]">
+      <Info className="text-primary-700 dark:text-[#ffb4a8] shrink-0 mt-0.5" size={19} />
+      <p className="text-sm text-primary-900 dark:text-[#f3dfdb]">Контрольная точка на 1-е число фиксируется автоматически в 00:00 по расчётному остатку топлива и спидометру. Ручной ввод — только коррекция: сохраняются расчётное и фактическое значения и отклонение, а дальнейшая цепочка выездов идёт от фактического значения. Закрытые месяцы не изменяются.</p>
     </div>
+
+    {warnings.length > 0 && (
+      <div className="card flex items-start gap-3 border border-amber-200 bg-amber-50 dark:border-[#6b5420] dark:bg-[#3a2a12]">
+        <AlertTriangle className="text-amber-700 dark:text-[#ffdb92] shrink-0 mt-0.5" size={19} />
+        <div className="min-w-0 flex-1 space-y-2">
+          <div>
+            <div className="text-sm font-semibold text-amber-900 dark:text-[#ffe6b3]">Контрольная точка не зафиксирована</div>
+            <p className="mt-1 text-xs text-amber-800 dark:text-[#ffdb92]">
+              В {monthLabel(month)} уже есть выезды, но контрольная точка не зафиксирована и не скорректирована вручную: {warnings.map(warningDescription).join('; ')}. Это предупреждение не блокирует работу — сохраните карточку машины или зафиксируйте точку по расчёту.
+            </p>
+          </div>
+          {canEnsureCurrent && (
+            <button type="button" className="btn-secondary !min-h-[36px] !px-3 text-xs" onClick={ensureControlPoints} disabled={fixingPoints}>
+              {fixingPoints ? 'Фиксация…' : 'Зафиксировать текущий месяц по расчёту'}
+            </button>
+          )}
+        </div>
+      </div>
+    )}
 
     <div className="card flex items-center justify-between gap-3">
-      <div><div className="text-xs uppercase tracking-wide text-gray-500">Остаток топлива по последним выездам</div><div className="text-2xl font-extrabold text-gray-900">{totalClosing.toFixed(2)} л</div></div>
-      <div className="text-right"><div className="text-xs text-gray-500">Отчётный период</div><div className="font-bold capitalize">{monthLabel(month)}</div></div>
+      <div><div className="text-xs uppercase tracking-wide text-gray-500 dark:text-[#b3a49e]">Остаток топлива по последним выездам</div><div className="text-2xl font-extrabold text-gray-900 dark:text-[#faf6f4]">{totalClosing.toFixed(2)} л</div></div>
+      <div className="text-right"><div className="text-xs text-gray-500 dark:text-[#b3a49e]">Отчётный период</div><div className="font-bold capitalize dark:text-[#faf6f4]">{monthLabel(month)}</div></div>
     </div>
 
-    {visibleVehicles.length === 0 ? <div className="card text-center text-gray-500 py-10">
+    {visibleVehicles.length === 0 ? <div className="card text-center text-gray-500 dark:text-[#b3a49e] py-10">
       <div>{vehicles.length === 0 ? 'Нет доступной техники' : 'Ничего не найдено по заданному фильтру'}</div>
       {vehicles.length > 0 && (plateQuery || filterUnitId) && (
         <button type="button" className="btn-secondary mt-3 !px-3" onClick={() => { setPlateQuery(''); setFilterUnitId('') }}>Сбросить фильтры</button>
@@ -356,30 +475,110 @@ export default function MonthlyBalance() {
     </div> : <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
       {visibleVehicles.map(vehicle => {
         const draft = drafts[vehicle.id] ?? EMPTY_DRAFT
-        const last = tripByVehicle[vehicle.id]
-        const closingFuel = last?.fuel_left ?? fmtNum(draft.openingFuel)
-        const closingOdometer = last?.odometer ?? fmtNum(draft.openingOdometer)
-        const saved = !!balances[vehicle.id]
+        const point = points[vehicle.id]
+        const fixed = Boolean(point?.fixed)
+        const calcFuel = Number(point?.opening_fuel_calculated ?? vehicle.initial_fuel ?? 0)
+        const calcOdometer = Number(point?.opening_odometer_calculated ?? vehicle.odometer_start ?? 0)
+        const actualFuelInput = parseFloat(draft.openingFuel)
+        const actualOdometerInput = parseFloat(draft.openingOdometer)
+        const fuelDelta = Number.isFinite(actualFuelInput) ? actualFuelInput - calcFuel : 0
+        const odometerDelta = Number.isFinite(actualOdometerInput) ? actualOdometerInput - calcOdometer : 0
+        const hasTrips = Boolean(point && point.trips_count > 0)
+        const closingFuel = hasTrips
+          ? Number(point?.closing_fuel ?? 0)
+          : (Number.isFinite(actualFuelInput) ? actualFuelInput : calcFuel)
+        const closingOdometer = hasTrips
+          ? Number(point?.closing_odometer ?? 0)
+          : (Number.isFinite(actualOdometerInput) ? actualOdometerInput : calcOdometer)
+        const editable = canEditVehicle(vehicle)
+        const tripCount = point?.trips_count ?? 0
         return <section key={vehicle.id} id={`vehicle-${vehicle.id}`} className={`card space-y-3 ${highlightId === vehicle.id ? 'ring-2 ring-primary-400' : ''}`}>
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0"><div className="font-bold text-gray-900">{vehicle.plate} · {vehicle.brand}</div><div className="text-xs text-gray-500">{vehicle.unit?.short_name || vehicle.unit?.name || ''}</div></div>
-            <span className={`text-xs rounded-full px-2.5 py-1 font-semibold ${saved ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{saved ? 'Сохранено' : 'Предварительно'}</span>
+            <div className="min-w-0">
+              <div className="font-bold text-gray-900 dark:text-[#faf6f4]">{vehicle.plate} · {vehicle.brand}</div>
+              <div className="text-xs text-gray-500 dark:text-[#b3a49e]">{vehicle.unit?.short_name || vehicle.unit?.name || ''}</div>
+            </div>
+            <div className="text-right shrink-0">
+              <span className={`text-xs rounded-full px-2.5 py-1 font-semibold whitespace-nowrap ${fixed ? 'bg-green-100 text-green-800 dark:bg-[#143524] dark:text-[#86efac]' : 'bg-amber-100 text-amber-800 dark:bg-[#4a3514] dark:text-[#ffdb92]'}`}>{fixed ? 'Зафиксировано' : 'Не зафиксировано'}</span>
+              {fixed && point?.fixed_at && <div className="mt-1 text-[10px] text-gray-400 dark:text-[#9b8c86]">точка: {fmtDateTime(point.fixed_at)}</div>}
+            </div>
           </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="block"><span className="label flex items-center gap-2"><Fuel size={15} /> Остаток топлива на 1-е число, л {draft.openingFuelManual && <span className="text-amber-700">· вручную</span>}</span><input className="input" type="number" min="0" step="0.001" value={draft.openingFuel} disabled={!canEditVehicle(vehicle)} onChange={e => setDrafts(current => ({ ...current, [vehicle.id]: { ...(current[vehicle.id] ?? EMPTY_DRAFT), openingFuel: e.target.value, openingFuelManual: true } }))} /></label>
-            <label className="block"><span className="label flex items-center gap-2"><Gauge size={15} /> Спидометр на начало месяца, км {draft.openingOdometerManual && <span className="text-amber-700">· вручную</span>}</span><input className="input" type="number" min="0" step="0.001" value={draft.openingOdometer} disabled={!canEditVehicle(vehicle)} onChange={e => setDrafts(current => ({ ...current, [vehicle.id]: { ...(current[vehicle.id] ?? EMPTY_DRAFT), openingOdometer: e.target.value, openingOdometerManual: true } }))} /></label>
+            <div className="rounded-xl border border-gray-100 bg-gray-50 p-3 space-y-2 dark:border-[#332c29] dark:bg-[#241f1c]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="label flex items-center gap-2 !mb-0"><Fuel size={15} /> Топливо на 1-е число, л</span>
+                {draft.openingFuelManual && <span className="text-[10px] font-bold uppercase rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 dark:bg-[#4a3514] dark:text-[#ffdb92]">коррекция</span>}
+              </div>
+              <input
+                className="input"
+                aria-label={`Фактический остаток топлива на 1-е число, ${vehicle.plate}`}
+                type="number"
+                min="0"
+                step="0.001"
+                value={draft.openingFuel}
+                disabled={!editable}
+                onChange={e => setOpeningField(vehicle.id, 'openingFuel', e.target.value, calcFuel)}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-gray-500 dark:text-[#b3a49e]">
+                <span>Расчёт: <b className="tabular-nums text-gray-700 dark:text-[#ded2cc]">{fmtValue(calcFuel, 2)}</b> л</span>
+                <span>Отклонение: <b className={`tabular-nums ${Math.abs(fuelDelta) < 0.0005 ? 'text-gray-500 dark:text-[#b3a49e]' : 'text-amber-700 dark:text-[#ffdb92]'}`}>{fmtDelta(fuelDelta, 'л')}</b></span>
+              </div>
+              {(draft.openingFuelManual || Math.abs(fuelDelta) >= 0.0005) && editable && (
+                <button type="button" className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary-700 underline dark:text-[#ffa294]" onClick={() => resetOpeningField(vehicle.id, 'openingFuel', calcFuel)}>
+                  <RotateCcw size={12} /> сбросить к расчётному
+                </button>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-gray-100 bg-gray-50 p-3 space-y-2 dark:border-[#332c29] dark:bg-[#241f1c]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="label flex items-center gap-2 !mb-0"><Gauge size={15} /> Спидометр на 1-е число, км</span>
+                {draft.openingOdometerManual && <span className="text-[10px] font-bold uppercase rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 dark:bg-[#4a3514] dark:text-[#ffdb92]">коррекция</span>}
+              </div>
+              <input
+                className="input"
+                aria-label={`Фактический спидометр на 1-е число, ${vehicle.plate}`}
+                type="number"
+                min="0"
+                step="0.001"
+                value={draft.openingOdometer}
+                disabled={!editable}
+                onChange={e => setOpeningField(vehicle.id, 'openingOdometer', e.target.value, calcOdometer)}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-gray-500 dark:text-[#b3a49e]">
+                <span>Расчёт: <b className="tabular-nums text-gray-700 dark:text-[#ded2cc]">{fmtValue(calcOdometer, Number.isInteger(calcOdometer) ? 0 : 2)}</b> км</span>
+                <span>Отклонение: <b className={`tabular-nums ${Math.abs(odometerDelta) < 0.0005 ? 'text-gray-500 dark:text-[#b3a49e]' : 'text-amber-700 dark:text-[#ffdb92]'}`}>{fmtDelta(odometerDelta, 'км', 0, 3)}</b></span>
+              </div>
+              {(draft.openingOdometerManual || Math.abs(odometerDelta) >= 0.0005) && editable && (
+                <button type="button" className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary-700 underline dark:text-[#ffa294]" onClick={() => resetOpeningField(vehicle.id, 'openingOdometer', calcOdometer)}>
+                  <RotateCcw size={12} /> сбросить к расчётному
+                </button>
+              )}
+            </div>
           </div>
-          <label className="block"><span className="label">Примечание</span><input className="input" value={draft.notes} disabled={!canEditVehicle(vehicle)} onChange={e => updateNotes(vehicle.id, e.target.value)} placeholder="Например: контрольный замер на 1-е число" /></label>
-          <div className="grid grid-cols-2 gap-3 rounded-xl bg-gray-50 p-3">
-            <div><div className="text-xs text-gray-500">Остаток на конец месяца</div><div className="font-bold text-gray-900">{closingFuel.toFixed(2)} л</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Выездов пока нет'}</div></div>
-            <div><div className="text-xs text-gray-500">Спидометр на конец месяца</div><div className="font-bold text-gray-900">{closingOdometer.toFixed(0)} км</div><div className="text-[11px] text-gray-400">{last ? `По выезду ${last.trip_date}` : 'Пока без изменений'}</div></div>
+
+          <label className="block"><span className="label">Примечание</span><input className="input" value={draft.notes} disabled={!editable} onChange={e => updateNotes(vehicle.id, e.target.value)} placeholder="Например: контрольный замер на 1-е число" /></label>
+
+          <div className="grid grid-cols-2 gap-3 rounded-xl bg-gray-50 p-3 dark:bg-[#241f1c]">
+            <div>
+              <div className="text-xs text-gray-500 dark:text-[#b3a49e]">Остаток на конец месяца</div>
+              <div className="font-bold text-gray-900 dark:text-[#faf6f4]">{closingFuel.toFixed(2)} л</div>
+              <div className="text-[11px] text-gray-400 dark:text-[#9b8c86]">{hasTrips && point?.last_trip_date ? `По выезду ${point.last_trip_date}` : tripCount > 0 ? 'Выездов пока нет' : 'Выездов пока нет'}</div>
+            </div>
+            <div>
+              <div className="text-xs text-gray-500 dark:text-[#b3a49e]">Спидометр на конец месяца</div>
+              <div className="font-bold text-gray-900 dark:text-[#faf6f4]">{closingOdometer.toFixed(0)} км</div>
+              <div className="text-[11px] text-gray-400 dark:text-[#9b8c86]">{hasTrips && point?.last_trip_date ? `По выезду ${point.last_trip_date}` : 'Пока без изменений'}</div>
+            </div>
           </div>
-          {canEditVehicle(vehicle) && <div className="flex justify-end"><button type="button" className="btn-primary flex items-center gap-2" onClick={() => save(vehicle)} disabled={savingId === vehicle.id || !canEditVehicle(vehicle)}><Save size={16} />{savingId === vehicle.id ? 'Сохранение…' : 'Сохранить и пересчитать'}</button></div>}
+
+          {editable && <div className="flex justify-end"><button type="button" className="btn-primary flex items-center gap-2" onClick={() => save(vehicle)} disabled={savingId === vehicle.id}><Save size={16} />{savingId === vehicle.id ? 'Сохранение…' : 'Сохранить и пересчитать'}</button></div>}
         </section>
       })}
     </div>}
-    
-    <div className="text-xs text-gray-400 text-center">
+
+    <div className="text-xs text-gray-400 text-center dark:text-[#9b8c86]">
       {visibleVehicles.length !== vehicles.length && <>Показано машин: {visibleVehicles.length} из {vehicles.length}. </>}
       Данные за {monthLabel(month)}. Конечные показатели берутся из последнего зарегистрированного выезда месяца.
     </div>
