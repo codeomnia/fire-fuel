@@ -5,6 +5,7 @@ import type { Trip, Vehicle } from '@/types/database'
 import toast from 'react-hot-toast'
 import { format, parseISO } from 'date-fns'
 import { Search, ChevronLeft, ChevronRight, Filter, Trash2, Pencil, X, Save, AlertTriangle, Info } from 'lucide-react'
+import SearchCombobox, { type ComboOption } from '@/components/SearchCombobox'
 
 const PAGE_SIZE = 20
 
@@ -31,6 +32,7 @@ export default function TripsJournalPage() {
   const [page, setPage] = useState(0)
 
   const [vehicleId, setVehicleId] = useState('')
+  const [vehicleText, setVehicleText] = useState('')
   const [unitId, setUnitId] = useState('')
   const [units, setUnits] = useState<{ id: string; name: string }[]>([])
   const [dateFrom, setDateFrom] = useState('')
@@ -299,6 +301,19 @@ export default function TripsJournalPage() {
 
   const totalPages = Math.ceil(totalCount / PAGE_SIZE)
 
+  const vehicleOptions: ComboOption[] = [
+    { value: '', label: 'Все машины' },
+    ...vehicles
+      .filter((v) => !unitId || v.unit_id === unitId)
+      .map((v) => ({
+        value: v.id,
+        label: v.plate,
+        sublabel:
+          [v.brand, units.find((u) => u.id === v.unit_id)?.name].filter(Boolean).join(' · ') ||
+          undefined,
+      })),
+  ]
+
   return (
     <div className="space-y-4">
       <h2 className="page-title">Журнал выездов</h2>
@@ -318,6 +333,7 @@ export default function TripsJournalPage() {
                 onChange={(e) => {
                   setUnitId(e.target.value)
                   setVehicleId('')
+                  setVehicleText('')
                   setPage(0)
                 }}
               >
@@ -332,23 +348,31 @@ export default function TripsJournalPage() {
           )}
           <div>
             <label className="label">Машина</label>
-            <select
-              className="input"
-              value={vehicleId}
-              onChange={(e) => {
-                setVehicleId(e.target.value)
+            <SearchCombobox
+              value={vehicleText}
+              onChange={(text) => {
+                setVehicleText(text)
+                if (!text.trim() && vehicleId) {
+                  setVehicleId('')
+                  setPage(0)
+                }
+              }}
+              onSelect={(o) => {
+                if (o.value === '') {
+                  setVehicleText('')
+                  setVehicleId('')
+                } else {
+                  setVehicleText(o.label)
+                  setVehicleId(o.value)
+                }
                 setPage(0)
               }}
-            >
-              <option value="">Все</option>
-              {vehicles
-                .filter((v) => !unitId || v.unit_id === unitId)
-                .map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.plate}
-                  </option>
-                ))}
-            </select>
+              options={vehicleOptions}
+              placeholder="Все машины"
+              ariaLabel="Фильтр по машине"
+              emptyText="Машина не найдена"
+              clearable
+            />
           </div>
           <div>
             <label className="label">С даты</label>

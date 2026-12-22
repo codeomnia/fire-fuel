@@ -1,7 +1,8 @@
 import { useState, useMemo } from 'react'
-import { Truck, Search } from 'lucide-react'
+import { Truck } from 'lucide-react'
 import type { Vehicle, VehicleCard } from '@/types/database'
 import { normalizePlate, plural } from '@/lib/vehicleCard'
+import SearchCombobox, { type ComboOption } from '@/components/SearchCombobox'
 
 type Props = {
   vehicles: Vehicle[]
@@ -30,14 +31,22 @@ export default function VehicleTabs({ vehicles, cards, activeId, onSelect }: Pro
   // Фильтрация по поиску
   const filtered = useMemo(() => {
     if (!query.trim()) return sorted
-    const q = query.trim().toLowerCase()
-    return sorted.filter((v) => {
-      const plate = normalizePlate(v.plate).toLowerCase()
-      const brand = (v.brand || '').toLowerCase()
-      const unit = (v.unit?.name || '').toLowerCase()
-      return plate.includes(q) || brand.includes(q) || unit.includes(q)
-    })
+    const raw = query.trim().toLowerCase()
+    const needle = normalizePlate(query).toLowerCase()
+    const matches = (text: string) =>
+      text.toLowerCase().includes(raw) || normalizePlate(text).toLowerCase().includes(needle)
+    return sorted.filter((v) => matches(v.plate) || matches(v.brand || '') || matches(v.unit?.name || ''))
   }, [sorted, query])
+
+  const searchOptions = useMemo<ComboOption[]>(
+    () =>
+      sorted.map((v) => ({
+        value: v.id,
+        label: normalizePlate(v.plate),
+        sublabel: [v.brand, v.unit?.name].filter(Boolean).join(' · ') || undefined,
+      })),
+    [sorted]
+  )
 
   if (vehicles.length === 0) return null
 
@@ -49,16 +58,18 @@ export default function VehicleTabs({ vehicles, cards, activeId, onSelect }: Pro
           <Truck size={16} />
           Автомобили ({filtered.length}{filtered.length !== vehicles.length ? ` / ${vehicles.length}` : ''})
         </div>
-        <div className="relative w-full sm:w-72">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            type="search"
-            placeholder="Поиск по номеру, марке, подразделению..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="input !pl-9 !min-h-[36px] !text-sm"
-          />
-        </div>
+        <SearchCombobox
+          wrapperClassName="w-full sm:w-72"
+          inputClassName="!min-h-[36px] !pl-9 !text-sm"
+          value={query}
+          onChange={setQuery}
+          onSelect={(o) => setQuery(o.label)}
+          options={searchOptions}
+          placeholder="Поиск по номеру, марке, подразделению..."
+          ariaLabel="Поиск автомобиля"
+          emptyText="Ничего не найдено"
+          clearable
+        />
       </div>
 
       {/* Десктоп: сетка с адаптивным числом колонок */}

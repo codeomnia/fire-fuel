@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Fuel, Gauge, Info, RefreshCw, Save, Search, X } from 'lucide-react'
+import { Fuel, Gauge, Info, RefreshCw, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import { normalizePlate } from '@/lib/vehicleCard'
+import SearchCombobox, { type ComboOption } from '@/components/SearchCombobox'
 
 type Vehicle = {
   id: string
@@ -247,6 +248,14 @@ export default function MonthlyBalance() {
     )
   }, [vehicles, plateQuery])
 
+  // Варианты выпадающего списка для поиска по номеру
+  const vehicleOptions = useMemo<ComboOption[]>(() =>
+    vehicles.map(v => ({
+      value: v.id,
+      label: v.plate,
+      sublabel: [v.brand, v.unit?.short_name || v.unit?.name].filter(Boolean).join(' · ') || undefined,
+    })), [vehicles])
+
   const updateNotes = (vehicleId: string, value: string) => {
     setDrafts(current => ({ ...current, [vehicleId]: { ...(current[vehicleId] ?? EMPTY_DRAFT), notes: value } }))
   }
@@ -300,26 +309,17 @@ export default function MonthlyBalance() {
         <p className="text-sm text-gray-500">Начальные остатки топлива и показания спидометра по каждой машине</p>
       </div>
       <div className="flex flex-wrap sm:flex-nowrap gap-2 items-center sm:shrink-0">
-        <div className="relative w-full sm:w-52">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            aria-label="Поиск по номеру машины"
-            className="input pl-9 pr-9"
-            placeholder="Поиск по номеру..."
-            value={plateQuery}
-            onChange={e => setPlateQuery(e.target.value)}
-          />
-          {plateQuery && (
-            <button
-              type="button"
-              onClick={() => setPlateQuery('')}
-              className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-[#332c29] dark:hover:text-[#d6cbc6]"
-              aria-label="Сбросить поиск"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
+        <SearchCombobox
+          wrapperClassName="w-full sm:w-56"
+          value={plateQuery}
+          onChange={setPlateQuery}
+          onSelect={(o) => setPlateQuery(o.label)}
+          options={vehicleOptions}
+          placeholder="Поиск по номеру..."
+          ariaLabel="Поиск по номеру машины"
+          emptyText="Машина не найдена"
+          clearable
+        />
         {canFilterUnits && (
           <select
             className="input max-w-48"

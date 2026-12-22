@@ -20,12 +20,12 @@ import {
   BarChart3,
   CalendarRange,
   Truck,
-  X,
   Download,
   Loader2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import FireTruckIcon from '@/components/icons/FireTruckIcon'
+import SearchCombobox, { type ComboOption } from '@/components/SearchCombobox'
 
 type Gran = 'day' | 'week' | 'month' | 'quarter' | 'halfyear' | 'year'
 type ChartFuel = 'all' | 'diesel' | 'petrol'
@@ -727,6 +727,16 @@ export default function StatsPage() {
     })
     return arr
   }, [parts, search, sortKey, sortDir, byUnitMode, leftByVehicle, leftByUnit])
+
+  const partOptions = useMemo<ComboOption[]>(
+    () =>
+      parts.map((p) => ({
+        value: p.id,
+        label: p.label,
+        sublabel: p.sublabel ?? undefined,
+      })),
+    [parts],
+  )
 
   const toggleSort = (k: SortKey) => {
     if (sortKey === k) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
@@ -1483,25 +1493,18 @@ export default function StatsPage() {
                 Скачать Excel
               </button>
             )}
-            <div className="relative w-full sm:w-64">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 dark:text-stone-400" />
-              <input
-                className="input pl-9 pr-9 text-sm"
-                placeholder={byUnitMode ? 'Поиск подразделения...' : 'Поиск машины...'}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                aria-label="Поиск"
-              />
-              {search && (
-                <button
-                  onClick={() => setSearch('')}
-                  className="absolute right-2 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-stone-500 dark:text-stone-400 transition hover:bg-gray-100 hover:text-stone-700 dark:text-stone-300 dark:hover:bg-[#332c29]"
-                  aria-label="Сбросить поиск"
-                >
-                  <X size={14} />
-                </button>
-              )}
-            </div>
+            <SearchCombobox
+              wrapperClassName="w-full sm:w-64"
+              inputClassName="text-sm"
+              value={search}
+              onChange={setSearch}
+              onSelect={(o) => setSearch(o.label)}
+              options={partOptions}
+              placeholder={byUnitMode ? 'Поиск подразделения...' : 'Поиск машины...'}
+              ariaLabel="Поиск"
+              emptyText="Ничего не найдено"
+              clearable
+            />
           </div>
         </div>
 

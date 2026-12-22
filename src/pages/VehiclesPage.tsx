@@ -1,9 +1,11 @@
-import { useState, useEffect, FormEvent } from 'react'
+import { useState, useEffect, useMemo, FormEvent } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import type { Vehicle, Unit } from '@/types/database'
 import toast from 'react-hot-toast'
-import { Plus, Pencil, X, Search, Trash2, Save } from 'lucide-react'
+import { Plus, Pencil, X, Trash2, Save } from 'lucide-react'
+import SearchCombobox, { type ComboOption } from '@/components/SearchCombobox'
+import { normalizePlate } from '@/lib/vehicleCard'
 
 export default function VehiclesPage() {
   const { isAdmin, isChief, isUPOChief, profile, accessibleUnitIds } = useAuth()
@@ -112,9 +114,24 @@ export default function VehiclesPage() {
   const [q, setQ] = useState('')
   const shown = vehicles
     .filter((v) => !filterUnitId || v.unit_id === filterUnitId)
-    .filter((v) =>
-      `${v.plate} ${v.brand} ${v.vehicle_type} ${v.unit?.name ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())
-    )
+    .filter((v) => {
+      const needle = normalizePlate(q)
+      if (!needle) return true
+      const hay = normalizePlate(`${v.plate} ${v.brand} ${v.vehicle_type} ${v.unit?.name ?? ''}`)
+      return hay.includes(needle)
+    })
+
+  const vehicleOptions = useMemo<ComboOption[]>(
+    () =>
+      vehicles
+        .filter((v) => !filterUnitId || v.unit_id === filterUnitId)
+        .map((v) => ({
+          value: v.id,
+          label: v.plate,
+          sublabel: [v.brand, v.unit?.name].filter(Boolean).join(' · ') || undefined,
+        })),
+    [vehicles, filterUnitId]
+  )
 
   const deleteVehicle = async (v: Vehicle) => {
     if (!window.confirm(`Удалить технику ${v.plate}? Действие необратимо.`)) return
@@ -287,10 +304,17 @@ export default function VehiclesPage() {
         </div>
       </div>
       <div className="flex flex-col gap-3 sm:flex-row">
-        <div className="relative flex-1 sm:max-w-2xl">
-          <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input className="input pl-12 w-full" type="search" placeholder="Поиск: номер, марка, подразделение" value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
+        <SearchCombobox
+          wrapperClassName="flex-1 sm:max-w-2xl"
+          value={q}
+          onChange={setQ}
+          onSelect={(o) => setQ(o.label)}
+          options={vehicleOptions}
+          placeholder="Поиск: номер, марка, подразделение"
+          ariaLabel="Поиск по технике"
+          emptyText="Ничего не найдено"
+          clearable
+        />
         {(isAdmin || isUPOChief) && (
           <select
             className="input sm:max-w-xs"
