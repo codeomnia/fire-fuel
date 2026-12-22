@@ -288,7 +288,7 @@ export default function TripForm({
   const showSeason = !orderHasSeason
 
   return (
-    <form onSubmit={handleSubmit} className="sticky top-0 z-10 bg-white/95 dark:bg-[#1e1a18]/95 backdrop-blur border-b-2 border-primary-200 dark:border-primary-800 shadow-lg">
+    <form onSubmit={handleSubmit} className="sticky top-0 z-10 overflow-hidden rounded-2xl bg-white/95 dark:bg-[#1e1a18]/95 backdrop-blur border border-primary-200 dark:border-primary-800 shadow-lg">
       {/* STICKY BAR */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-gradient-to-r from-primary-50 to-white dark:from-[#351615] dark:to-[#1e1a18] border-b border-primary-100 dark:border-primary-900">
         <div className="flex items-center gap-2 text-sm">
