@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { AlertCircle, RefreshCw } from 'lucide-react'
@@ -9,6 +9,7 @@ import VehicleTabs from '@/components/vehicle/VehicleTabs'
 import VehicleCardHeader from '@/components/vehicle/VehicleCardHeader'
 import VehicleTripsTable from '@/components/vehicle/VehicleTripsTable'
 import TripForm, { type TripPayload } from '@/components/vehicle/TripForm'
+import TodayShiftModal from '@/components/vehicle/TodayShiftModal'
 import { currentMonth, fmtNum, loadVehicleCards, monthLabel, saveMonthOpening, shiftMonth, type RpcError } from '@/lib/vehicleCard'
 
 function errorText(message: string): string {
@@ -54,7 +55,7 @@ export default function TripEntryPage() {
   const [loadingCards, setLoadingCards] = useState(false)
   const [saving, setSaving] = useState(false)
   const [addingShift, setAddingShift] = useState(false)
-  const addingShiftRef = useRef(false)
+  const [shiftOpen, setShiftOpen] = useState(false)
   const [editingTrip, setEditingTrip] = useState<VehicleCardTrip | null>(null)
   const [justSavedId, setJustSavedId] = useState<string | null>(null)
   const [formToken, setFormToken] = useState(0)
@@ -161,96 +162,24 @@ export default function TripEntryPage() {
     setFormToken((t) => t + 1)
     await reloadCards()
   }
-  const handleAddShiftDuty = async () => {
-    if (addingShiftRef.current || !canBulkShift || !canEditVehicle) return
-
-    const { iso: today, label: todayFormatted } = localToday()
-    const eligible = vehicles.filter((v) => (v.shift_minutes ?? 0) > 0)
-
-    if (eligible.length === 0) {
-      toast('Нет техники с нормой смены')
+  const handleAddShiftDuty = () => {
+    if (!canBulkShift || !canEditVehicle) return
+    if (vehicles.length === 0) {
+      toast('Нет доступной техники')
       return
     }
+    setShiftOpen(true)
+  }
 
-    if (!window.confirm(
-      `Создать смену караула на ${todayFormatted} для техники с нормой смены (${eligible.length} ед.)?\n` +
-      'Уже проставленные смены, закрытые месяцы, недоступная техника и машины без остатка топлива будут пропущены.'
-    )) {
-      return
-    }
-
-    addingShiftRef.current = true
-    setAddingShift(true)
-    try {
-      let created = 0
-      let skipped = 0
-      let noFuel = 0
-      let failed = 0
-      let lastError = ''
-      const applyResult = (data: unknown) => {
-        const res = data as { created?: number; skipped?: number; skipped_no_fuel?: number; skipped_error?: number } | null
-        created += Number(res?.created ?? 0)
-        skipped += Number(res?.skipped ?? 0)
-        noFuel += Number(res?.skipped_no_fuel ?? 0)
-        failed += Number(res?.skipped_error ?? 0)
-      }
-
-      const { data, error } = await supabase.rpc('bulk_shift_duty', {
-        p_vehicle_ids: eligible.map((v) => v.id),
-        p_trip_date: today,
-      })
-
-      if (!error) {
-        applyResult(data)
-      } else {
-        // Пакетный вызов мог упасть целиком из-за одной машины (например,
-        // в баке 0 л). Повторяем по одной, чтобы остальным смены создались.
-        console.warn('bulk_shift_duty:', error.message)
-        for (const v of eligible) {
-          const one = await supabase.rpc('bulk_shift_duty', {
-            p_vehicle_ids: [v.id],
-            p_trip_date: today,
-          })
-          if (!one.error) {
-            applyResult(one.data)
-          } else if (one.error.message.includes('отрицательным')) {
-            skipped += 1
-            noFuel += 1
-          } else {
-            skipped += 1
-            failed += 1
-            lastError = one.error.message
-            console.warn('bulk_shift_duty:', v.plate, one.error.message)
-          }
-        }
-      }
-
-      const details = [
-        noFuel > 0 ? `без топлива: ${noFuel}` : '',
-        failed > 0 ? `не удалось: ${failed}` : '',
-      ].filter(Boolean).join(', ')
-      const skippedText = `пропущено: ${skipped}${details ? ` (${details})` : ''}`
-
-      if (created > 0) {
-        toast.success(`Создано смен: ${created}${skipped > 0 ? ` · ${skippedText}` : ''}`)
-      } else if (failed > 0 && lastError) {
-        toast.error(`Ошибка: ${errorText(lastError)}`)
-      } else if (noFuel > 0) {
-        toast(`Смены не созданы: нет топлива (${noFuel} ед.)`)
-      } else {
-        toast(`Смены не созданы: ${skippedText}`)
-      }
-
-      if (month !== currentMonth()) {
-        changeMonth(currentMonth())
-      } else {
-        await reloadCards()
-      }
-    } finally {
-      addingShiftRef.current = false
-      setAddingShift(false)
+  const handleShiftFinished = async () => {
+    if (month !== currentMonth()) {
+      changeMonth(currentMonth())
+    } else {
+      await reloadCards()
     }
   }
+
+
   const handleSaveOpening = async (payload: MonthOpeningSave) => {
     if (!activeVehicle) return
     const next: MonthOpeningSave = { ...payload }
@@ -282,6 +211,7 @@ export default function TripEntryPage() {
   )
 
   const trips = activeCard?.trips ?? []
+  const today = localToday()
   return (
     <div className="space-y-3">
       {/* Чистый верх: только заголовок */}
@@ -336,6 +266,17 @@ export default function TripEntryPage() {
             onDelete={handleDelete}
           />
         </>
+      )}
+
+      {shiftOpen && (
+        <TodayShiftModal
+          vehicles={vehicles}
+          todayIso={today.iso}
+          todayLabel={today.label}
+          onClose={() => setShiftOpen(false)}
+          onFinished={handleShiftFinished}
+          onBusyChange={setAddingShift}
+        />
       )}
 
            {/* Spacer под фиксированное мобильное нижнее меню */}

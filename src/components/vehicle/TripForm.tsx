@@ -52,7 +52,7 @@ type Props = {
   busy: boolean
   onSubmit: (payload: TripPayload) => Promise<void>
   onCancelEdit: () => void
-  onAddShiftDuty?: () => Promise<void>
+  onAddShiftDuty?: () => void | Promise<void>
   shiftBusy?: boolean
   eligibleCount?: number
   onChangeMonth?: (month: string) => void
@@ -334,13 +334,11 @@ export default function TripForm({
               <button
                 type="button"
                 onClick={onAddShiftDuty}
-                disabled={busy || shiftBusy || (eligibleCount !== undefined && eligibleCount <= 0)}
+                disabled={busy || shiftBusy}
                 aria-busy={shiftBusy || undefined}
                 className="inline-flex items-center gap-2 min-h-[42px] rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-4 py-2 text-sm font-bold text-white shadow-md hover:shadow-lg hover:from-amber-500 hover:to-orange-600 active:scale-95 transition disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100"
                 title={
-                  eligibleCount === 0
-                    ? 'Нет техники с нормой смены'
-                    : 'Создаст запись «Смена караула» на сегодня для машин с нормой смены. Уже проставленные смены, закрытые месяцы и техника без нормы пропускаются.'
+                  'Откроет список машин с галочками: можно выбрать, кому создать «Смену караула» на сегодня. Машины, которым смена уже проставлена, месяц закрыт, нет нормы смены или не хватает топлива, будут показаны с причиной и недоступны для выбора.'
                 }
               >
                 {shiftBusy ? (
@@ -349,7 +347,7 @@ export default function TripForm({
                   <Zap size={16} />
                 )}
                 {shiftBusy ? 'Создаём…' : 'Смена на сегодня'}
-                {eligibleCount !== undefined && (
+                {eligibleCount !== undefined && eligibleCount > 0 && (
                   <span className="ml-1 rounded-full bg-white/30 px-2 py-0.5 text-xs font-bold">
                     {eligibleCount}
                   </span>
