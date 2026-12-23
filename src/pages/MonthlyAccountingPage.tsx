@@ -4,7 +4,7 @@ import { Fuel, Gauge, Info, RefreshCw, Save, AlertTriangle, RotateCcw } from 'lu
 import toast from 'react-hot-toast'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
-import { normalizePlate } from '@/lib/vehicleCard'
+import { fmtNum, normalizePlate } from '@/lib/vehicleCard'
 import type {
   ControlPointWarningIssue,
   ControlPointWarnings,
@@ -60,7 +60,7 @@ const fmtInput = (v: unknown): string => {
 
 const fmtValue = (v: unknown, digits = 2): string => {
   const n = Number(v)
-  return Number.isFinite(n) ? n.toFixed(digits) : '—'
+  return Number.isFinite(n) ? fmtNum(n, digits) : '—'
 }
 
 /** Знаковое отклонение факт − расчёт: «+0.45», «−4.68», «0.00». */
@@ -463,7 +463,7 @@ export default function MonthlyBalance() {
     )}
 
     <div className="card flex items-center justify-between gap-3">
-      <div><div className="text-xs uppercase tracking-wide text-gray-500 dark:text-[#b3a49e]">Остаток топлива по последним выездам</div><div className="text-2xl font-extrabold text-gray-900 dark:text-[#faf6f4]">{totalClosing.toFixed(2)} л</div></div>
+      <div><div className="text-xs uppercase tracking-wide text-gray-500 dark:text-[#b3a49e]">Остаток топлива по последним выездам</div><div className="text-2xl font-extrabold text-gray-900 dark:text-[#faf6f4]">{fmtNum(totalClosing)} л</div></div>
       <div className="text-right"><div className="text-xs text-gray-500 dark:text-[#b3a49e]">Отчётный период</div><div className="font-bold capitalize dark:text-[#faf6f4]">{monthLabel(month)}</div></div>
     </div>
 
@@ -563,12 +563,12 @@ export default function MonthlyBalance() {
           <div className="grid grid-cols-2 gap-3 rounded-xl bg-gray-50 p-3 dark:bg-[#241f1c]">
             <div>
               <div className="text-xs text-gray-500 dark:text-[#b3a49e]">Остаток на конец месяца</div>
-              <div className="font-bold text-gray-900 dark:text-[#faf6f4]">{closingFuel.toFixed(2)} л</div>
+              <div className="font-bold text-gray-900 dark:text-[#faf6f4]">{fmtNum(closingFuel)} л</div>
               <div className="text-[11px] text-gray-400 dark:text-[#9b8c86]">{hasTrips && point?.last_trip_date ? `По выезду ${point.last_trip_date}` : tripCount > 0 ? 'Выездов пока нет' : 'Выездов пока нет'}</div>
             </div>
             <div>
               <div className="text-xs text-gray-500 dark:text-[#b3a49e]">Спидометр на конец месяца</div>
-              <div className="font-bold text-gray-900 dark:text-[#faf6f4]">{closingOdometer.toFixed(0)} км</div>
+              <div className="font-bold text-gray-900 dark:text-[#faf6f4]">{fmtNum(closingOdometer, 0)} км</div>
               <div className="text-[11px] text-gray-400 dark:text-[#9b8c86]">{hasTrips && point?.last_trip_date ? `По выезду ${point.last_trip_date}` : 'Пока без изменений'}</div>
             </div>
           </div>

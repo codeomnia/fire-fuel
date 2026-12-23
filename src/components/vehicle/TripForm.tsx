@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertCircle, Fuel, X, Zap, Calendar, ChevronLeft, ChevronRight, Hash, MapPin, Gauge, Timer, Route } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import type { Season, Vehicle, VehicleCard, VehicleCardTrip } from '@/types/database'
-import { fetchPreviousState, monthLabel, shiftMonth } from '@/lib/vehicleCard'
+import { calcFuelLeft, fetchPreviousState, fmtNum, monthLabel, shiftMonth } from '@/lib/vehicleCard'
 import { usePrecision } from '@/hooks/usePrecision'
 
 const WORK_PRESETS = [
@@ -112,10 +112,7 @@ export default function TripForm({
   onChangeMonth,
 }: Props) {
   const { decimals, toggle } = usePrecision()
-  const fmt = (v: number | null | undefined, d?: number) => {
-    const n = Number(v ?? 0)
-    return n.toLocaleString('ru-RU', { minimumFractionDigits: d ?? decimals, maximumFractionDigits: d ?? decimals })
-  }
+  const fmt = (v: number | null | undefined, d?: number) => fmtNum(Number(v ?? 0), d ?? decimals)
 
   const shiftNorm = vehicle.shift_minutes ?? 0
 
@@ -223,7 +220,9 @@ export default function TripForm({
 
   const usedVal = preview?.fuelUsed ?? 0
   const startVal = num(startFuel)
-  const calcLeft = startVal + num(filled) - usedVal
+  // Как в базе и эксплуатационной карточке: остаток до сотых,
+  // заправка и расход участвуют в нём округлёнными до сотых.
+  const calcLeft = calcFuelLeft(startVal, num(filled), usedVal)
   const odoEnd = num(odoStart) + num(km)
 
   const warnings = useMemo(() => {
@@ -231,7 +230,7 @@ export default function TripForm({
     if (num(km) > 500) w.push(`Большой пробег за выезд (${num(km)} км)`)
     const mins = num(pumpMin) + num(noPumpMin) + num(shiftMin)
     if (mins > 600) w.push(`Слишком много минут (${mins})`)
-    if (calcLeft < 0) w.push(`Остаток уйдёт в минус (${calcLeft.toFixed(2)} л)`)
+    if (calcLeft < 0) w.push(`Остаток уйдёт в минус (${fmtNum(calcLeft)} л)`)
     if (preview && !preview.orderId && (num(km) > 0 || mins > 0)) w.push('Нет приказа/нормы — расход может быть 0')
     if (manualLeftOn) w.push('Ручной замер: следующие выезды пойдут от него')
     return w

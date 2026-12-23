@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { fmtNum } from '@/lib/vehicleCard'
 
 type Props = {
   value: number
@@ -37,10 +38,7 @@ export default function CountUp({ value, decimals = 2, duration = 600, className
     }
   }, [value, duration])
 
-  const formatted = display.toLocaleString('ru-RU', {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  })
+  const formatted = fmtNum(display, decimals)
 
   return (
     <span className={className}>

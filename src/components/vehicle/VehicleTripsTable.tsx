@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import type { VehicleCardTrip } from '@/types/database'
-import { fmtDate } from '@/lib/vehicleCard'
+import { fmtDate, fmtNum } from '@/lib/vehicleCard'
 import { usePrecision } from '@/hooks/usePrecision'
 
 type Props = {
@@ -39,10 +39,7 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
     }
   }, [justSavedId])
 
-  const fmt = (v: number | null | undefined, d?: number) => {
-    const n = Number(v ?? 0)
-    return n.toLocaleString('ru-RU', { minimumFractionDigits: d ?? decimals, maximumFractionDigits: d ?? decimals })
-  }
+  const fmt = (v: number | null | undefined, d?: number) => fmtNum(Number(v ?? 0), d ?? decimals)
 
   const totals = trips.reduce((acc, t) => {
     acc.km += Number(t.distance ?? 0)

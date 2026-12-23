@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Fuel, Pencil, X, ChevronDown, ChevronUp, Hash, Route, Gauge } from 'lucide-react'
 import type { MonthOpeningSave, Vehicle, VehicleCard } from '@/types/database'
-import { monthLabel, normalizePlate, shiftMonth } from '@/lib/vehicleCard'
+import { fmtNum, monthLabel, normalizePlate, shiftMonth } from '@/lib/vehicleCard'
 import { usePrecision } from '@/hooks/usePrecision'
 import CountUp from './CountUp'
 
@@ -29,10 +29,7 @@ export default function VehicleCardHeader({ vehicle, card, month, busy, onSaveOp
   const [draft, setDraft] = useState('')
   const [manualFilled, setManualFilled] = useState(false)
 
-  const fmt = (v: number | null | undefined, d?: number) => {
-    const n = Number(v ?? 0)
-    return n.toLocaleString('ru-RU', { minimumFractionDigits: d ?? decimals, maximumFractionDigits: d ?? decimals })
-  }
+  const fmt = (v: number | null | undefined, d?: number) => fmtNum(Number(v ?? 0), d ?? decimals)
 
   const openingFuel = card?.opening_fuel ?? 0
   const openingOdometer = Number(card?.opening_odometer ?? 0)

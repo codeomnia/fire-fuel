@@ -44,13 +44,38 @@ export function plural(n: number, forms: [string, string, string]): string {
 }
 
 /**
+ * Округление половины вверх (как ROUND в PostgreSQL), без ошибок
+ * двоичной арифметики: 2,545 → 2,55, 1,005 → 1,01.
+ */
+export function roundFuel(value: number, decimals = 2): number {
+  if (!Number.isFinite(value)) return value
+  const sign = value < 0 ? -1 : 1
+  const abs = Math.abs(value)
+  const [mantissa, exp = '0'] = String(abs).split('e')
+  const shifted = Number(`${mantissa}e${Number(exp) + decimals}`)
+  const rounded = Math.round(shifted)
+  const [rm, re = '0'] = String(rounded).split('e')
+  const result = sign * Number(`${rm}e${Number(re) - decimals}`)
+  return result === 0 ? 0 : result
+}
+
+/**
+ * Остаток в баке как в базе и эксплуатационной карточке:
+ * K = ROUND(K_prev + ROUND(заправлено, 2) − ROUND(расход, 2), 2).
+ * Расход при этом хранится точным, округляется только для остатка.
+ */
+export function calcFuelLeft(start: number, filled: number, used: number): number {
+  return roundFuel(start + roundFuel(filled, 2) - roundFuel(used, 2), 2)
+}
+
+/**
  * Формат чисел как в эксплуатационной карточке: литры и километры —
- * два знака после запятой. Округление только для показа; в базе расход
- * и остаток хранятся точными, без фиксированного масштаба.
+ * два знака после запятой. Расход хранится точным, остаток — до сотых;
+ * округление при показе совпадает с округлением в базе.
  */
 export function fmtNum(value: number | null | undefined, digits = 2): string {
   if (value == null || Number.isNaN(value)) return '—'
-  return value.toLocaleString('ru-RU', {
+  return roundFuel(Number(value), digits).toLocaleString('ru-RU', {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   })

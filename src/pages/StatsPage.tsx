@@ -32,6 +32,7 @@ import {
 import toast from 'react-hot-toast'
 import FireTruckIcon from '@/components/icons/FireTruckIcon'
 import SearchCombobox, { type ComboOption } from '@/components/SearchCombobox'
+import { roundFuel } from '@/lib/vehicleCard'
 
 type Gran = 'day' | 'week' | 'month' | 'quarter' | 'halfyear' | 'year'
 type ChartFuel = 'all' | 'diesel' | 'petrol'
@@ -160,7 +161,7 @@ const CHART_METRIC_META: Record<
   },
 }
 
-const num = (v: number) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 2 })
+const num = (v: number) => roundFuel(Number(v), 2).toLocaleString('ru-RU', { maximumFractionDigits: 2 })
 const chartLabel = (v: number) => num(Math.round(v * 10) / 10)
 const shortList = (items: string[], max = 3) => {
   if (items.length === 0) return ''

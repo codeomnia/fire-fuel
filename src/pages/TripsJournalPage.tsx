@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import type { ControlPointWarningIssue, ControlPointWarnings, Trip, Vehicle } from '@/types/database'
-import { currentMonth, monthLabel } from '@/lib/vehicleCard'
+import { calcFuelLeft, currentMonth, fmtNum, monthLabel } from '@/lib/vehicleCard'
 import toast from 'react-hot-toast'
 import { format, parseISO } from 'date-fns'
 import { Search, ChevronLeft, ChevronRight, Filter, Trash2, Pencil, X, Save, AlertTriangle, Info } from 'lucide-react'
@@ -214,7 +214,8 @@ export default function TripsJournalPage() {
 
     const filled = parseFloat(eFilled) || 0
     const currentUsed = editTrip.fuel_used ?? 0
-    const projectedLeft = prevFuelLeft + filled - currentUsed
+    // Как в базе: остаток до сотых, заправка и расход — до сотых.
+    const projectedLeft = calcFuelLeft(prevFuelLeft, filled, currentUsed)
 
     setPreviewUsed(currentUsed)
     setPreviewLeft(projectedLeft)
@@ -243,7 +244,7 @@ export default function TripsJournalPage() {
     // Предупреждение перед сохранением, если прогноз отрицательный
     if (previewLeft !== null && previewLeft < 0) {
       const confirmed = window.confirm(
-        `⚠️ Внимание! После сохранения остаток топлива составит ${previewLeft.toFixed(2)} л (отрицательное значение).\n\n` +
+        `⚠️ Внимание! После сохранения остаток топлива составит ${fmtNum(previewLeft)} л (отрицательное значение).\n\n` +
         `Это может указывать на ошибку во введённых данных.\n\n` +
         `Продолжить сохранение?`
       )
@@ -253,7 +254,7 @@ export default function TripsJournalPage() {
     // Предупреждение, если остаток превышает ёмкость бака
     if (previewLeft !== null && tankCapacity !== null && previewLeft > tankCapacity) {
       const confirmed = window.confirm(
-        `⚠️ Внимание! После сохранения остаток топлива составит ${previewLeft.toFixed(2)} л, ` +
+        `⚠️ Внимание! После сохранения остаток топлива составит ${fmtNum(previewLeft)} л, ` +
         `что превышает ёмкость бака (${tankCapacity} л).\n\n` +
         `Продолжить сохранение?`
       )
@@ -300,9 +301,7 @@ export default function TripsJournalPage() {
     }
 
     toast.success(
-      `Сохранено. Расход: ${
-        data.fuel_used != null ? Number(data.fuel_used).toFixed(2) : '—'
-      } л, остаток: ${data.fuel_left != null ? Number(data.fuel_left).toFixed(2) : '—'} л`
+      `Сохранено. Расход: ${fmtNum(data.fuel_used)} л, остаток: ${fmtNum(data.fuel_left)} л`
     )
     closeEdit()
     loadTrips()
@@ -606,18 +605,18 @@ export default function TripsJournalPage() {
                       <Stat label="Пройдено, км" value={String(t.distance)} />
                       <Stat
                         label="Расход, л"
-                        value={t.fuel_used != null ? Number(t.fuel_used).toFixed(2) : '—'}
+                        value={fmtNum(t.fuel_used)}
                         tone="red"
                       />
                       <Stat
                         label="Остаток, л"
-                        value={t.fuel_left != null ? Number(t.fuel_left).toFixed(2) : '—'}
+                        value={fmtNum(t.fuel_left)}
                         tone={leftNeg ? 'red' : 'dark'}
                       />
                     </div>
                     {t.fuel_filled > 0 && (
                       <div className="inline-flex rounded-full bg-sky-50 text-sky-700 text-sm font-bold px-3 py-1">
-                        Заправлено +{Number(t.fuel_filled).toFixed(3)} л
+                        Заправлено +{fmtNum(t.fuel_filled, 3)} л
                       </div>
                     )}
                   </div>
@@ -667,16 +666,16 @@ export default function TripsJournalPage() {
                           {t.distance ? t.distance : '—'}
                         </td>
                         <td className="text-center tabular-nums">
-                          {t.odometer ? Number(t.odometer).toFixed(0) : '—'}
+                          {t.odometer ? fmtNum(t.odometer, 0) : '—'}
                         </td>
                         <td className="text-center tabular-nums value-used">
-                          {t.fuel_used != null ? Number(t.fuel_used).toFixed(2) : '—'}
+                          {fmtNum(t.fuel_used)}
                         </td>
                         <td className={`text-center tabular-nums font-bold ${leftNeg ? 'value-left-negative' : 'value-left-positive'}`}>
-                          {t.fuel_left != null ? Number(t.fuel_left).toFixed(2) : '—'}
+                          {fmtNum(t.fuel_left)}
                         </td>
                         <td className="text-center tabular-nums value-filled">
-                          {t.fuel_filled > 0 ? Number(t.fuel_filled).toFixed(3) : '—'}
+                          {t.fuel_filled > 0 ? fmtNum(t.fuel_filled, 3) : '—'}
                         </td>
                         <td className="text-center">
                           <div className="flex justify-center gap-1">
@@ -764,16 +763,16 @@ export default function TripsJournalPage() {
                   <div className="grid grid-cols-2 gap-2 text-sm">
                     <div>
                       <div className="text-xs text-blue-600 dark:text-[#93c5fd]">Предыдущий остаток</div>
-                      <div className="font-bold tabular-nums">{prevFuelLeft.toFixed(2)} л</div>
+                      <div className="font-bold tabular-nums">{fmtNum(prevFuelLeft)} л</div>
                     </div>
                     <div>
                       <div className="text-xs text-blue-600 dark:text-[#93c5fd]">Заправлено</div>
-                      <div className="font-bold tabular-nums">+{(parseFloat(eFilled) || 0).toFixed(3)} л</div>
+                      <div className="font-bold tabular-nums">+{fmtNum(parseFloat(eFilled) || 0, 3)} л</div>
                     </div>
                     <div>
                       <div className="text-xs text-blue-600 dark:text-[#93c5fd]">Расход (расчётный)</div>
                       <div className="font-bold tabular-nums text-red-700">
-                        −{previewUsed !== null ? previewUsed.toFixed(2) : '—'} л
+                        −{previewUsed !== null ? fmtNum(previewUsed) : '—'} л
                       </div>
                     </div>
                     <div>
@@ -785,7 +784,7 @@ export default function TripsJournalPage() {
                           ? 'text-amber-700'
                           : 'text-green-700'
                       }`}>
-                        {previewLeft !== null ? previewLeft.toFixed(2) : '—'} л
+                        {previewLeft !== null ? fmtNum(previewLeft) : '—'} л
                       </div>
                     </div>
                   </div>
@@ -805,7 +804,7 @@ export default function TripsJournalPage() {
                       <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                       <div>
                         <div className="font-semibold">Превышение ёмкости бака</div>
-                        <div>Остаток ({previewLeft.toFixed(2)} л) больше ёмкости бака ({tankCapacity} л).</div>
+                        <div>Остаток ({fmtNum(previewLeft)} л) больше ёмкости бака ({tankCapacity} л).</div>
                       </div>
                     </div>
                   )}
