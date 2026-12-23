@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import type { ControlPointWarningIssue, ControlPointWarnings, Trip, Vehicle } from '@/types/database'
@@ -26,18 +27,24 @@ function tripKind(description: string): { label: string; cls: string } {
 
 export default function TripsJournalPage() {
   const { profile, isAdmin, isChief, user, accessibleUnitIds } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const paramsKey = searchParams.toString()
   const [trips, setTrips] = useState<Trip[]>([])
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [loading, setLoading] = useState(true)
   const [totalCount, setTotalCount] = useState(0)
   const [page, setPage] = useState(0)
 
-  const [vehicleId, setVehicleId] = useState('')
+  const [vehicleId, setVehicleId] = useState(() => searchParams.get('vehicle') ?? '')
   const [vehicleText, setVehicleText] = useState('')
-  const [unitId, setUnitId] = useState('')
+  const [unitId, setUnitId] = useState(() => searchParams.get('unit') ?? '')
   const [units, setUnits] = useState<{ id: string; name: string }[]>([])
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
+  const [dateFrom, setDateFrom] = useState(() => searchParams.get('from') ?? '')
+  const [dateTo, setDateTo] = useState(() => searchParams.get('to') ?? '')
+  const [noOrder, setNoOrder] = useState(() => {
+    const value = searchParams.get('no_order')
+    return value === '1' || value === 'true'
+  })
   const [search, setSearch] = useState('')
 
   const canFilterUnits = isAdmin || profile?.role === 'upo_chief'
@@ -98,6 +105,29 @@ export default function TripsJournalPage() {
     if (profile) loadVehicles()
   }, [profile, canFilterUnits, accessibleUnitIds])
 
+  // URL-параметры из «Сводки»: from, to, vehicle, unit, no_order.
+  useEffect(() => {
+    const nextVehicle = searchParams.get('vehicle') ?? ''
+    const nextUnit = searchParams.get('unit') ?? ''
+    const nextFrom = searchParams.get('from') ?? ''
+    const nextTo = searchParams.get('to') ?? ''
+    const nextNoOrder = ['1', 'true'].includes(searchParams.get('no_order') ?? '')
+    setVehicleId((prev) => (prev === nextVehicle ? prev : nextVehicle))
+    setVehicleText((prev) => (nextVehicle !== vehicleId ? '' : prev))
+    setUnitId((prev) => (prev === nextUnit ? prev : nextUnit))
+    setDateFrom((prev) => (prev === nextFrom ? prev : nextFrom))
+    setDateTo((prev) => (prev === nextTo ? prev : nextTo))
+    setNoOrder((prev) => (prev === nextNoOrder ? prev : nextNoOrder))
+    setPage(0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paramsKey])
+
+  useEffect(() => {
+    if (!vehicleId) return
+    const found = vehicles.find((v) => v.id === vehicleId)
+    if (found && vehicleText !== found.plate) setVehicleText(found.plate)
+  }, [vehicleId, vehicles, vehicleText])
+
   const loadTrips = useCallback(async () => {
     setLoading(true)
 
@@ -116,6 +146,7 @@ export default function TripsJournalPage() {
     if (unitId) query = query.eq('unit_id', unitId)
     if (dateFrom) query = query.gte('trip_date', dateFrom)
     if (dateTo) query = query.lte('trip_date', dateTo)
+    if (noOrder) query = query.is('applied_order_id', null)
     if (search.trim()) {
       query = query.ilike('work_description', `%${search.trim()}%`)
     }
@@ -130,7 +161,7 @@ export default function TripsJournalPage() {
       setTotalCount(count ?? 0)
     }
     setLoading(false)
-  }, [page, vehicleId, unitId, dateFrom, dateTo, search, canFilterUnits, accessibleUnitIds])
+  }, [page, vehicleId, unitId, dateFrom, dateTo, noOrder, search, canFilterUnits, accessibleUnitIds])
 
   const openEdit = async (t: Trip) => {
     setEditTrip(t)
@@ -322,6 +353,23 @@ export default function TripsJournalPage() {
 
   const totalPages = Math.ceil(totalCount / PAGE_SIZE)
 
+  const resetSummaryFilter = () => {
+    setVehicleId('')
+    setVehicleText('')
+    setUnitId('')
+    setDateFrom('')
+    setDateTo('')
+    setNoOrder(false)
+    setSearch('')
+    setPage(0)
+    if (paramsKey) setSearchParams({}, { replace: true })
+  }
+
+  const hasActiveFilter = Boolean(dateFrom || dateTo || vehicleId || unitId || noOrder)
+  const activeUnitName = unitId ? units.find((u) => u.id === unitId)?.name : ''
+  const formatFilterDate = (value: string) =>
+    value ? format(parseISO(value), 'dd.MM.yyyy') : '…'
+
   const vehicleOptions: ComboOption[] = [
     { value: '', label: 'Все машины' },
     ...vehicles
@@ -356,10 +404,59 @@ export default function TripsJournalPage() {
         </div>
       )}
 
+      {hasActiveFilter && (
+        <div className="card flex flex-wrap items-center justify-between gap-2 border border-sky-200 bg-sky-50/80 dark:border-[#2f4a63] dark:bg-[#17283a]/80">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-sky-900 dark:text-sky-100">
+            <Info size={16} className="shrink-0" />
+            <span className="font-bold">Активный фильтр:</span>
+            {(dateFrom || dateTo) && (
+              <span className="rounded-full bg-white/75 px-2.5 py-0.5 text-[11px] font-semibold dark:bg-black/25">
+                Период: {formatFilterDate(dateFrom)} — {formatFilterDate(dateTo)}
+              </span>
+            )}
+            {vehicleId && (
+              <span className="rounded-full bg-white/75 px-2.5 py-0.5 text-[11px] font-semibold dark:bg-black/25">
+                Машина: {vehicleText || 'выбрана'}
+              </span>
+            )}
+            {unitId && (
+              <span className="rounded-full bg-white/75 px-2.5 py-0.5 text-[11px] font-semibold dark:bg-black/25">
+                Подразделение: {activeUnitName || 'выбрано'}
+              </span>
+            )}
+            {noOrder && (
+              <span className="rounded-full bg-white/75 px-2.5 py-0.5 text-[11px] font-semibold dark:bg-black/25">
+                Только без приказа
+              </span>
+            )}
+          </div>
+          <button type="button" className="stats-export-btn" onClick={resetSummaryFilter}>
+            Сбросить фильтр
+          </button>
+        </div>
+      )}
+
       <div className="card space-y-3">
-        <div className="flex items-center gap-2 text-sm font-medium text-gray-700">
-          <Filter size={16} />
-          Фильтры
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-200">
+            <Filter size={16} />
+            Фильтры
+          </div>
+          <label
+            className="inline-flex cursor-pointer select-none items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-200"
+            title="Показать только выезды, для которых не применён приказ"
+          >
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-[#8a1c2b] dark:accent-[#ffb4a8]"
+              checked={noOrder}
+              onChange={(e) => {
+                setNoOrder(e.target.checked)
+                setPage(0)
+              }}
+            />
+            Только без приказа
+          </label>
         </div>
         <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 ${canFilterUnits ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
           {canFilterUnits && (

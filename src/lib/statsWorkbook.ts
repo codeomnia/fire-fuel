@@ -1,4 +1,5 @@
-import { format } from 'date-fns'
+import { format, parseISO } from 'date-fns'
+import { ru } from 'date-fns/locale'
 import type * as XLSXNS from 'xlsx'
 
 export type XlsxApi = typeof XLSXNS
@@ -45,6 +46,43 @@ export type WorkbookMeta = {
   from: Date
   to: Date
   generatedAt: Date
+}
+
+export type ReportDynamicRow = {
+  bucket: string
+  dieselUsed: number
+  petrolUsed: number
+  dieselFilled: number
+  petrolFilled: number
+  trips: number
+  dieselLeft: number | null
+  petrolLeft: number | null
+}
+
+export type ReportAttentionVehicle = {
+  unitName: string
+  plate: string
+  brand: string
+  fuelType: string
+  fuelLeft: number
+  tankCapacity: number
+  fillPct: number | null
+  trips: number
+  dieselUsed: number
+  petrolUsed: number
+  flags: string[]
+}
+
+export type ReportAttention = {
+  vehicles: ReportAttentionVehicle[]
+  noOrderTrips: number
+  unclosedMonth: string | null
+  unclosedUnits: { name: string; tripsCount: number }[]
+}
+
+export type WorkbookExtras = {
+  attention?: ReportAttention
+  dynamics?: ReportDynamicRow[]
 }
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000
@@ -129,10 +167,11 @@ const pctCell = (pct: number | null) => (pct === null ? '—' : pct)
 export function buildStatsWorkbook(
   xlsx: XlsxApi,
   reports: ReportUnit[],
-  meta: WorkbookMeta
+  meta: WorkbookMeta,
+  extras: WorkbookExtras = {}
 ): XLSXNS.WorkBook {
   const workbook = xlsx.utils.book_new()
-  const usedNames = new Set<string>(['сводка'])
+  const usedNames = new Set<string>(['сводка', 'требует внимания', 'динамика'])
   const period = `${format(meta.from, 'dd.MM.yyyy')} — ${format(meta.to, 'dd.MM.yyyy')}`
   const generated = format(meta.generatedAt, 'dd.MM.yyyy HH:mm')
 
@@ -288,6 +327,183 @@ export function buildStatsWorkbook(
     ]
     ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: header.length - 1 } }]
     xlsx.utils.book_append_sheet(workbook, ws, sheetName(report.name, usedNames))
+  }
+
+  if (extras.attention) {
+    const attention = extras.attention
+    const unclosedMonthLabel = attention.unclosedMonth
+      ? format(parseISO(attention.unclosedMonth), 'LLLL yyyy', { locale: ru })
+      : '—'
+    const attentionHeader = [
+      'Подразделение',
+      'Машина',
+      'Марка',
+      'Топливо',
+      'Остаток, л',
+      'Бак, л',
+      'Заполнение, %',
+      'Выездов за период',
+      'Расход ДТ, л',
+      'Расход бензина, л',
+      'Отклонения',
+    ]
+    const countWithFlag = (flag: string) =>
+      attention.vehicles.filter((vehicle) => vehicle.flags.includes(flag)).length
+
+    const attentionRows: (string | number)[][] = [
+      ['Требует внимания'],
+      ['Период', period],
+      ['Сформировано', generated],
+      [],
+      ['Сводка отклонений'],
+      ['Отрицательный остаток, машин', countWithFlag('Отрицательный остаток')],
+      ['Остаток ниже 15%, машин', countWithFlag('Остаток < 15%')],
+      ['Без выездов за период, машин', countWithFlag('Без выездов за период')],
+      ['Выезды без приказа, шт.', attention.noOrderTrips],
+      ['Незакрытый месяц', unclosedMonthLabel],
+      ['Незакрытых подразделений', attention.unclosedUnits.length],
+    ]
+    if (attention.unclosedUnits.length > 0) {
+      attentionRows.push([
+        'Незакрытые подразделения',
+        attention.unclosedUnits
+          .map((unit) =>
+            unit.tripsCount > 0 ? `${unit.name} (выездов: ${unit.tripsCount})` : unit.name
+          )
+          .join('; '),
+      ])
+    }
+    attentionRows.push([], ['Машины с отклонениями'], attentionHeader)
+    if (attention.vehicles.length === 0) {
+      attentionRows.push(['Отклонений по машинам нет'])
+    } else {
+      for (const vehicle of attention.vehicles) {
+        attentionRows.push([
+          vehicle.unitName,
+          vehicle.plate,
+          vehicle.brand,
+          vehicle.fuelType,
+          round3(vehicle.fuelLeft),
+          vehicle.tankCapacity > 0 ? round3(vehicle.tankCapacity) : '—',
+          vehicle.fillPct === null ? '—' : vehicle.fillPct,
+          vehicle.trips,
+          round3(vehicle.dieselUsed),
+          round3(vehicle.petrolUsed),
+          vehicle.flags.join(', '),
+        ])
+      }
+    }
+
+    const attentionSheet = xlsx.utils.aoa_to_sheet(attentionRows)
+    attentionSheet['!cols'] = [
+      { wch: 34 },
+      { wch: 16 },
+      { wch: 30 },
+      { wch: 12 },
+      { wch: 12 },
+      { wch: 10 },
+      { wch: 14 },
+      { wch: 14 },
+      { wch: 15 },
+      { wch: 19 },
+      { wch: 34 },
+    ]
+    attentionSheet['!merges'] = [
+      { s: { r: 0, c: 0 }, e: { r: 0, c: attentionHeader.length - 1 } },
+    ]
+    xlsx.utils.book_append_sheet(workbook, attentionSheet, 'Требует внимания')
+  }
+
+  if (extras.dynamics) {
+    const dynamics = extras.dynamics
+    const dynamicsHeader = [
+      'Дата',
+      'Расход ДТ, л',
+      'Расход бензина, л',
+      'Заправлено ДТ, л',
+      'Заправлено бензина, л',
+      'Рейсов',
+      'Остаток ДТ на конец дня, л',
+      'Остаток бензина на конец дня, л',
+      'Всего остаток на конец дня, л',
+    ]
+    const totals = dynamics.reduce(
+      (acc, row) => {
+        acc.dieselUsed += row.dieselUsed
+        acc.petrolUsed += row.petrolUsed
+        acc.dieselFilled += row.dieselFilled
+        acc.petrolFilled += row.petrolFilled
+        acc.trips += row.trips
+        return acc
+      },
+      { dieselUsed: 0, petrolUsed: 0, dieselFilled: 0, petrolFilled: 0, trips: 0 }
+    )
+    const lastBalance = [...dynamics]
+      .reverse()
+      .find((row) => row.dieselLeft !== null && row.petrolLeft !== null)
+    const finalDieselLeft = lastBalance?.dieselLeft ?? null
+    const finalPetrolLeft = lastBalance?.petrolLeft ?? null
+    const finalTotalLeft =
+      finalDieselLeft !== null && finalPetrolLeft !== null
+        ? round3(finalDieselLeft + finalPetrolLeft)
+        : null
+
+    const dynamicsRows: (string | number)[][] = [
+      ['Динамика по дням'],
+      ['Период', period],
+      ['Сформировано', generated],
+      [],
+      dynamicsHeader,
+      ...dynamics.map((row) => {
+        const hasBalance = row.dieselLeft !== null && row.petrolLeft !== null
+        return [
+          format(parseISO(row.bucket), 'dd.MM.yyyy'),
+          round3(row.dieselUsed),
+          round3(row.petrolUsed),
+          round3(row.dieselFilled),
+          round3(row.petrolFilled),
+          row.trips,
+          hasBalance ? round3(row.dieselLeft as number) : '—',
+          hasBalance ? round3(row.petrolLeft as number) : '—',
+          hasBalance ? round3((row.dieselLeft as number) + (row.petrolLeft as number)) : '—',
+        ]
+      }),
+      [
+        'Итого / остаток на конец периода',
+        round3(totals.dieselUsed),
+        round3(totals.petrolUsed),
+        round3(totals.dieselFilled),
+        round3(totals.petrolFilled),
+        totals.trips,
+        finalDieselLeft !== null ? round3(finalDieselLeft) : '—',
+        finalPetrolLeft !== null ? round3(finalPetrolLeft) : '—',
+        finalTotalLeft !== null ? finalTotalLeft : '—',
+      ],
+      [],
+      [
+        'Остаток на конец периода',
+        finalDieselLeft !== null && finalPetrolLeft !== null && finalTotalLeft !== null
+          ? `ДТ: ${round3(finalDieselLeft)} л; бензин: ${round3(finalPetrolLeft)} л; всего: ${finalTotalLeft} л`
+          : 'нет данных',
+      ],
+    ]
+
+    const dynamicsSheet = xlsx.utils.aoa_to_sheet(dynamicsRows)
+    dynamicsSheet['!cols'] = [
+      { wch: 30 },
+      { wch: 13 },
+      { wch: 17 },
+      { wch: 15 },
+      { wch: 19 },
+      { wch: 9 },
+      { wch: 21 },
+      { wch: 24 },
+      { wch: 24 },
+    ]
+    dynamicsSheet['!merges'] = [
+      { s: { r: 0, c: 0 }, e: { r: 0, c: dynamicsHeader.length - 1 } },
+    ]
+    xlsx.utils.book_append_sheet(workbook, dynamicsSheet, 'Динамика')
   }
 
   return workbook

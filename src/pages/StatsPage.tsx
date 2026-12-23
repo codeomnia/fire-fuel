@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
-import { differenceInCalendarDays, format, parseISO, startOfDay, startOfMonth, subDays, subMonths, startOfYear } from 'date-fns'
+import { differenceInCalendarDays, endOfMonth, format, parseISO, startOfDay, startOfMonth, subDays, subMonths, startOfYear } from 'date-fns'
 import { ru } from 'date-fns/locale'
 import {
   Fuel,
@@ -19,6 +20,11 @@ import {
   Building2,
   BarChart3,
   CalendarRange,
+  CalendarClock,
+  Clock3,
+  FileWarning,
+  EyeOff,
+  ChevronRight,
   Truck,
   Download,
   Loader2,
@@ -29,6 +35,30 @@ import SearchCombobox, { type ComboOption } from '@/components/SearchCombobox'
 
 type Gran = 'day' | 'week' | 'month' | 'quarter' | 'halfyear' | 'year'
 type ChartFuel = 'all' | 'diesel' | 'petrol'
+type ChartMetric = 'used' | 'filled' | 'left'
+type OpFilter = 'all' | 'negative' | 'low' | 'idle'
+type BalanceRow = { bucket: string; diesel_left: number; petrol_left: number }
+type AttentionVehicle = {
+  vehicle_id: string
+  unit_id: string
+  unit_name: string
+  plate: string
+  brand: string
+  fuel_type: string | null
+  tank_capacity: number | null
+  is_active: boolean
+  fuel_left: number
+  trips_count: number
+  diesel_used: number
+  petrol_used: number
+}
+type AttentionUnit = { id: string; name: string; trips_count: number }
+type AttentionPayload = {
+  vehicles: AttentionVehicle[]
+  no_order_trips: number
+  unclosed_month: string
+  unclosed_units: AttentionUnit[]
+}
 type Row = {
   bucket: string
   diesel_used: number
@@ -70,6 +100,10 @@ type CapacityStats = { capacity: number; knownLeft: number; withCapacity: number
 const EMPTY_INFO: LeftInfo = { diesel: 0, petrol: 0 }
 const EMPTY_SPLIT: FuelSplit = { diesel: { filled: 0, used: 0 }, petrol: { filled: 0, used: 0 } }
 const EMPTY_CAPACITY: CapacityStats = { capacity: 0, knownLeft: 0, withCapacity: 0, total: 0 }
+const LOW_LEFT_PCT = 15
+
+const isLowLeft = (left: number, capacity: number) =>
+  capacity > 0 && left >= 0 && (left / capacity) * 100 < LOW_LEFT_PCT
 
 const isCapacityComplete = (s: CapacityStats) => s.total > 0 && s.withCapacity === s.total
 
@@ -81,8 +115,58 @@ const PETROL_COLOR = '#f59e0b'
 const PETROL_FILL_COLOR = '#10b981'
 const ACTIVE_COLOR = '#10b981'
 
+const CHART_METRIC_META: Record<
+  ChartMetric,
+  {
+    label: string
+    short: string
+    barName: string
+    dieselName: string
+    petrolName: string
+    dieselColor: string
+    petrolColor: string
+    hint: string
+  }
+> = {
+  used: {
+    label: 'Расход',
+    short: 'Расход',
+    barName: 'Расход',
+    dieselName: 'ДТ расход',
+    petrolName: 'Бензин расход',
+    dieselColor: DIESEL_COLOR,
+    petrolColor: PETROL_COLOR,
+    hint: 'Израсходовано топлива по выездам за выбранный период',
+  },
+  filled: {
+    label: 'Заправлено',
+    short: 'Заправлено',
+    barName: 'Заправлено',
+    dieselName: 'ДТ заправка',
+    petrolName: 'Бензин заправка',
+    dieselColor: DIESEL_FILL_COLOR,
+    petrolColor: PETROL_FILL_COLOR,
+    hint: 'Заправлено топлива по выездам за выбранный период',
+  },
+  left: {
+    label: 'Остаток на конец дня',
+    short: 'Остаток',
+    barName: 'Остаток на конец дня',
+    dieselName: 'ДТ остаток',
+    petrolName: 'Бензин остаток',
+    dieselColor: DIESEL_COLOR,
+    petrolColor: PETROL_COLOR,
+    hint: 'Остаток топлива в баках на конец дня (по последнему выезду на дату)',
+  },
+}
+
 const num = (v: number) => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 2 })
 const chartLabel = (v: number) => num(Math.round(v * 10) / 10)
+const shortList = (items: string[], max = 3) => {
+  if (items.length === 0) return ''
+  if (items.length <= max) return items.join(', ')
+  return `${items.slice(0, max).join(', ')} +${items.length - max}`
+}
 
 const TABS: { id: Gran; label: string }[] = [
   { id: 'day', label: 'Сутки' },
@@ -94,7 +178,7 @@ const TABS: { id: Gran; label: string }[] = [
 ]
 
 function rpcGran(g: Gran): 'day' | 'week' | 'month' | 'year' {
-  if (g === 'week') return 'day'
+  if (g === 'week' || g === 'month') return 'day'
   if (g === 'quarter' || g === 'halfyear') return 'month'
   return g
 }
@@ -109,9 +193,15 @@ function range(g: Gran): [Date, Date] {
   return [startOfYear(now), now]
 }
 
+function chartRange(g: Gran): [Date, Date] {
+  const now = new Date()
+  if (g === 'month') return [startOfMonth(now), endOfMonth(now)]
+  return range(g)
+}
+
 function bucketLabel(b: string, g: Gran) {
   const d = parseISO(b)
-  if (g === 'day' || g === 'week') return format(d, 'dd.MM')
+  if (g === 'day' || g === 'week' || g === 'month') return format(d, 'dd.MM')
   if (g === 'year') return format(d, 'yyyy')
   return format(d, 'LLL', { locale: ru })
 }
@@ -285,22 +375,33 @@ function KpiCard({
   )
 }
 
-function TrendBadge({ delta, goodWhenDown = false }: { delta: number | null; goodWhenDown?: boolean }) {
+function TrendBadge({
+  delta,
+  goodWhenDown = false,
+  emptyTitle = 'Нет данных за прошлый период',
+  title,
+}: {
+  delta: number | null
+  goodWhenDown?: boolean
+  emptyTitle?: string
+  title?: string
+}) {
   if (delta === null) {
     return (
       <span
-        className="text-[10px] font-medium text-stone-500 dark:text-stone-400 sm:text-[11px]"
-        title="Нет данных за прошлый период"
+        className="inline-flex cursor-help items-center text-[11px] font-bold text-stone-500 dark:text-stone-400"
+        title={emptyTitle}
+        aria-label={emptyTitle}
       >
-        нет прошлых данных
+        —
       </span>
     )
   }
   if (Math.abs(delta) < 0.5) {
     return (
       <span
-        className="text-[10px] font-semibold text-stone-600 dark:text-stone-300 sm:text-[11px]"
-        title="Без изменений к прошлому периоду"
+        className="cursor-help text-[10px] font-semibold text-stone-600 dark:text-stone-300 sm:text-[11px]"
+        title={title ?? 'Без изменений к прошлому периоду'}
       >
         без изменений
       </span>
@@ -315,8 +416,8 @@ function TrendBadge({ delta, goodWhenDown = false }: { delta: number | null; goo
 
   return (
     <span
-      className={`inline-flex max-w-full items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold sm:px-2 sm:text-[11px] ${tone}`}
-      title={`${up ? '+' : '−'}${Math.abs(delta).toFixed(1).replace('.0', '')}% к прошлому периоду`}
+      className={`inline-flex max-w-full cursor-help items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold sm:px-2 sm:text-[11px] ${tone}`}
+      title={title ?? `${up ? '+' : '−'}${Math.abs(delta).toFixed(1).replace('.0', '')}% к прошлому периоду`}
     >
       <Icon size={11} className="shrink-0" />
       {up ? '+' : '−'}{Math.abs(delta).toFixed(1).replace('.0', '')}%
@@ -325,17 +426,35 @@ function TrendBadge({ delta, goodWhenDown = false }: { delta: number | null; goo
 }
 
 function FuelCellLarge({ diesel, petrol }: { diesel: number; petrol: number }) {
+  const d = Number(diesel) || 0
+  const p = Number(petrol) || 0
+  const showD = Math.abs(d) >= 0.005
+  const showP = Math.abs(p) >= 0.005
+  if (!showD && !showP) {
+    return <span className="text-sm font-semibold text-stone-400 dark:text-stone-500">—</span>
+  }
+  if (showD && showP) {
+    return (
+      <div className="flex flex-col items-end gap-0.5 leading-tight tabular-nums sm:flex-row sm:flex-wrap sm:justify-end sm:gap-x-2">
+        <span className="whitespace-nowrap text-[13px] font-extrabold" style={{ color: 'var(--fuel-diesel-text)' }}>
+          <span className="mr-1 text-[10px] font-bold opacity-75">ДТ</span>
+          {num(d)}
+        </span>
+        <span className="whitespace-nowrap text-[13px] font-extrabold" style={{ color: 'var(--fuel-petrol-text)' }}>
+          <span className="mr-1 text-[10px] font-bold opacity-75">Бенз</span>
+          {num(p)}
+        </span>
+      </div>
+    )
+  }
   return (
-    <div className="space-y-0.5 leading-tight tabular-nums">
-      <div className="text-base font-extrabold" style={{ color: 'var(--fuel-diesel-text)' }}>
-        <span className="mr-1 text-[11px] font-bold opacity-80">ДТ</span>
-        {num(diesel)}
-      </div>
-      <div className="text-base font-extrabold" style={{ color: 'var(--fuel-petrol-text)' }}>
-        <span className="mr-1 text-[11px] font-bold opacity-80">Бенз</span>
-        {num(petrol)}
-      </div>
-    </div>
+    <span
+      className="whitespace-nowrap text-[13px] font-extrabold leading-tight tabular-nums"
+      style={{ color: showD ? 'var(--fuel-diesel-text)' : 'var(--fuel-petrol-text)' }}
+    >
+      <span className="mr-1 text-[10px] font-bold opacity-75">{showD ? 'ДТ' : 'Бенз'}</span>
+      {num(showD ? d : p)}
+    </span>
   )
 }
 
@@ -381,14 +500,22 @@ type SortDir = 'asc' | 'desc'
 
 export default function StatsPage() {
   const { profile, accessibleUnitIds } = useAuth()
+  const navigate = useNavigate()
   const global = profile?.role === 'admin' || profile?.role === 'upo_chief'
   const [gran, setGran] = useState<Gran>('month')
   const [chartFuel, setChartFuel] = useState<ChartFuel>('all')
+  const [chartMetric, setChartMetric] = useState<ChartMetric>('used')
   const [unit, setUnit] = useState('')
   const [units, setUnits] = useState<{ id: string; name: string }[]>([])
   const [series, setSeries] = useState<Row[]>([])
+  const [balanceSeries, setBalanceSeries] = useState<BalanceRow[]>([])
+  const [attention, setAttention] = useState<AttentionPayload | null>(null)
   const [parts, setParts] = useState<Part[]>([])
   const [loading, setLoading] = useState(true)
+
+  const [opFilter, setOpFilter] = useState<OpFilter>('all')
+  const [hideIdle, setHideIdle] = useState(false)
+  const opRef = useRef<HTMLDivElement | null>(null)
 
   const [leftByVehicle, setLeftByVehicle] = useState<Record<string, LeftInfo>>({})
   const [leftByUnit, setLeftByUnit] = useState<Record<string, LeftInfo>>({})
@@ -406,6 +533,7 @@ export default function StatsPage() {
   const [exporting, setExporting] = useState<string | null>(null)
 
   const [from, to] = useMemo(() => range(gran), [gran])
+  const [chartFrom, chartTo] = useMemo(() => chartRange(gran), [gran])
   const [prevFrom, prevTo] = useMemo(() => {
     const days = Math.max(1, differenceInCalendarDays(to, from) + 1)
     const prevToDate = subDays(from, 1)
@@ -446,6 +574,8 @@ export default function StatsPage() {
   useEffect(() => {
     if (scopeUnitIds && scopeUnitIds.length === 0) {
       setSeries([])
+      setBalanceSeries([])
+      setAttention(null)
       setParts([])
       setLeftByVehicle({})
       setLeftByUnit({})
@@ -463,139 +593,153 @@ export default function StatsPage() {
     setLoading(true)
     const pf = format(from, 'yyyy-MM-dd')
     const pt = format(to, 'yyyy-MM-dd')
+    const cf = format(chartFrom, 'yyyy-MM-dd')
+    const ct = format(chartTo, 'yyyy-MM-dd')
     const ppf = format(prevFrom, 'yyyy-MM-dd')
     const ppt = format(prevTo, 'yyyy-MM-dd')
 
-    Promise.all([
-      supabase.rpc('fuel_stats_series', { p_gran: rpcGran(gran), p_from: pf, p_to: pt, p_unit_ids: scopeUnitIds }),
-      supabase.rpc('fuel_stats_breakdown', { p_from: pf, p_to: pt, p_unit_ids: scopeUnitIds }),
-      supabase.rpc('fuel_stats_vehicles', { p_unit_ids: scopeUnitIds }),
-      supabase.rpc('fuel_stats_by_fuel', { p_from: pf, p_to: pt, p_unit_ids: scopeUnitIds }),
-      supabase.rpc('fuel_stats_by_fuel', { p_from: ppf, p_to: ppt, p_unit_ids: scopeUnitIds }),
-    ]).then(([b, c, d, e, prev]) => {
-      if (!alive) return
-      const err = b.error || c.error || d?.error || e?.error || prev?.error
-      if (err) toast.error(err.message)
-      setSeries((b.data as Row[]) ?? [])
-      setParts((c.data as Part[]) ?? [])
+    const run = async () => {
+      try {
+        const [b, c, d, e, prev, att, bal] = await Promise.all([
+          supabase.rpc('fuel_stats_series', { p_gran: rpcGran(gran), p_from: cf, p_to: ct, p_unit_ids: scopeUnitIds }),
+          supabase.rpc('fuel_stats_breakdown', { p_from: pf, p_to: pt, p_unit_ids: scopeUnitIds }),
+          supabase.rpc('fuel_stats_vehicles', { p_unit_ids: scopeUnitIds }),
+          supabase.rpc('fuel_stats_by_fuel', { p_from: pf, p_to: pt, p_unit_ids: scopeUnitIds }),
+          supabase.rpc('fuel_stats_by_fuel', { p_from: ppf, p_to: ppt, p_unit_ids: scopeUnitIds }),
+          supabase.rpc('fuel_stats_attention', { p_from: pf, p_to: pt, p_unit_ids: scopeUnitIds }),
+          supabase.rpc('fuel_stats_balance_series', { p_gran: rpcGran(gran), p_from: cf, p_to: ct, p_unit_ids: scopeUnitIds }),
+        ])
+        if (!alive) return
 
-      const rows = (d?.data as VehRow[]) ?? []
-      const byV: Record<string, LeftInfo> = {}
-      const byU: Record<string, LeftInfo> = {}
-      const fl: Record<string, FleetRow> = {}
-      let td = 0
-      let tp = 0
-      let av = 0
-
-      rows.forEach((r) => {
-        if (!r.is_active) return
-        const left = Number(r.fuel_left || 0)
-        const kind = normalizeFuelType(r.fuel_type)
-        const f = fl[r.unit_id] ?? (fl[r.unit_id] = { id: r.unit_id, name: r.unit_name, active: 0 })
-        f.active++
-        av++
-        byV[r.vehicle_id] = {
-          diesel: kind === 'diesel' ? left : 0,
-          petrol: kind === 'petrol' ? left : 0,
+        const coreErr = b.error || c.error || d?.error || e?.error || prev?.error
+        if (coreErr) throw coreErr
+        if (att.error) {
+          console.warn('Не удалось загрузить данные ленты «Требует внимания»:', att.error)
         }
-        const cur = byU[r.unit_id] ?? EMPTY_INFO
-        byU[r.unit_id] = {
-          diesel: cur.diesel + (kind === 'diesel' ? left : 0),
-          petrol: cur.petrol + (kind === 'petrol' ? left : 0),
+        if (bal.error) {
+          console.warn('Не удалось загрузить остатки для графика:', bal.error)
         }
-        if (kind === 'diesel') td += left
-        else tp += left
-      })
 
-      setLeftByVehicle(byV)
-      setLeftByUnit(byU)
-      setVehRows(rows)
-      setFleet(Object.values(fl).sort((x, y) => x.name.localeCompare(y.name)))
-      setTotalDiesel(td)
-      setTotalPetrol(tp)
-      setActiveVehicles(av)
+        setSeries((b.data as Row[]) ?? [])
+        setParts((c.data as Part[]) ?? [])
+        setAttention(att.error ? null : ((att.data as AttentionPayload) ?? null))
+        setBalanceSeries(bal.error ? [] : ((bal.data as BalanceRow[]) ?? []))
 
-      const currentSplit = parseFuelRows(e?.data as FuelRow[] | null)
-      setFuelSplit(currentSplit)
-      const previousSplit = parseFuelRows(prev?.data as FuelRow[] | null)
-      setPrevTotals({
-        used: previousSplit.diesel.used + previousSplit.petrol.used,
-        filled: previousSplit.diesel.filled + previousSplit.petrol.filled,
-      })
-      setLoading(false)
-    })
+        const rows = (d?.data as VehRow[]) ?? []
+        const byV: Record<string, LeftInfo> = {}
+        const byU: Record<string, LeftInfo> = {}
+        const fl: Record<string, FleetRow> = {}
+        let td = 0
+        let tp = 0
+        let av = 0
+
+        rows.forEach((r) => {
+          if (!r.is_active) return
+          const left = Number(r.fuel_left || 0)
+          const kind = normalizeFuelType(r.fuel_type)
+          const f = fl[r.unit_id] ?? (fl[r.unit_id] = { id: r.unit_id, name: r.unit_name, active: 0 })
+          f.active++
+          av++
+          byV[r.vehicle_id] = {
+            diesel: kind === 'diesel' ? left : 0,
+            petrol: kind === 'petrol' ? left : 0,
+          }
+          const cur = byU[r.unit_id] ?? EMPTY_INFO
+          byU[r.unit_id] = {
+            diesel: cur.diesel + (kind === 'diesel' ? left : 0),
+            petrol: cur.petrol + (kind === 'petrol' ? left : 0),
+          }
+          if (kind === 'diesel') td += left
+          else tp += left
+        })
+
+        setLeftByVehicle(byV)
+        setLeftByUnit(byU)
+        setVehRows(rows)
+        setFleet(Object.values(fl).sort((x, y) => x.name.localeCompare(y.name)))
+        setTotalDiesel(td)
+        setTotalPetrol(tp)
+        setActiveVehicles(av)
+
+        const currentSplit = parseFuelRows(e?.data as FuelRow[] | null)
+        setFuelSplit(currentSplit)
+        const previousSplit = parseFuelRows(prev?.data as FuelRow[] | null)
+        setPrevTotals({
+          used: previousSplit.diesel.used + previousSplit.petrol.used,
+          filled: previousSplit.diesel.filled + previousSplit.petrol.filled,
+        })
+        setLoading(false)
+      } catch (error) {
+        if (!alive) return
+        console.error('Ошибка загрузки сводки:', error)
+        const message =
+          error && typeof error === 'object' && 'message' in error
+            ? String((error as { message: unknown }).message)
+            : 'Не удалось загрузить данные сводки'
+        toast.error(message)
+        setLoading(false)
+      }
+    }
+
+    void run()
 
     return () => {
       alive = false
     }
-  }, [gran, scopeUnitIds, from, to, prevFrom, prevTo])
+  }, [gran, scopeUnitIds, from, to, chartFrom, chartTo, prevFrom, prevTo])
 
   const chartRows = useMemo(() => {
-    return series.map((r) => {
-      const dUsed = Number(r.diesel_used)
-      const pUsed = Number(r.petrol_used)
-      const dFilled = Number(r.diesel_filled)
-      const pFilled = Number(r.petrol_filled)
+    const meta = CHART_METRIC_META[chartMetric]
+    const balanceByBucket = new Map(
+      balanceSeries.map((r) => [
+        r.bucket,
+        { diesel: Number(r.diesel_left) || 0, petrol: Number(r.petrol_left) || 0 },
+      ])
+    )
+    const seriesByBucket = new Map(series.map((r) => [r.bucket, r]))
+    const buckets = new Set<string>()
+    series.forEach((r) => buckets.add(r.bucket))
+    if (chartMetric === 'left') balanceSeries.forEach((r) => buckets.add(r.bucket))
 
-      if (chartFuel === 'diesel') {
-        return {
-          bucket: r.bucket,
-          bars: [
-            {
-              name: 'Дизель расход',
-              total: dUsed,
-              segments: [{ value: dUsed, color: DIESEL_COLOR, name: 'Дизель расход' }],
-            },
-            {
-              name: 'Дизель заправка',
-              total: dFilled,
-              segments: [{ value: dFilled, color: DIESEL_FILL_COLOR, name: 'Дизель заправка' }],
-            },
-          ] satisfies ChartBar[],
+    return [...buckets]
+      .sort((a, b) => a.localeCompare(b))
+      .map((bucket) => {
+        const r = seriesByBucket.get(bucket)
+        const bal = balanceByBucket.get(bucket)
+        let diesel = 0
+        let petrol = 0
+
+        if (chartMetric === 'used') {
+          diesel = Number(r?.diesel_used || 0)
+          petrol = Number(r?.petrol_used || 0)
+        } else if (chartMetric === 'filled') {
+          diesel = Number(r?.diesel_filled || 0)
+          petrol = Number(r?.petrol_filled || 0)
+        } else {
+          diesel = bal?.diesel ?? 0
+          petrol = bal?.petrol ?? 0
         }
-      }
 
-      if (chartFuel === 'petrol') {
-        return {
-          bucket: r.bucket,
-          bars: [
-            {
-              name: 'Бензин расход',
-              total: pUsed,
-              segments: [{ value: pUsed, color: PETROL_COLOR, name: 'Бензин расход' }],
-            },
-            {
-              name: 'Бензин заправка',
-              total: pFilled,
-              segments: [{ value: pFilled, color: PETROL_FILL_COLOR, name: 'Бензин заправка' }],
-            },
-          ] satisfies ChartBar[],
+        if (chartFuel === 'diesel') petrol = 0
+        if (chartFuel === 'petrol') diesel = 0
+
+        const positiveDiesel = Math.max(0, diesel)
+        const positivePetrol = Math.max(0, petrol)
+        const segments: ChartSegment[] = []
+        if (positiveDiesel > 0) {
+          segments.push({ value: positiveDiesel, color: meta.dieselColor, name: meta.dieselName })
         }
-      }
+        if (positivePetrol > 0) {
+          segments.push({ value: positivePetrol, color: meta.petrolColor, name: meta.petrolName })
+        }
+        const total = positiveDiesel + positivePetrol
 
-      return {
-        bucket: r.bucket,
-        bars: [
-          {
-            name: 'Расход',
-            total: dUsed + pUsed,
-            segments: [
-              { value: dUsed, color: DIESEL_COLOR, name: 'ДТ расход' },
-              { value: pUsed, color: PETROL_COLOR, name: 'Бензин расход' },
-            ],
-          },
-          {
-            name: 'Заправка',
-            total: dFilled + pFilled,
-            segments: [
-              { value: dFilled, color: DIESEL_FILL_COLOR, name: 'ДТ заправка' },
-              { value: pFilled, color: PETROL_FILL_COLOR, name: 'Бензин заправка' },
-            ],
-          },
-        ] satisfies ChartBar[],
-      }
-    })
-  }, [series, chartFuel])
+        return {
+          bucket,
+          bars: [{ name: meta.barName, total, segments }] satisfies ChartBar[],
+        }
+      })
+  }, [series, balanceSeries, chartFuel, chartMetric])
 
   const maxBar = useMemo(
     () => Math.max(1, ...chartRows.flatMap((row) => row.bars.map((bar) => bar.total))),
@@ -610,6 +754,8 @@ export default function StatsPage() {
       })),
     [maxBar]
   )
+
+  const bucketMinWidth = chartRows.length > 16 ? 34 : 58
 
   const scopeName = useMemo(() => {
     if (unit) return units.find((x) => x.id === unit)?.name ?? 'Подразделение'
@@ -694,6 +840,9 @@ export default function StatsPage() {
         (p) => p.label.toLowerCase().includes(q) || (p.sublabel || '').toLowerCase().includes(q)
       )
     }
+    if (hideIdle) {
+      list = list.filter((p) => Number(p.trips) > 0)
+    }
     const arr = [...list]
     arr.sort((a, b) => {
       const ia = infoFor(a)
@@ -726,7 +875,16 @@ export default function StatsPage() {
       return sortDir === 'asc' ? cmp : -cmp
     })
     return arr
-  }, [parts, search, sortKey, sortDir, byUnitMode, leftByVehicle, leftByUnit])
+  }, [parts, search, sortKey, sortDir, byUnitMode, leftByVehicle, leftByUnit, hideIdle])
+
+  const idlePartsCount = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return parts.filter(
+      (p) =>
+        Number(p.trips) === 0 &&
+        (!q || p.label.toLowerCase().includes(q) || (p.sublabel || '').toLowerCase().includes(q))
+    ).length
+  }, [parts, search])
 
   const partOptions = useMemo<ComboOption[]>(
     () =>
@@ -751,37 +909,128 @@ export default function StatsPage() {
     return sortDir === 'asc' ? <ArrowUp size={10} /> : <ArrowDown size={10} />
   }
 
-  const balanceItems = useMemo(() => {
-    const usedFor = (id: string) => {
-      const p = partById[id]
-      return {
-        diesel: Number(p?.diesel_used || 0),
-        petrol: Number(p?.petrol_used || 0),
-      }
-    }
-    const items = byUnitMode
-      ? fleet.map((f) => ({
-          id: f.id,
-          label: f.name.replace(' по охране', ''),
-          sub: `${f.active} в экспл.`,
-          info: leftByUnit[f.id] ?? EMPTY_INFO,
-          used: usedFor(f.id),
-          capStats: capacityStatsByUnit[f.id] ?? EMPTY_CAPACITY,
-        }))
-      : vehRows
-          .filter((r) => r.is_active)
-          .map((r) => ({
-            id: r.vehicle_id,
-            label: r.plate,
-            sub: r.brand,
-            info: leftByVehicle[r.vehicle_id] ?? EMPTY_INFO,
-            used: usedFor(r.vehicle_id),
-            capStats: capacityStatsByVehicle[r.vehicle_id] ?? EMPTY_CAPACITY,
-          }))
-    return items.sort(
-      (a, b) => Math.max(b.info.diesel, b.info.petrol) - Math.max(a.info.diesel, a.info.petrol)
+  // Лента «Требует внимания» и оперативный список строятся по активным машинам
+  // (fuel_stats_attention), даже если таблица ниже показывает подразделения.
+  const attentionVehicles = useMemo(() => attention?.vehicles ?? [], [attention])
+  const negativeVehicles = useMemo(
+    () => attentionVehicles.filter((v) => Number(v.fuel_left) < 0),
+    [attentionVehicles]
+  )
+  const lowVehicles = useMemo(
+    () =>
+      attentionVehicles.filter((v) =>
+        isLowLeft(Number(v.fuel_left) || 0, Number(v.tank_capacity) || 0)
+      ),
+    [attentionVehicles]
+  )
+  const idleVehicles = useMemo(
+    () => attentionVehicles.filter((v) => Number(v.trips_count) === 0),
+    [attentionVehicles]
+  )
+  const unclosedUnits = useMemo(() => attention?.unclosed_units ?? [], [attention])
+  const unclosedMonthRaw = attention?.unclosed_month ?? ''
+  const unclosedMonthKey = unclosedMonthRaw ? unclosedMonthRaw.slice(0, 7) : ''
+  const unclosedMonthLabel = unclosedMonthRaw
+    ? format(parseISO(unclosedMonthRaw), 'LLLL yyyy', { locale: ru })
+    : ''
+  const noOrderTrips = Number(attention?.no_order_trips || 0)
+
+  const opItems = useMemo(() => {
+    return attentionVehicles
+      .map((v) => {
+        const left = Number(v.fuel_left || 0)
+        const capacity = Number(v.tank_capacity || 0)
+        const pct = capacity > 0 ? (left / capacity) * 100 : null
+        const negative = left < 0
+        const low = isLowLeft(left, capacity)
+        const idle = Number(v.trips_count) === 0
+        const kind = normalizeFuelType(v.fuel_type)
+        const used = partById[v.vehicle_id]
+        return {
+          ...v,
+          left,
+          capacity,
+          pct,
+          negative,
+          low,
+          idle,
+          kind,
+          usedDiesel: Number(used?.diesel_used || 0),
+          usedPetrol: Number(used?.petrol_used || 0),
+          unitShort: (v.unit_name || '').replace(' по охране', ''),
+          fuelLabel: kind === 'diesel' ? 'ДТ' : 'Бензин',
+        }
+      })
+      .filter((v) => v.negative || v.low || v.idle)
+      .sort((a, b) => {
+        const rank = (x: typeof a) => (x.negative ? 0 : x.low ? 1 : 2)
+        const diff = rank(a) - rank(b)
+        if (diff !== 0) return diff
+        if (a.negative && b.negative) return a.left - b.left
+        if (a.low && b.low && a.pct !== null && b.pct !== null) return a.pct - b.pct
+        return (
+          a.unitShort.localeCompare(b.unitShort, 'ru') ||
+          a.plate.localeCompare(b.plate, 'ru')
+        )
+      })
+  }, [attentionVehicles, partById])
+
+  const opFilteredItems = useMemo(() => {
+    if (opFilter === 'all') return opItems
+    return opItems.filter((v) =>
+      opFilter === 'negative' ? v.negative : opFilter === 'low' ? v.low : v.idle
     )
-  }, [byUnitMode, fleet, vehRows, leftByUnit, leftByVehicle, capacityStatsByUnit, capacityStatsByVehicle, partById])
+  }, [opItems, opFilter])
+
+  const fromIso = format(from, 'yyyy-MM-dd')
+  const toIso = format(to, 'yyyy-MM-dd')
+  const todayIso = format(new Date(), 'yyyy-MM-dd')
+
+  const focusOp = (filter: OpFilter) => {
+    setOpFilter(filter)
+    window.requestAnimationFrame(() => {
+      opRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+
+  const openVehicleCard = (vehicleId: string) => {
+    const month = format(to, 'yyyy-MM')
+    navigate(`/trip?m=${month}&v=${encodeURIComponent(vehicleId)}`)
+  }
+
+  const dailyChart = gran === 'day' || gran === 'week' || gran === 'month'
+  const journalWord = gran === 'day' || gran === 'week' || gran === 'month' ? 'день' : 'месяц'
+
+  const openJournalBucket = (bucket: string) => {
+    if (bucket > todayIso) return
+    const params = new URLSearchParams()
+    const end = dailyChart
+      ? bucket
+      : format(endOfMonth(parseISO(bucket)), 'yyyy-MM-dd')
+    params.set('from', bucket)
+    params.set('to', end)
+    if (unit) params.set('unit', unit)
+    navigate(`/trips?${params.toString()}`)
+  }
+
+  const openTripsNoOrder = () => {
+    const params = new URLSearchParams()
+    params.set('from', fromIso)
+    params.set('to', toIso)
+    params.set('no_order', '1')
+    if (unit) params.set('unit', unit)
+    navigate(`/trips?${params.toString()}`)
+  }
+
+  const openUnclosedMonth = () => {
+    if (!unclosedMonthKey) return
+    navigate(`/monthly?month=${unclosedMonthKey}`)
+  }
+
+  const handleRowClick = (p: Part) => {
+    if (byUnitMode) setUnit(p.id)
+    else openVehicleCard(p.id)
+  }
 
   const aDieselUsed = useCountUp(fuelSplit.diesel.used)
   const aPetrolUsed = useCountUp(fuelSplit.petrol.used)
@@ -801,6 +1050,30 @@ export default function StatsPage() {
   const filledDelta = prevTotals.filled > 0 ? ((totalFilled - prevTotals.filled) / prevTotals.filled) * 100 : null
 
   const rangeLabel = `${format(from, 'd MMM', { locale: ru })} — ${format(to, 'd MMM yyyy', { locale: ru })}`
+  const prevRangeLabel = `${format(prevFrom, 'd MMM', { locale: ru })} — ${format(prevTo, 'd MMM yyyy', { locale: ru })}`
+
+  const usedDeltaTitle =
+    usedDelta !== null
+      ? `Расход за прошлый период (${prevRangeLabel}): ${num(prevTotals.used)} л. Текущий период (${rangeLabel}): ${num(totalUsed)} л. Изменение ${usedDelta >= 0 ? '+' : '−'}${Math.abs(usedDelta).toFixed(1)}%.`
+      : `Нет данных за прошлый период (${prevRangeLabel}): расход не зарегистрирован, поэтому изменение не рассчитывается.`
+  const filledDeltaTitle =
+    filledDelta !== null
+      ? `Заправлено за прошлый период (${prevRangeLabel}): ${num(prevTotals.filled)} л. Текущий период (${rangeLabel}): ${num(totalFilled)} л. Изменение ${filledDelta >= 0 ? '+' : '−'}${Math.abs(filledDelta).toFixed(1)}%.`
+      : `Нет данных за прошлый период (${prevRangeLabel}): заправки не зарегистрированы, поэтому изменение не рассчитывается.`
+  const coverageTitle =
+    totalUsed > 0
+      ? `Покрытие расхода: заправлено ${num(totalFilled)} л относительно израсходованных ${num(totalUsed)} л за период (${Math.round((totalFilled / totalUsed) * 100)}%). 100% — заправки равны расходу; меньше 100% — расход не полностью покрыт заправками; больше 100% — заправлено больше, чем израсходовано.`
+      : 'Покрытие расхода: нет данных о расходе за период'
+  const capacityMissingTitle =
+    totalCapacityStats.total === 0
+      ? 'Нет данных о технике в эксплуатации'
+      : totalCapacityStats.withCapacity === 0
+        ? 'Ёмкость баков не указана ни у одной единицы техники'
+        : `Ёмкость указана у ${totalCapacityStats.withCapacity} из ${totalCapacityStats.total} ед. техники`
+  const tankTitle =
+    tankPct !== null
+      ? `${capacityTitle(totalCapacityStats)}. Заполнено ${num(totalCapacityStats.knownLeft)} л из ${num(totalCapacity)} л объёма баков${capacityComplete ? '' : ' (по машинам с указанной ёмкостью)'}.`
+      : capacityMissingTitle
 
   const allExportUnits = useMemo<{ id: string; name: string }[]>(() => {
     if (units.length > 0) {
@@ -837,6 +1110,77 @@ export default function StatsPage() {
       setExporting(null)
     }
   }
+
+  const feedItems: {
+    key: string
+    count: number
+    label: string
+    sub: string
+    subTitle?: string
+    action?: () => void
+    icon: ReactNode
+    tone: string
+    iconClass: string
+  }[] = [
+    {
+      key: 'negative',
+      count: negativeVehicles.length,
+      label: 'Отрицательный остаток',
+      sub: shortList(negativeVehicles.map((v) => v.plate)),
+      subTitle: negativeVehicles.map((v) => v.plate).join(', '),
+      action: () => focusOp('negative'),
+      icon: <AlertTriangle size={15} />,
+      tone: 'border-red-200 bg-red-50/70 text-red-800 hover:bg-red-50 dark:border-[#5c2a2a] dark:bg-[#2d1717]/80 dark:text-[#fca5a5]',
+      iconClass: 'bg-red-100 text-red-700 dark:bg-[#4a1f1f] dark:text-[#fca5a5]',
+    },
+    {
+      key: 'low',
+      count: lowVehicles.length,
+      label: 'Остаток меньше 15%',
+      sub: shortList(lowVehicles.map((v) => v.plate)),
+      subTitle: lowVehicles.map((v) => v.plate).join(', '),
+      action: () => focusOp('low'),
+      icon: <Gauge size={15} />,
+      tone: 'border-amber-200 bg-amber-50/70 text-amber-800 hover:bg-amber-50 dark:border-[#6b5420] dark:bg-[#3a2a12]/80 dark:text-[#ffdb92]',
+      iconClass: 'bg-amber-100 text-amber-700 dark:bg-[#4a3516] dark:text-[#ffdb92]',
+    },
+    {
+      key: 'unclosed',
+      count: unclosedUnits.length,
+      label: 'Незакрытый месяц',
+      sub: unclosedUnits.length
+        ? `${unclosedMonthLabel} · ${unclosedUnits.length} подразд.`
+        : unclosedMonthLabel || 'нет данных',
+      subTitle: unclosedUnits.length
+        ? `${unclosedMonthLabel}: ${unclosedUnits.map((u) => u.name).join(', ')}`
+        : undefined,
+      action: unclosedUnits.length > 0 ? openUnclosedMonth : undefined,
+      icon: <CalendarClock size={15} />,
+      tone: 'border-violet-200 bg-violet-50/70 text-violet-800 hover:bg-violet-50 dark:border-[#4c3a6b] dark:bg-[#2a223d]/80 dark:text-[#d8c8ff]',
+      iconClass: 'bg-violet-100 text-violet-700 dark:bg-[#3a2d55] dark:text-[#d8c8ff]',
+    },
+    {
+      key: 'no_order',
+      count: noOrderTrips,
+      label: 'Выезды без приказа',
+      sub: noOrderTrips > 0 ? 'открыть журнал за период' : 'за период',
+      action: () => openTripsNoOrder(),
+      icon: <FileWarning size={15} />,
+      tone: 'border-orange-200 bg-orange-50/70 text-orange-800 hover:bg-orange-50 dark:border-[#6b4526] dark:bg-[#3a2615]/80 dark:text-[#ffd0a6]',
+      iconClass: 'bg-orange-100 text-orange-700 dark:bg-[#4a301a] dark:text-[#ffd0a6]',
+    },
+    {
+      key: 'idle',
+      count: idleVehicles.length,
+      label: 'Без выездов',
+      sub: shortList(idleVehicles.map((v) => v.plate)),
+      subTitle: idleVehicles.map((v) => v.plate).join(', '),
+      action: () => focusOp('idle'),
+      icon: <Clock3 size={15} />,
+      tone: 'border-sky-200 bg-sky-50/70 text-sky-800 hover:bg-sky-50 dark:border-[#2f4a63] dark:bg-[#17283a]/80 dark:text-[#bae6fd]',
+      iconClass: 'bg-sky-100 text-sky-700 dark:bg-[#1f3a52] dark:text-[#bae6fd]',
+    },
+  ]
 
   return (
     <div className="stats-page space-y-3 sm:space-y-4 animate-fadeIn">
@@ -885,6 +1229,97 @@ export default function StatsPage() {
         )}
       </div>
 
+      {/* Требует внимания */}
+      <div className="card stats-panel min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="stats-icon" style={{ color: '#b45309', background: '#f59e0b18' }}>
+              <AlertTriangle size={18} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-lg font-extrabold leading-tight">Требует внимания</h2>
+              <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
+                На {format(to, 'd MMM yyyy', { locale: ru })} · нажмите на показатель, чтобы открыть список
+              </p>
+            </div>
+          </div>
+          {attention && (
+            <span
+              className="stats-chip"
+              title={`Проверено активных машин в выбранном охвате: ${attentionVehicles.length}`}
+            >
+              <CheckCircle size={13} className="shrink-0" />
+              Проверено машин: {attentionVehicles.length}
+            </span>
+          )}
+        </div>
+
+        {loading && !attention ? (
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} className="h-[52px] rounded-[0.85rem]" />
+            ))}
+          </div>
+        ) : !attention ? (
+          <p className="mt-3 text-sm text-stone-500 dark:text-stone-400">
+            Нет данных для проверки отклонений
+          </p>
+        ) : (
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
+            {feedItems.map((item) =>
+              item.count > 0 && item.action ? (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`stats-attn-item ${item.tone}`}
+                  onClick={item.action}
+                  title={`${item.label}: ${item.subTitle || item.sub} — открыть список`}
+                >
+                  <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${item.iconClass}`}>
+                    {item.icon}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-extrabold leading-tight">
+                      {item.label}
+                    </span>
+                    <span className="mt-0.5 block truncate text-[10px] font-medium opacity-80">
+                      {item.sub || 'открыть список'}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-0.5">
+                    <span className="rounded-full bg-white/85 px-2 py-0.5 text-xs font-extrabold tabular-nums dark:bg-black/30">
+                      {item.count}
+                    </span>
+                    <ChevronRight size={14} className="opacity-60" />
+                  </span>
+                </button>
+              ) : (
+                <div
+                  key={item.key}
+                  className="stats-attn-item border-gray-100 bg-stone-50/40 text-stone-500 dark:border-[#332c29] dark:bg-[#241f1c]/40 dark:text-stone-400"
+                  title="Отклонений не обнаружено"
+                >
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-stone-100 text-stone-500 dark:bg-[#332c29] dark:text-stone-300">
+                    <CheckCircle size={15} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-extrabold leading-tight">
+                      {item.label}
+                    </span>
+                    <span className="mt-0.5 block truncate text-[10px] font-medium opacity-80">
+                      {item.count === 0 ? 'нет' : item.sub}
+                    </span>
+                  </span>
+                  <span className="shrink-0 rounded-full bg-white/70 px-2 py-0.5 text-xs font-extrabold tabular-nums dark:bg-black/20">
+                    0
+                  </span>
+                </div>
+              )
+            )}
+          </div>
+        )}
+      </div>
+
       {/* KPI */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-4">
         <KpiCard
@@ -893,7 +1328,7 @@ export default function StatsPage() {
           icon={<Fuel size={16} />}
           accent={USED_COLOR}
           delay={0}
-          footer={<TrendBadge delta={usedDelta} goodWhenDown />}
+          footer={<TrendBadge delta={usedDelta} goodWhenDown title={usedDeltaTitle} emptyTitle={usedDeltaTitle} />}
         >
           <div className="space-y-1">
             <KpiFuelStat
@@ -938,7 +1373,7 @@ export default function StatsPage() {
           icon={<Droplets size={16} />}
           accent={FILLED_COLOR}
           delay={70}
-          footer={<TrendBadge delta={filledDelta} />}
+          footer={<TrendBadge delta={filledDelta} title={filledDeltaTitle} emptyTitle={filledDeltaTitle} />}
         >
           <div className="space-y-1">
             <KpiFuelStat
@@ -956,12 +1391,17 @@ export default function StatsPage() {
           </div>
           <div className="mt-2">
             <div
-              className="flex items-center justify-between gap-2 text-[9px] font-semibold text-stone-600 dark:text-stone-300 sm:text-[10px]"
-              title="Сколько топлива заправлено относительно израсходованного за период"
+              className="flex cursor-help items-center justify-between gap-2 text-[9px] font-semibold text-stone-600 dark:text-stone-300 sm:text-[10px]"
+              title={coverageTitle}
             >
               <span>Покрытие расхода</span>
               <span className="tabular-nums">{coverage === null ? '—' : `${Math.round(coverage)}%`}</span>
             </div>
+            {coverage !== null && (
+              <div className="mt-0.5 cursor-help truncate text-[9px] font-medium text-stone-500 dark:text-stone-400" title={coverageTitle}>
+                заправлено {num(totalFilled)} из {num(totalUsed)} л
+              </div>
+            )}
             <div className="mt-1">
               <MiniBar
                 value={Math.min(totalFilled, totalUsed)}
@@ -986,24 +1426,18 @@ export default function StatsPage() {
                   <span className="sm:hidden">{capacityComplete ? 'Объём баков' : 'Объём'}</span>
                   <span className="hidden sm:inline">{capacityComplete ? 'Объём баков' : 'Известный объём'}</span>
                 </span>
-                <b className="shrink-0 font-bold">{totalCapacity > 0 ? `${num(totalCapacity)} л` : '—'}</b>
+                <b className="shrink-0 font-bold" title={totalCapacity > 0 ? capacityTitle(totalCapacityStats) : capacityMissingTitle}>
+                  {totalCapacity > 0 ? `${num(totalCapacity)} л` : '—'}
+                </b>
               </div>
               {!capacityComplete && (
                 <div
                   className="truncate text-[9px] font-medium text-stone-500 dark:text-stone-400"
-                  title={
-                    totalCapacityStats.total === 0
-                      ? 'нет данных о технике'
-                      : totalCapacityStats.withCapacity === 0
-                        ? 'ёмкость баков не указана'
-                        : `ёмкость указана у ${totalCapacityStats.withCapacity} из ${totalCapacityStats.total} ед. техники`
-                  }
+                  title={capacityMissingTitle}
                 >
-                  {totalCapacityStats.total === 0
-                    ? 'нет данных о технике'
-                    : totalCapacityStats.withCapacity === 0
-                      ? 'ёмкость не указана'
-                      : `у ${totalCapacityStats.withCapacity} из ${totalCapacityStats.total} ед.`}
+                  {totalCapacityStats.total === 0 || totalCapacityStats.withCapacity === 0
+                    ? '—'
+                    : `у ${totalCapacityStats.withCapacity} из ${totalCapacityStats.total} ед.`}
                 </div>
               )}
             </div>
@@ -1025,8 +1459,8 @@ export default function StatsPage() {
           </div>
           <div className="mt-2">
             <div
-              className="flex items-center justify-between gap-2 text-[9px] font-semibold text-stone-600 dark:text-stone-300 sm:text-[10px]"
-              title="Остаток топлива относительно объёма баков (по машинам с указанной ёмкостью)"
+              className="flex cursor-help items-center justify-between gap-2 text-[9px] font-semibold text-stone-600 dark:text-stone-300 sm:text-[10px]"
+              title={tankTitle}
             >
               <span className="truncate">
                 <span className="sm:hidden">Заполнено</span>
@@ -1072,7 +1506,9 @@ export default function StatsPage() {
                     </span>
                   </>
                 ) : (
-                  'нет данных'
+                  <span title="Нет данных о технике в эксплуатации" aria-label="Нет данных о технике в эксплуатации">
+                    —
+                  </span>
                 )}
               </b>
             </div>
@@ -1101,12 +1537,33 @@ export default function StatsPage() {
                 <BarChart3 size={18} />
               </span>
               <div className="min-w-0">
-                <h2 className="text-lg font-extrabold leading-tight">Динамика расхода и заправок</h2>
-                <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">Сравнение по выбранному периоду</p>
+                <h2 className="text-lg font-extrabold leading-tight">Динамика расхода, заправок и остатков</h2>
+                <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
+                  {CHART_METRIC_META[chartMetric].hint}
+                  {gran === 'month' ? ' · по дням месяца' : ''}
+                </p>
               </div>
             </div>
             <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
-              <div className="stats-seg grid grid-cols-3 gap-1">
+              <div className="stats-seg grid w-full grid-cols-3 gap-1 sm:w-auto" title="Показатель графика">
+                {(['used', 'filled', 'left'] as ChartMetric[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setChartMetric(m)}
+                    title={CHART_METRIC_META[m].hint}
+                    className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition-all duration-200 ${
+                      chartMetric === m
+                        ? 'bg-white text-[#8a1c2b] shadow-soft dark:bg-[#3a2a28] dark:text-[#ffb4a8]'
+                        : 'text-stone-600 hover:text-stone-800 dark:text-stone-300 dark:hover:text-white'
+                    }`}
+                  >
+                    <span className="hidden sm:inline">{CHART_METRIC_META[m].label}</span>
+                    <span className="sm:hidden">{CHART_METRIC_META[m].short}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="stats-seg grid w-full grid-cols-3 gap-1 sm:w-auto" title="Топливо">
                 {[
                   { id: 'all' as ChartFuel, label: 'Оба' },
                   { id: 'diesel' as ChartFuel, label: 'Дизель' },
@@ -1114,6 +1571,7 @@ export default function StatsPage() {
                 ].map((f) => (
                   <button
                     key={f.id}
+                    type="button"
                     onClick={() => setChartFuel(f.id)}
                     className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition-all duration-200 ${
                       chartFuel === f.id
@@ -1129,7 +1587,9 @@ export default function StatsPage() {
                 {TABS.map((t) => (
                   <button
                     key={t.id}
+                    type="button"
                     onClick={() => setGran(t.id)}
+                    title={t.id === 'month' ? 'Месяц: разбивка по дням' : undefined}
                     className={`rounded-lg px-2 py-1.5 text-xs font-bold transition-all duration-200 sm:text-sm ${
                       gran === t.id
                         ? 'bg-white text-[#8a1c2b] shadow-soft dark:bg-[#3a2a28] dark:text-[#ffb4a8]'
@@ -1143,27 +1603,22 @@ export default function StatsPage() {
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] font-semibold text-stone-600 dark:text-stone-300">
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] font-semibold text-stone-600 dark:text-stone-300">
             {chartFuel !== 'petrol' && (
-              <>
-                <span className="flex items-center gap-1.5">
-                  <i className="h-2.5 w-2.5 rounded-sm" style={{ background: DIESEL_COLOR }} /> ДТ расход
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <i className="h-2.5 w-2.5 rounded-sm" style={{ background: DIESEL_FILL_COLOR }} /> ДТ заправка
-                </span>
-              </>
+              <span className="flex items-center gap-1.5">
+                <i className="h-2.5 w-2.5 rounded-sm" style={{ background: CHART_METRIC_META[chartMetric].dieselColor }} />{' '}
+                {CHART_METRIC_META[chartMetric].dieselName}
+              </span>
             )}
             {chartFuel !== 'diesel' && (
-              <>
-                <span className="flex items-center gap-1.5">
-                  <i className="h-2.5 w-2.5 rounded-sm" style={{ background: PETROL_COLOR }} /> Бензин расход
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <i className="h-2.5 w-2.5 rounded-sm" style={{ background: PETROL_FILL_COLOR }} /> Бензин заправка
-                </span>
-              </>
+              <span className="flex items-center gap-1.5">
+                <i className="h-2.5 w-2.5 rounded-sm" style={{ background: CHART_METRIC_META[chartMetric].petrolColor }} />{' '}
+                {CHART_METRIC_META[chartMetric].petrolName}
+              </span>
             )}
+            <span className="ml-auto hidden text-[10px] font-medium text-stone-500 dark:text-stone-400 sm:inline">
+              Нажмите на столбец или дату, чтобы открыть журнал{journalWord === 'день' ? ' за день' : ' за месяц'}
+            </span>
           </div>
 
           {loading ? (
@@ -1177,7 +1632,7 @@ export default function StatsPage() {
                 ))}
               </div>
             </div>
-          ) : series.length === 0 ? (
+          ) : chartRows.length === 0 ? (
             <div className="mt-3 grid h-56 place-items-center text-center">
               <div>
                 <BarChart3 className="mx-auto mb-2 text-stone-400 dark:text-stone-500" size={28} />
@@ -1185,7 +1640,7 @@ export default function StatsPage() {
               </div>
             </div>
           ) : (
-            <div className="chart-fade mt-4" key={`${gran}-${chartFuel}-${series.length}`}>
+            <div className="chart-fade mt-4" key={`${gran}-${chartMetric}-${chartFuel}-${chartRows.length}`}>
               <div className="flex min-w-0 gap-2">
                 <div className="flex h-56 w-9 shrink-0 flex-col justify-between pb-0 pt-7 text-right text-[10px] font-semibold tabular-nums text-stone-500 dark:text-stone-400">
                   {chartTicks.map((t) => (
@@ -1195,7 +1650,7 @@ export default function StatsPage() {
                   ))}
                 </div>
                 <div className="stats-scroll min-w-0 flex-1 overflow-x-auto pb-1">
-                  <div style={{ minWidth: Math.max(series.length * 62, 300) }}>
+                  <div style={{ minWidth: Math.max(chartRows.length * bucketMinWidth, 300) }}>
                     <div className="relative h-56 pt-7">
                       <div className="absolute inset-x-0 bottom-0 top-7">
                         {chartTicks.map((t) => (
@@ -1206,86 +1661,121 @@ export default function StatsPage() {
                           />
                         ))}
                         <div className="absolute inset-0 flex items-end gap-1">
-                          {chartRows.map((row, idx) => (
-                            <div
-                              key={row.bucket}
-                              className="flex h-full min-w-[58px] flex-1 items-end justify-center gap-1.5 animate-growUp"
-                              style={{ animationDelay: `${idx * 25}ms` }}
-                            >
-                              {row.bars.map((bar) => {
-                                return (
-                                <div
-                                  key={bar.name}
-                                  className="group relative flex h-full max-w-[26px] flex-1 flex-col items-center justify-end"
-                                  title={`${bar.name}: ${num(bar.total)} л`}
-                                >
-                                  {bar.total > 0 && (
-                                    <>
-                                      <span
-                                        className="pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded bg-white/85 px-0.5 text-[9px] font-bold leading-[1.3] tabular-nums text-stone-700 dark:bg-[#1d1917]/85 dark:text-stone-100"
-                                        style={{ bottom: `calc(${(bar.total / maxBar) * 100}% + 4px)` }}
-                                      >
-                                        {chartLabel(bar.total)}
-                                      </span>
-                                      <div
-                                        className="flex w-full flex-col-reverse overflow-hidden rounded-t-[5px] transition-all duration-200 hover:brightness-110"
-                                        style={{
-                                          height: `${(bar.total / maxBar) * 100}%`,
-                                          minHeight: 3,
-                                          boxShadow: 'inset 0 1px 0 rgba(255,255,255,.25)',
-                                        }}
-                                      >
-                                        {bar.segments.map((seg) => {
-                                          if (seg.value <= 0) return null
-                                          return (
-                                            <div
-                                              key={seg.name}
-                                              style={{
-                                                height: `${(seg.value / bar.total) * 100}%`,
-                                                background: seg.color,
-                                              }}
-                                            />
-                                          )
-                                        })}
-                                      </div>
-                                    </>
-                                  )}
+                          {chartRows.map((row, idx) => {
+                            const future = row.bucket > todayIso
+                            const pointLabel = dailyChart
+                              ? format(parseISO(row.bucket), 'dd.MM.yyyy')
+                              : format(parseISO(row.bucket), 'LLLL yyyy', { locale: ru })
+                            return (
+                              <button
+                                key={row.bucket}
+                                type="button"
+                                disabled={future}
+                                onClick={() => openJournalBucket(row.bucket)}
+                                className={`group flex h-full flex-1 items-end justify-center animate-growUp ${
+                                  future ? 'cursor-default' : 'cursor-pointer'
+                                }`}
+                                style={{ minWidth: bucketMinWidth, animationDelay: `${idx * 18}ms` }}
+                                title={
+                                  future
+                                    ? `${pointLabel}: дата ещё не наступила`
+                                    : `Открыть журнал выездов за ${pointLabel}`
+                                }
+                                aria-label={
+                                  future
+                                    ? `${pointLabel}: дата ещё не наступила`
+                                    : `Открыть журнал выездов за ${pointLabel}`
+                                }
+                              >
+                                {row.bars.map((bar) => (
                                   <div
-                                    className="pointer-events-none absolute left-1/2 z-30 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-gray-900 px-2.5 py-1.5 text-[10px] font-semibold text-white shadow-lg group-hover:block dark:bg-black"
-                                    style={{ bottom: `calc(${(bar.total / maxBar) * 100}% + 16px)` }}
+                                    key={bar.name}
+                                    className="relative flex h-full w-full max-w-[28px] flex-col items-center justify-end"
                                   >
-                                    <div className="mb-0.5 font-bold">
-                                      {bar.name}: {num(bar.total)} л
-                                    </div>
-                                    {bar.segments
-                                      .filter((seg) => seg.value > 0)
-                                      .map((seg) => (
-                                        <div key={seg.name} className="flex items-center gap-1.5">
-                                          <i
-                                            className="h-1.5 w-1.5 shrink-0 rounded-full"
-                                            style={{ background: seg.color }}
-                                          />
-                                          {seg.name}: {num(seg.value)} л
+                                    {bar.total > 0 && (
+                                      <>
+                                        <span
+                                          className="pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded bg-white/85 px-0.5 text-[9px] font-bold leading-[1.3] tabular-nums text-stone-700 dark:bg-[#1d1917]/85 dark:text-stone-100"
+                                          style={{ bottom: `calc(${(bar.total / maxBar) * 100}% + 4px)` }}
+                                        >
+                                          {chartLabel(bar.total)}
+                                        </span>
+                                        <div
+                                          className="flex w-full flex-col-reverse overflow-hidden rounded-t-[5px] transition-all duration-200 group-hover:brightness-110 group-focus-visible:ring-2 group-focus-visible:ring-[#b8272f]/40"
+                                          style={{
+                                            height: `${(bar.total / maxBar) * 100}%`,
+                                            minHeight: 3,
+                                            boxShadow: 'inset 0 1px 0 rgba(255,255,255,.25)',
+                                          }}
+                                        >
+                                          {bar.segments.map((seg) => {
+                                            if (seg.value <= 0) return null
+                                            return (
+                                              <div
+                                                key={seg.name}
+                                                style={{
+                                                  height: `${(seg.value / bar.total) * 100}%`,
+                                                  background: seg.color,
+                                                }}
+                                              />
+                                            )
+                                          })}
                                         </div>
-                                      ))}
+                                      </>
+                                    )}
+                                    {!future && (
+                                      <div
+                                        className="pointer-events-none absolute left-1/2 z-30 hidden -translate-x-1/2 whitespace-nowrap rounded-lg bg-gray-900 px-2.5 py-1.5 text-[10px] font-semibold text-white shadow-lg group-hover:block group-focus-visible:block dark:bg-black"
+                                        style={{ bottom: `calc(${(bar.total / maxBar) * 100}% + 16px)` }}
+                                      >
+                                        <div className="mb-0.5 font-bold">
+                                          {bar.name}: {num(bar.total)} л
+                                        </div>
+                                        {bar.segments
+                                          .filter((seg) => seg.value > 0)
+                                          .map((seg) => (
+                                            <div key={seg.name} className="flex items-center gap-1.5">
+                                              <i
+                                                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                                style={{ background: seg.color }}
+                                              />
+                                              {seg.name}: {num(seg.value)} л
+                                            </div>
+                                          ))}
+                                        <div className="mt-0.5 border-t border-white/15 pt-0.5 text-[9px] font-medium text-white/70">
+                                          Нажмите, чтобы открыть журнал {dailyChart ? 'за день' : 'за месяц'}
+                                        </div>
+                                      </div>
+                                    )}
                                   </div>
-                                </div>
-                                )
-                              })}
-                            </div>
-                          ))}
+                                ))}
+                              </button>
+                            )
+                          })}
                         </div>
                       </div>
                     </div>
                     <div className="flex gap-1 pl-0">
-                      {series.map((r) => (
-                        <div
-                          key={r.bucket}
-                          className="min-w-[58px] flex-1 pt-1.5 text-center text-[11px] font-semibold text-stone-600 dark:text-stone-300"
-                        >
-                          {bucketLabel(r.bucket, gran)}
-                        </div>
-                      ))}
+                      {chartRows.map((row) => {
+                        const future = row.bucket > todayIso
+                        return (
+                          <button
+                            key={row.bucket}
+                            type="button"
+                            disabled={future}
+                            onClick={() => openJournalBucket(row.bucket)}
+                            className={`flex-1 pt-1.5 text-center text-[11px] font-semibold ${
+                              future
+                                ? 'cursor-default text-stone-400 dark:text-stone-500'
+                                : 'text-stone-600 hover:text-[#8a1c2b] dark:text-stone-300 dark:hover:text-[#ffb4a8]'
+                            }`}
+                            style={{ minWidth: bucketMinWidth }}
+                            title={future ? undefined : `Открыть журнал за ${format(parseISO(row.bucket), 'dd.MM.yyyy')}`}
+                          >
+                            {bucketLabel(row.bucket, gran)}
+                          </button>
+                        )
+                      })}
                     </div>
                   </div>
                 </div>
@@ -1296,134 +1786,244 @@ export default function StatsPage() {
         </div>
 
         {/* Оперативная информация */}
-        <div className="card stat-card stats-panel flex min-w-0 flex-col animate-slideUp" style={{ animationDelay: '100ms' }}>
-          <div className="flex items-center gap-2.5">
-            <span className="stats-icon" style={{ color: PETROL_COLOR, background: `${PETROL_COLOR}18` }}>
-              <AlertTriangle size={18} />
-            </span>
-            <div className="min-w-0">
-              <h2 className="text-lg font-extrabold leading-tight">Оперативная информация</h2>
-              <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
-                Расход и остатки по {byUnitMode ? 'подразделениям' : 'машинам'} · {balanceItems.length}
-              </p>
+        <div
+          ref={opRef}
+          className="card stat-card stats-panel flex min-w-0 scroll-mt-24 flex-col animate-slideUp"
+          style={{ animationDelay: '100ms' }}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="stats-icon" style={{ color: PETROL_COLOR, background: `${PETROL_COLOR}18` }}>
+                <AlertTriangle size={18} />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-lg font-extrabold leading-tight">Оперативная информация</h2>
+                <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
+                  Машины с отклонениями: отрицательный остаток, остаток &lt; 15%, без выездов за период
+                  {attention
+                    ? ` · ${opFilteredItems.length}${opFilter !== 'all' ? ` из ${opItems.length}` : ''}`
+                    : ''}
+                </p>
+              </div>
             </div>
+            {opFilter !== 'all' && (
+              <button
+                type="button"
+                className="stats-chip cursor-pointer hover:border-[#f3c9c6] hover:text-[#8a1c2b] dark:hover:border-[#6b3a3a] dark:hover:text-[#ffb4a8]"
+                onClick={() => setOpFilter('all')}
+              >
+                Показать все отклонения
+              </button>
+            )}
           </div>
 
-          <div className="stats-scroll mt-3 max-h-[28rem] overflow-y-auto pr-1">
-            {loading && balanceItems.length === 0 && (
+          {attention && opItems.length > 0 && (
+            <div className="stats-seg mt-3 inline-flex flex-wrap gap-1 self-start" title="Фильтр оперативного списка">
+              {(
+                [
+                  { id: 'all' as OpFilter, label: 'Все', count: opItems.length },
+                  { id: 'negative' as OpFilter, label: 'Отрицательный', count: negativeVehicles.length },
+                  { id: 'low' as OpFilter, label: '< 15%', count: lowVehicles.length },
+                  { id: 'idle' as OpFilter, label: 'Без выездов', count: idleVehicles.length },
+                ]
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setOpFilter(f.id)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition-all duration-200 ${
+                    opFilter === f.id
+                      ? 'bg-white text-[#8a1c2b] shadow-soft dark:bg-[#3a2a28] dark:text-[#ffb4a8]'
+                      : 'text-stone-600 hover:text-stone-800 dark:text-stone-300 dark:hover:text-white'
+                  }`}
+                >
+                  {f.label} <span className="tabular-nums opacity-75">{f.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="stats-scroll mt-3 max-h-[30rem] overflow-y-auto pr-1">
+            {loading && !attention && (
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {Array.from({ length: 6 }).map((_, i) => (
                   <div key={i} className="space-y-2 rounded-xl border border-gray-100 p-3 dark:border-[#332c29]">
                     <Skeleton className="h-4 w-2/3" />
                     <Skeleton className="h-3 w-1/2" />
+                    <Skeleton className="h-8 w-full" />
                   </div>
                 ))}
               </div>
             )}
-            {!loading && balanceItems.length === 0 && <p className="py-4 text-sm text-stone-500 dark:text-stone-400">Нет данных</p>}
-            {balanceItems.length > 0 && (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {balanceItems.map((b, idx) => {
-              const capStats = b.capStats
-              const capComplete = isCapacityComplete(capStats)
-              const pct = capStats.capacity > 0 ? fillOf(capStats.knownLeft, capStats.capacity) : null
-              const low = pct !== null && pct < 15
-              return (
-                <div
-                  key={b.id}
-                  className="stats-op-row items-start rounded-xl border border-gray-100 bg-stone-50/50 dark:border-[#332c29] dark:bg-[#241f1c]/60 animate-slideUp"
-                  style={{ animationDelay: `${idx * 30}ms` }}
-                >
-                  <span
-                    className="stats-icon-sm mt-0.5 shrink-0"
-                    style={{ color: USED_COLOR, background: `${USED_COLOR}18` }}
-                  >
-                    <Fuel size={14} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1">
-                          <span className="truncate text-[13px] font-bold leading-tight" title={b.label}>
-                            {b.label}
-                          </span>
-                          {low && (
-                            <AlertTriangle
-                              size={11}
-                              className="shrink-0 text-amber-500"
-                              aria-label="Низкий остаток"
-                            />
-                          )}
-                        </div>
-                        <div className="truncate text-[10px] text-stone-500 dark:text-stone-400">{b.sub}</div>
-                      </div>
-                      {pct !== null && (
-                        <span
-                          className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold leading-tight tabular-nums ${
-                            low
-                              ? 'bg-amber-50 text-amber-700 dark:bg-[#3a2a12] dark:text-[#f6c96f]'
-                              : 'bg-stone-100 text-stone-600 dark:bg-[#332c29] dark:text-stone-300'
-                          }`}
-                          title={capacityTitle(capStats)}
-                        >
-                          {capComplete ? '' : '≈ '}
-                          {Math.round(pct)}%
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-1.5 grid grid-cols-2 gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-baseline gap-1 whitespace-nowrap">
-                          <span
-                            className="inline-flex shrink-0 items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400"
-                            title="ДТ"
-                          >
-                            <i className="h-1.5 w-1.5 rounded-full" style={{ background: DIESEL_COLOR }} />
-                            ДТ
-                          </span>
-                          <span className="text-[15px] font-extrabold leading-tight tabular-nums" style={{ color: 'var(--fuel-diesel-text)' }}>
-                            {num(b.used.diesel)}
-                          </span>
-                          <span className="text-[9px] font-semibold text-stone-500 dark:text-stone-400">л</span>
-                        </div>
-                        <div className="truncate text-[10px] font-semibold text-stone-500 dark:text-stone-400">
-                          ост. {num(b.info.diesel)} л
-                        </div>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-baseline gap-1 whitespace-nowrap">
-                          <span
-                            className="inline-flex shrink-0 items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400"
-                            title="Бензин"
-                          >
-                            <i className="h-1.5 w-1.5 rounded-full" style={{ background: PETROL_COLOR }} />
-                            Бензин
-                          </span>
-                          <span className="text-[15px] font-extrabold leading-tight tabular-nums" style={{ color: 'var(--fuel-petrol-text)' }}>
-                            {num(b.used.petrol)}
-                          </span>
-                          <span className="text-[9px] font-semibold text-stone-500 dark:text-stone-400">л</span>
-                        </div>
-                        <div className="truncate text-[10px] font-semibold text-stone-500 dark:text-stone-400">
-                          ост. {num(b.info.petrol)} л
-                        </div>
-                      </div>
-                    </div>
-                    {pct !== null && (
-                      <div className="mt-1.5">
-                        <MiniBar
-                          value={capStats.knownLeft}
-                          max={Math.max(capStats.capacity, 1)}
-                          color={pct < 15 ? PETROL_COLOR : FILLED_COLOR}
-                          height={5}
-                        />
-                      </div>
-                    )}
+            {!loading && !attention && (
+              <p className="py-4 text-sm text-stone-500 dark:text-stone-400">Нет данных об отклонениях</p>
+            )}
+            {attention && opItems.length === 0 && (
+              <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4 text-sm text-emerald-800 dark:border-[#1f4a3a] dark:bg-[#122b22] dark:text-[#86efac]">
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle size={18} className="mt-0.5 shrink-0" />
+                  <div>
+                    <div className="font-bold">Отклонений по машинам нет</div>
+                    <p className="mt-0.5 text-xs opacity-85">
+                      Отрицательных остатков, остатка ниже 15% и машин без выездов за период не обнаружено.
+                    </p>
                   </div>
                 </div>
-              )
-            })}
-            </div>
+              </div>
+            )}
+            {attention && opItems.length > 0 && opFilteredItems.length === 0 && (
+              <div className="rounded-xl border border-dashed border-gray-200 p-4 text-sm text-stone-500 dark:border-[#3d342f] dark:text-stone-400">
+                По выбранному отклонению машин нет.
+                <button
+                  type="button"
+                  className="ml-2 font-bold text-[#8a1c2b] hover:underline dark:text-[#ffa294]"
+                  onClick={() => setOpFilter('all')}
+                >
+                  Показать все отклонения
+                </button>
+              </div>
+            )}
+            {opFilteredItems.length > 0 && (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {opFilteredItems.map((v, idx) => {
+                  const pct = v.pct
+                  const pctText = pct === null ? null : `${Math.round(pct)}%`
+                  const kindColor = v.kind === 'diesel' ? DIESEL_COLOR : PETROL_COLOR
+                  const usedValue = v.kind === 'diesel' ? v.usedDiesel : v.usedPetrol
+                  const leftColor = v.negative
+                    ? '#dc2626'
+                    : v.kind === 'diesel'
+                      ? 'var(--fuel-diesel-text)'
+                      : 'var(--fuel-petrol-text)'
+                  return (
+                    <div
+                      key={v.vehicle_id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => openVehicleCard(v.vehicle_id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          openVehicleCard(v.vehicle_id)
+                        }
+                      }}
+                      className="stats-op-row stats-clickable items-start rounded-xl border border-gray-100 bg-stone-50/50 text-left hover:border-[#f3c9c6] dark:border-[#332c29] dark:bg-[#241f1c]/60 dark:hover:border-[#6b3a3a] animate-slideUp"
+                      style={{ animationDelay: `${idx * 22}ms` }}
+                      title="Открыть карточку машины"
+                    >
+                      <span
+                        className="stats-icon-sm mt-0.5 shrink-0"
+                        style={{
+                          color: v.negative ? '#dc2626' : USED_COLOR,
+                          background: v.negative ? '#dc262618' : `${USED_COLOR}18`,
+                        }}
+                      >
+                        <Fuel size={14} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="truncate text-[13px] font-bold leading-tight" title={v.plate}>
+                                {v.plate}
+                              </span>
+                              {v.negative && (
+                                <span className="rounded-md bg-red-50 px-1.5 py-0.5 text-[9px] font-bold leading-tight text-red-700 dark:bg-[#3a1515] dark:text-[#fca5a5]">
+                                  Отрицательный
+                                </span>
+                              )}
+                              {v.low && (
+                                <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[9px] font-bold leading-tight text-amber-700 dark:bg-[#3a2a12] dark:text-[#f6c96f]">
+                                  Остаток &lt; 15%
+                                </span>
+                              )}
+                              {v.idle && (
+                                <span className="rounded-md bg-sky-50 px-1.5 py-0.5 text-[9px] font-bold leading-tight text-sky-700 dark:bg-[#17283a] dark:text-[#bae6fd]">
+                                  Без выездов
+                                </span>
+                              )}
+                            </div>
+                            <div
+                              className="mt-0.5 truncate text-[10px] text-stone-500 dark:text-stone-400"
+                              title={`${v.brand} · ${v.unit_name}`}
+                            >
+                              {v.brand} · {v.unitShort}
+                            </div>
+                          </div>
+                          {pctText !== null && (
+                            <span
+                              className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold leading-tight tabular-nums ${
+                                v.negative
+                                  ? 'bg-red-50 text-red-700 dark:bg-[#3a1515] dark:text-[#fca5a5]'
+                                  : v.low
+                                    ? 'bg-amber-50 text-amber-700 dark:bg-[#3a2a12] dark:text-[#f6c96f]'
+                                    : 'bg-stone-100 text-stone-600 dark:bg-[#332c29] dark:text-stone-300'
+                              }`}
+                              title={`Остаток ${num(v.left)} л из ёмкости бака ${num(v.capacity)} л`}
+                            >
+                              {pctText}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1.5 grid grid-cols-2 gap-2">
+                          <div className="min-w-0">
+                            <div className="text-[9px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">
+                              Расход за период
+                            </div>
+                            <div className="mt-0.5 flex items-baseline gap-1 whitespace-nowrap">
+                              <i
+                                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                style={{ background: kindColor }}
+                              />
+                              <span
+                                className="text-[13px] font-extrabold leading-tight tabular-nums"
+                                style={{
+                                  color:
+                                    v.kind === 'diesel'
+                                      ? 'var(--fuel-diesel-text)'
+                                      : 'var(--fuel-petrol-text)',
+                                }}
+                              >
+                                {v.fuelLabel} {num(usedValue)}
+                              </span>
+                              <span className="text-[9px] font-semibold text-stone-500 dark:text-stone-400">л</span>
+                            </div>
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-[9px] font-bold uppercase tracking-wide text-stone-500 dark:text-stone-400">
+                              Остаток
+                            </div>
+                            <div
+                              className="mt-0.5 flex items-baseline gap-1 whitespace-nowrap"
+                              title={`Остаток на ${format(to, 'dd.MM.yyyy')}`}
+                            >
+                              <span
+                                className="text-[13px] font-extrabold leading-tight tabular-nums"
+                                style={{ color: leftColor }}
+                              >
+                                {num(v.left)}
+                              </span>
+                              <span className="text-[9px] font-semibold text-stone-500 dark:text-stone-400">
+                                л · выездов: {v.trips_count ?? 0}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        {v.capacity > 0 && (
+                          <div className="mt-1.5">
+                            <MiniBar
+                              value={Math.max(0, v.left)}
+                              max={Math.max(v.capacity, 1)}
+                              color={v.negative ? '#dc2626' : v.low ? PETROL_COLOR : FILLED_COLOR}
+                              height={5}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
             )}
           </div>
         </div>
@@ -1442,6 +2042,7 @@ export default function StatsPage() {
               </h2>
               <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
                 {search ? `Найдено: ${sortedParts.length}` : `Записей: ${sortedParts.length}`}
+                {hideIdle && idlePartsCount > 0 ? ` · скрыто без выездов: ${idlePartsCount}` : ''}
               </p>
             </div>
           </div>
@@ -1493,6 +2094,26 @@ export default function StatsPage() {
                 Скачать Excel
               </button>
             )}
+            <label
+              className="stats-toggle"
+              title={
+                byUnitMode
+                  ? 'Скрыть подразделения без выездов за выбранный период'
+                  : 'Скрыть машины без движения (выездов) за выбранный период'
+              }
+            >
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-[#8a1c2b] dark:accent-[#ffb4a8]"
+                checked={hideIdle}
+                onChange={(e) => setHideIdle(e.target.checked)}
+              />
+              <EyeOff size={14} className="shrink-0" />
+              <span>{byUnitMode ? 'Скрыть без выездов' : 'Скрыть без движения'}</span>
+              {idlePartsCount > 0 && (
+                <span className="stats-mini-badge tabular-nums">{idlePartsCount}</span>
+              )}
+            </label>
             <SearchCombobox
               wrapperClassName="w-full sm:w-64"
               inputClassName="text-sm"
@@ -1523,15 +2144,33 @@ export default function StatsPage() {
         ) : sortedParts.length === 0 ? (
           <div className="py-10 text-center">
             <Search className="mx-auto mb-2 text-stone-400 dark:text-stone-500" size={24} />
-            <p className="text-sm text-stone-500 dark:text-stone-400">{search ? 'Ничего не найдено' : 'Нет данных за период'}</p>
-            {search && (
-              <button
-                className="mt-2 text-xs font-bold text-[#8a1c2b] hover:underline dark:text-[#ffa294]"
-                onClick={() => setSearch('')}
-              >
-                Сбросить поиск
-              </button>
-            )}
+            <p className="text-sm text-stone-500 dark:text-stone-400">
+              {search
+                ? 'Ничего не найдено'
+                : hideIdle && idlePartsCount > 0
+                  ? byUnitMode
+                    ? 'Нет подразделений с выездами за период'
+                    : 'Нет машин с выездами за период'
+                  : 'Нет данных за период'}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
+              {search && (
+                <button
+                  className="text-xs font-bold text-[#8a1c2b] hover:underline dark:text-[#ffa294]"
+                  onClick={() => setSearch('')}
+                >
+                  Сбросить поиск
+                </button>
+              )}
+              {hideIdle && idlePartsCount > 0 && (
+                <button
+                  className="text-xs font-bold text-[#8a1c2b] hover:underline dark:text-[#ffa294]"
+                  onClick={() => setHideIdle(false)}
+                >
+                  Показать все
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <>
@@ -1546,8 +2185,18 @@ export default function StatsPage() {
                 return (
                   <div
                     key={p.id}
-                    className="rounded-xl border border-gray-100 p-3 space-y-2.5 animate-slideUp"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => handleRowClick(p)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        handleRowClick(p)
+                      }
+                    }}
+                    className="stats-clickable rounded-xl border border-gray-100 p-3 space-y-2.5 hover:border-[#f3c9c6] dark:hover:border-[#6b3a3a] animate-slideUp"
                     style={{ animationDelay: `${idx * 30}ms` }}
+                    title={byUnitMode ? 'Показать машины подразделения' : 'Открыть карточку машины'}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -1559,12 +2208,14 @@ export default function StatsPage() {
                           <button
                             type="button"
                             className="stats-row-export"
-                            onClick={() =>
-                              runExport(
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              void runExport(
                                 [{ id: p.id, name: fleetById[p.id]?.name ?? p.label }],
                                 `row-${p.id}`
                               )
-                            }
+                            }}
+                            onKeyDown={(e) => e.stopPropagation()}
                             disabled={Boolean(exporting)}
                             title="Скачать отчёт по подразделению"
                             aria-label={`Скачать отчёт: ${p.label}`}
@@ -1689,8 +2340,17 @@ export default function StatsPage() {
                     return (
                       <tr
                         key={p.id}
-                        className={`row-animate ${idx % 2 === 1 ? 'zebra-row' : ''}`}
+                        tabIndex={0}
+                        onClick={() => handleRowClick(p)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            handleRowClick(p)
+                          }
+                        }}
+                        className={`stats-table-row-click row-animate ${idx % 2 === 1 ? 'zebra-row' : ''}`}
                         style={{ animationDelay: `${idx * 25}ms` }}
+                        title={byUnitMode ? 'Показать машины подразделения' : 'Открыть карточку машины'}
                       >
                         <td className="text-left">
                           <div className="flex items-center gap-1.5">
@@ -1699,12 +2359,14 @@ export default function StatsPage() {
                               <button
                                 type="button"
                                 className="stats-row-export"
-                                onClick={() =>
-                                  runExport(
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  void runExport(
                                     [{ id: p.id, name: fleetById[p.id]?.name ?? p.label }],
                                     `row-${p.id}`
                                   )
-                                }
+                                }}
+                                onKeyDown={(e) => e.stopPropagation()}
                                 disabled={Boolean(exporting)}
                                 title="Скачать отчёт по подразделению"
                                 aria-label={`Скачать отчёт: ${p.label}`}
