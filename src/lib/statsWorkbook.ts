@@ -262,7 +262,7 @@ export function buildStatsWorkbook(
       'Остаток бензина, л',
       'Бак, л',
       'Заполнение, %',
-      'Рейсов',
+      'Выезды',
     ]
 
     const rows: (string | number)[][] = [
