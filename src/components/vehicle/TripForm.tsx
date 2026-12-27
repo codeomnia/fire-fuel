@@ -337,7 +337,7 @@ export default function TripForm({
                 aria-busy={shiftBusy || undefined}
                 className="inline-flex items-center gap-2 min-h-[42px] rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 px-4 py-2 text-sm font-bold text-white shadow-md hover:shadow-lg hover:from-amber-500 hover:to-orange-600 active:scale-95 transition disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100"
                 title={
-                  'Откроет список машин с галочками: можно выбрать, кому создать «Смену караула» на сегодня. Машины, которым смена уже проставлена, месяц закрыт, нет нормы смены или не хватает топлива, будут показаны с причиной и недоступны для выбора.'
+                  'Откроет список пожарных машин с галочками (АЦ, АЛ, АКП, АА, АБР): можно выбрать, кому создать «Смену караула» на сегодня. Пожарные машины, которым смена уже проставлена, месяц закрыт, нет нормы смены или не хватает топлива, будут показаны с причиной и недоступны для выбора. Легковые, автобусы и грузовые в список не попадают.'
                 }
               >
                 {shiftBusy ? (

@@ -11,6 +11,7 @@ import VehicleTripsTable from '@/components/vehicle/VehicleTripsTable'
 import TripForm, { type TripPayload } from '@/components/vehicle/TripForm'
 import TodayShiftModal from '@/components/vehicle/TodayShiftModal'
 import { currentMonth, fmtNum, loadVehicleCards, monthLabel, saveMonthOpening, shiftMonth, type RpcError } from '@/lib/vehicleCard'
+import { isFireVehicleBrand } from '@/lib/fireVehicles'
 
 function errorText(message: string): string {
   if (message.includes('отрицательным')) return 'Остаток топлива не может быть отрицательным'
@@ -101,6 +102,8 @@ export default function TripEntryPage() {
 
   const activeVehicle = useMemo(() => vehicles.find((v) => v.id === vehicleParam) ?? vehicles[0] ?? null, [vehicles, vehicleParam])
   const activeCard = activeVehicle ? cards[activeVehicle.id] : undefined
+  // «Смена на сегодня» — только для пожарных автомобилей (АЦ, АЛ, АКП, АА, АБР).
+  const fireVehicles = useMemo(() => vehicles.filter((v) => isFireVehicleBrand(v.brand)), [vehicles])
 
   useEffect(() => {
     if (vehicles.length === 0) return
@@ -164,8 +167,8 @@ export default function TripEntryPage() {
   }
   const handleAddShiftDuty = () => {
     if (!canBulkShift || !canEditVehicle) return
-    if (vehicles.length === 0) {
-      toast('Нет доступной техники')
+    if (fireVehicles.length === 0) {
+      toast('Нет пожарной техники')
       return
     }
     setShiftOpen(true)
@@ -252,7 +255,7 @@ export default function TripEntryPage() {
               onAddShiftDuty={canBulkShift && canEditVehicle ? handleAddShiftDuty : undefined}
               shiftBusy={addingShift}
               onChangeMonth={changeMonth}
-              eligibleCount={vehicles.filter((v) => (v.shift_minutes ?? 0) > 0).length}
+              eligibleCount={fireVehicles.filter((v) => (v.shift_minutes ?? 0) > 0).length}
             />
           </div>
 
@@ -270,7 +273,7 @@ export default function TripEntryPage() {
 
       {shiftOpen && (
         <TodayShiftModal
-          vehicles={vehicles}
+          vehicles={fireVehicles}
           todayIso={today.iso}
           todayLabel={today.label}
           onClose={() => setShiftOpen(false)}

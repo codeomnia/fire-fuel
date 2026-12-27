@@ -213,7 +213,7 @@ export default function TodayShiftModal({ vehicles, todayIso, todayLabel, onClos
                 Смена на сегодня
               </h3>
               <p className="mt-0.5 text-xs text-gray-500 dark:text-[#b3a49e]">
-                {todayLabel} · выберите машины, которым создать «Смену караула»
+                {todayLabel} · выберите пожарные машины, которым создать «Смену караула»
               </p>
             </div>
           </div>
@@ -312,7 +312,7 @@ export default function TodayShiftModal({ vehicles, todayIso, todayLabel, onClos
           ) : rows.length === 0 ? (
             <div className="px-4 py-12 text-center sm:px-6">
               <AlertCircle className="mx-auto mb-3 h-10 w-10 text-gray-400" />
-              <p className="text-sm font-semibold text-gray-900 dark:text-[#faf6f4]">Нет доступной техники</p>
+              <p className="text-sm font-semibold text-gray-900 dark:text-[#faf6f4]">Нет доступной пожарной техники</p>
               <p className="mt-1 text-xs text-gray-500 dark:text-[#b3a49e]">Обратитесь к администратору.</p>
             </div>
           ) : available.length === 0 ? (
@@ -323,8 +323,8 @@ export default function TodayShiftModal({ vehicles, todayIso, todayLabel, onClos
                 Нет машин, доступных для создания смены
               </p>
               <p className="mx-auto mt-1 max-w-sm text-sm text-gray-500 dark:text-[#b3a49e]">
-                На {todayLabel} всем машинам смена уже проставлена, месяц закрыт, нет нормы смены или не хватает
-                топлива.
+                На {todayLabel} всем пожарным машинам смена уже проставлена, месяц закрыт, нет нормы смены или не
+                хватает топлива.
               </p>
               <ul className="mx-auto mt-4 max-w-sm space-y-1 rounded-xl border border-gray-200 bg-gray-50 p-3 text-left text-sm text-gray-700 dark:border-[#332c29] dark:bg-[#241f1c] dark:text-[#ded2cc]">
                 {reasons.map((r) => (
