@@ -163,9 +163,31 @@ export async function loadVehicleCards(vehicleIds: string[], month: string): Pro
   })
 
   if (!error && Array.isArray(data)) {
+    const rawCards = data as unknown as VehicleCard[]
+
+    // Ручная фиксация заправки хранится в месячном балансе. Дочитываем её
+    // отдельно, чтобы карточка не зависела от версии RPC в базе.
+    const manualIds = rawCards
+      .filter((c) => c?.vehicle_id && c.filled_manual)
+      .map((c) => c.vehicle_id)
+    const manualFilled = new Map<string, number>()
+    if (manualIds.length > 0) {
+      const { start } = monthBounds(month)
+      const { data: balances } = await supabase
+        .from('vehicle_monthly_balances')
+        .select('vehicle_id, month_fuel_filled')
+        .in('vehicle_id', manualIds)
+        .eq('month_start', start)
+      for (const row of (balances ?? []) as { vehicle_id: string; month_fuel_filled: number | null }[]) {
+        if (row.vehicle_id) manualFilled.set(row.vehicle_id, Number(row.month_fuel_filled ?? 0))
+      }
+    }
+
     const cards: Record<string, VehicleCard> = {}
-    for (const raw of data as unknown as VehicleCard[]) {
-      if (raw && raw.vehicle_id) cards[raw.vehicle_id] = raw
+    for (const raw of rawCards) {
+      if (raw && raw.vehicle_id) {
+        cards[raw.vehicle_id] = normalizeCard(raw, manualFilled.get(raw.vehicle_id))
+      }
     }
     return { cards, viaRpc: true, error: null }
   }
@@ -191,6 +213,33 @@ type BalanceRow = {
   opening_odometer_manual: boolean
   month_fuel_filled: number | null
   month_fuel_filled_manual: boolean
+}
+
+/** Сумма топлива по строкам в тех же сотых, в которых строится остаток. */
+function sumFuelForBalance(trips: VehicleCardTrip[], field: 'fuel_filled' | 'fuel_used'): number {
+  return roundFuel(
+    trips.reduce((sum, t) => sum + roundFuel(Number(t[field] ?? 0), 2), 0),
+    2
+  )
+}
+
+/**
+ * Приводит итоги карточки к той же арифметике, что и цепочка остатка:
+ * K = ROUND(K_prev + ROUND(заправлено, 2) − ROUND(расход, 2), 2).
+ * Иначе шапка/итоговая строка показывают сумму точных расходов, а остаток
+ * считается по округлённым строкам, и в конце месяца возникает расхождение 0,01 л.
+ */
+function normalizeCard(card: VehicleCard, manualFilledValue?: number): VehicleCard {
+  const trips = Array.isArray(card.trips) ? card.trips : []
+  const filledAuto = sumFuelForBalance(trips, 'fuel_filled')
+  const usedTotal = sumFuelForBalance(trips, 'fuel_used')
+  const filledManualValue = manualFilledValue ?? Number(card.filled_total ?? 0)
+  return {
+    ...card,
+    filled_auto: filledAuto,
+    filled_total: card.filled_manual ? filledManualValue : filledAuto,
+    used_total: usedTotal,
+  }
 }
 
 async function loadCardsFallback(
@@ -261,8 +310,8 @@ async function loadCardsFallback(
     const prev = previousByVehicle.get(v.id)
     const last = own.length > 0 ? own[own.length - 1] : null
 
-    const filledAuto = own.reduce((sum, t) => sum + Number(t.fuel_filled ?? 0), 0)
-    const usedTotal = own.reduce((sum, t) => sum + Number(t.fuel_used ?? 0), 0)
+    const filledAuto = sumFuelForBalance(own, 'fuel_filled')
+    const usedTotal = sumFuelForBalance(own, 'fuel_used')
     const kmTotal = own.reduce((sum, t) => sum + Number(t.distance ?? 0), 0)
     const minutesTotal = own.reduce(
       (sum, t) =>
