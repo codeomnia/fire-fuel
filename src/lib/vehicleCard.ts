@@ -61,11 +61,14 @@ export function roundFuel(value: number, decimals = 2): number {
 
 /**
  * Остаток в баке как в базе и эксплуатационной карточке:
- * K = ROUND(K_prev + ROUND(заправлено, 2) − ROUND(расход, 2), 2).
- * Расход при этом хранится точным, округляется только для остатка.
+ * K = ROUND(K_prev + заправлено − израсходовано, 2).
+ * Заправка и расход участвуют точными, округляется только остаток.
+ * toPrecision(15) убирает двоичный «хвост» сложения перед округлением,
+ * чтобы 100,09 − 5,025 давало 95,07, как в ROUND(NUMERIC) базы.
  */
 export function calcFuelLeft(start: number, filled: number, used: number): number {
-  return roundFuel(start + roundFuel(filled, 2) - roundFuel(used, 2), 2)
+  const exact = Number((Number(start) + Number(filled) - Number(used)).toPrecision(15))
+  return roundFuel(exact, 2)
 }
 
 /**
@@ -215,24 +218,25 @@ type BalanceRow = {
   month_fuel_filled_manual: boolean
 }
 
-/** Сумма топлива по строкам в тех же сотых, в которых строится остаток. */
-function sumFuelForBalance(trips: VehicleCardTrip[], field: 'fuel_filled' | 'fuel_used'): number {
-  return roundFuel(
-    trips.reduce((sum, t) => sum + roundFuel(Number(t[field] ?? 0), 2), 0),
-    2
-  )
+/**
+ * Сумма топлива по строкам без промежуточного округления — как в строке
+ * «Итого» эксплуатационной карточки: SUM(заправлено), SUM(точный расход).
+ * toPrecision(15) убирает двоичный «хвост» сложения, не меняя значения строк.
+ */
+function sumFuelExact(trips: VehicleCardTrip[], field: 'fuel_filled' | 'fuel_used'): number {
+  const total = trips.reduce((sum, t) => sum + Number(t[field] ?? 0), 0)
+  return Number.isFinite(total) ? Number(total.toPrecision(15)) : total
 }
 
 /**
- * Приводит итоги карточки к той же арифметике, что и цепочка остатка:
- * K = ROUND(K_prev + ROUND(заправлено, 2) − ROUND(расход, 2), 2).
- * Иначе шапка/итоговая строка показывают сумму точных расходов, а остаток
- * считается по округлённым строкам, и в конце месяца возникает расхождение 0,01 л.
+ * Итоги карточки — сумма точных значений по строкам, как в эксплуатационной
+ * карточке. Остаток при этом, как и в карточке, округляется до сотых в каждой
+ * строке: K = ROUND(K_prev + заправлено − израсходовано, 2).
  */
 function normalizeCard(card: VehicleCard, manualFilledValue?: number): VehicleCard {
   const trips = Array.isArray(card.trips) ? card.trips : []
-  const filledAuto = sumFuelForBalance(trips, 'fuel_filled')
-  const usedTotal = sumFuelForBalance(trips, 'fuel_used')
+  const filledAuto = sumFuelExact(trips, 'fuel_filled')
+  const usedTotal = sumFuelExact(trips, 'fuel_used')
   const filledManualValue = manualFilledValue ?? Number(card.filled_total ?? 0)
   return {
     ...card,
@@ -310,8 +314,8 @@ async function loadCardsFallback(
     const prev = previousByVehicle.get(v.id)
     const last = own.length > 0 ? own[own.length - 1] : null
 
-    const filledAuto = sumFuelForBalance(own, 'fuel_filled')
-    const usedTotal = sumFuelForBalance(own, 'fuel_used')
+    const filledAuto = sumFuelExact(own, 'fuel_filled')
+    const usedTotal = sumFuelExact(own, 'fuel_used')
     const kmTotal = own.reduce((sum, t) => sum + Number(t.distance ?? 0), 0)
     const minutesTotal = own.reduce(
       (sum, t) =>

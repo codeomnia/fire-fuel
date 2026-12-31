@@ -220,8 +220,8 @@ export default function TripForm({
 
   const usedVal = preview?.fuelUsed ?? 0
   const startVal = num(startFuel)
-  // Как в базе и эксплуатационной карточке: остаток до сотых,
-  // заправка и расход участвуют в нём округлёнными до сотых.
+  // Как в базе и эксплуатационной карточке: округляется только остаток,
+  // заправка и расход участвуют в нём точными.
   const calcLeft = calcFuelLeft(startVal, num(filled), usedVal)
   const odoEnd = num(odoStart) + num(km)
 

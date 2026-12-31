@@ -214,7 +214,7 @@ export default function TripsJournalPage() {
 
     const filled = parseFloat(eFilled) || 0
     const currentUsed = editTrip.fuel_used ?? 0
-    // Как в базе: остаток до сотых, заправка и расход — до сотых.
+    // Как в базе: округляется только остаток, заправка и расход — точные.
     const projectedLeft = calcFuelLeft(prevFuelLeft, filled, currentUsed)
 
     setPreviewUsed(currentUsed)

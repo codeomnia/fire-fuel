@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import type { VehicleCardTrip } from '@/types/database'
-import { fmtDate, fmtNum, roundFuel } from '@/lib/vehicleCard'
+import { fmtDate, fmtNum } from '@/lib/vehicleCard'
 import { usePrecision } from '@/hooks/usePrecision'
 
 type Props = {
@@ -46,9 +46,10 @@ export default function VehicleTripsTable({ trips, canEdit, canDelete, editingId
     acc.pump += Number(t.pump_min ?? 0)
     acc.noPump += Number(t.no_pump_min ?? 0)
     acc.shift += Number(t.shift_duty_min ?? 0)
-    // Как в цепочке остатка: в итог идут сотые из каждой строки.
-    acc.filled += roundFuel(Number(t.fuel_filled ?? 0), 2)
-    acc.used += roundFuel(Number(t.fuel_used ?? 0), 2)
+    // Как в строке «Итого» эксплуатационной карточки: сумма точных значений
+    // строк без промежуточного округления.
+    acc.filled += Number(t.fuel_filled ?? 0)
+    acc.used += Number(t.fuel_used ?? 0)
     return acc
   }, { km: 0, pump: 0, noPump: 0, shift: 0, filled: 0, used: 0 })
   const last = trips.length > 0 ? trips[trips.length - 1] : null
